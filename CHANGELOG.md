@@ -1,5 +1,8 @@
 # MatchiTOOL 1.4.6
 
+- Changed: CI uses the Gradle wrapper (8.14.8), not a separate 8.7.
+- Fixed: docs said Gradle 8.7, zreq 1.1, and that nothing calls `matchi-doctor`.
+- Changed: Go tools declare `go 1.26`.
 - Changed: `curl` has only HTTP, HTTPS, FILE and WS/WSS, built with `-Os`. Smaller APK. Check `curl -V` on the F50.
 - Changed: `zreq` 1.2 speaks HTTP/1.1 itself (no `net/http`). Same flags, exit codes and output. Several MB smaller. Sends `Accept-Encoding: gzip`, no redirects, rejects a request line with a space or control character.
 - Changed: Go tools build with `-buildvcs=false` and `-buildid=`, so the same source gives the same file.

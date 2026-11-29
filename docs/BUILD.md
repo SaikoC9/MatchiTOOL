@@ -3,7 +3,7 @@
 ## Requirements
 
 - Android 8.0+ device (minSdk 26)
-- JDK 17, Android SDK 34, Gradle 8.7, Android Gradle Plugin 8.5.2
+- JDK 17, Android SDK 34, Gradle 8.14.8 (wrapper), Android Gradle Plugin 8.5.2
 
 No Gradle wrapper in the repo yet. On a new machine run `bash scripts/bootstrap-build.sh` once.
 

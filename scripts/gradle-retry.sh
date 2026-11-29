@@ -5,7 +5,7 @@
 # usage: scripts/gradle-retry.sh :app:testDebugUnitTest --stacktrace
 set -uo pipefail
 cd "$(dirname "$0")/.."
-G=gradle; [ -x ./gradlew ] && G=./gradlew
+G=gradle; [ -f ./gradlew ] && G="sh ./gradlew"   # sh, so a lost executable bit cannot fall back to another Gradle
 LOG="$(mktemp)"; trap 'rm -f "$LOG"' EXIT
 NET='Read timed out|Connect timed out|Connection reset|Premature EOF|Remote host terminated|UnknownHostException|SocketTimeoutException|Could not GET|Could not HEAD|Could not resolve (all|com\.|org\.|androidx|io\.)|status code 5[0-9][0-9]|Received status code (429|5)'
 for i in 1 2 3; do
