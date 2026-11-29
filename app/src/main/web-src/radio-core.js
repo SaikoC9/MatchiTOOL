@@ -289,12 +289,19 @@ window.MatchiRadio = (() => {
     '  fi',
     'fi',
   ].join('\n');
-  // ui = { log(line), toast(text, colour) }, both optional. Returns true when the radio is confirmed back on.
+  // Quick variant (ui.quick, used only by the band test for a band it is trying): the same script, but the mobile-data recovery (up to ~20 s of ping
+  // and toggle) only runs when the modem REGISTERS within ~10 s of "on". A locked band the carrier does not have never registers, and waiting for
+  // internet on it is wasted time. A band that does register gets the full recovery, exactly like the normal restart.
+  const CYCLE_QUICK_SH = CYCLE_SH.replace('if [ "$anyon" != 1 ]; then echo DATA:skip',
+    'regd() { for c in "AT+CEREG?" "AT+C5GREG?"; do tx 0 "$c" | grep -Eq "REG: *[0-9]+, *[15]([^0-9]|\\$)" && return 0; done; return 1; }\n' +
+    'if [ "$anyon" = 1 ]; then w=0; while [ $w -lt 5 ] && ! regd; do sleep 2; w=$((w+1)); done; regd || { anyon=0; echo REG:none; }; fi\n' +
+    'if [ "$anyon" != 1 ]; then echo DATA:skip');
+  // ui = { log(line), toast(text, colour), quick }, all optional. Returns true when the radio is confirmed back on.
   async function radioCycle(ui) {
     const log = (ui && ui.log) || (() => {}), toast = (ui && ui.toast) || (() => {});
     log('> Radio restart (AT+SFUN=5 radio off, then AT+SFUN=4 radio on, SIM slots 0 and 1; a slot the modem does not have is skipped; runs on the device)');
     let text = '', lost = false;
-    try { text = await sh(CYCLE_SH, 110000); }   // radio off/on (up to ~35 s) + mobile data recovery (up to ~65 s); /api/shell caps a call at 120 s
+    try { text = await sh(ui && ui.quick ? CYCLE_QUICK_SH : CYCLE_SH, 110000); }   // radio off/on (up to ~35 s) + mobile data recovery (up to ~65 s); /api/shell caps a call at 120 s
     catch (e) { lost = true; log('The page lost the host while the radio was off (' + e.message + '). The restart keeps going on the device; waiting for the host to come back...'); }
     const get = (k) => { const m = text.match(new RegExp('^' + k + ':(.*)$', 'm')); return m ? m[1].trim() : ''; };
     if (!lost) {
@@ -359,6 +366,6 @@ window.MatchiRadio = (() => {
     zte, setRouter, setConfirmed, setSettle, emptyHint, setNetMode, NET_MODES, netLabel, clean, readRadio,
     LTE_BANDS, parseBands, bandText, bandsMsg, sameList, bandsCheck, readBands, sendBands, setBands,
     toList, ratLabel, guessRat, cellOk, readCells, cellListed, cellLock, cellUnlock, cellAutoOn, setCellAuto, watchCell, servingCells,
-    CYCLE_SH, radioCycle,
+    CYCLE_SH, CYCLE_QUICK_SH, radioCycle,
   };
 })();
