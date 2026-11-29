@@ -228,5 +228,9 @@ async function rest() {
   { const r = fakeRadio({}), t = S.makeTrace(); let cl = 0;
     await S.bandTest({ R: r, type: 'lte', bands: [1], full: [], log() {}, trace: t, stop: () => false, cpu: async () => 'PID %CPU\n123 99 iperf3', cleanup: async () => { cl++; return 'none'; }, signal: async () => ({}), speed: async () => ({ ok: true, mbps: 9 }) });
     const x = t.text(); assert(/cpu before start/.test(x) && /cpu after restart B1/.test(x) && /cpu before speed B1/.test(x) && /cpu after speed B1/.test(x) && /123 99 iperf3/.test(x) && cl === 1 && /iperf3 left running\?: none/.test(x), x); }
+  // the CPU is read while iperf3 runs, and every skipped band is named in the trace
+  { const r = fakeRadio({ noReg: 3 }), t = S.makeTrace(); let during = '';
+    await S.bandTest({ R: r, type: 'lte', bands: [3, 1], full: [], log() {}, trace: t, stop: () => false, cpu: async () => 'cpu', signal: async () => ({}), speed: async () => { during = t.text(); return { ok: true, mbps: 9 }; } });
+    const x = t.text(); assert(/SKIP B3: no registration/.test(x) && /cpu DURING speed B1/.test(x), x); }
   console.log('speed test ok: input checks, iperf3 script, parser, band test restores the old lock in every case, busy server retry, ping');
 }
