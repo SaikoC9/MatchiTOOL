@@ -83,7 +83,7 @@ const { parseBands, toList, ratLabel, guessRat, cellOk, bandsCheck, parseNrSuppo
       w('svc', 'echo "$*" >> ' + d + '/svc.log; [ "$*" = "data enable" ] && echo ' + (o.routeAfterToggle || 'no') + ' > ' + st);   // the route appears only after the toggle
             w('ip', 'exit 0');   // only the NET: diagnostic line uses it
       w('ping', '[ "$(cat ' + st + ')" = yes ]');   // internet works when the state file says yes
-      const script = R.CYCLE_SH.replace('/data/data/com.matchi.tool/files/sendat', path.join(d, 'sendat'));
+      const script = (o.quick ? R.CYCLE_QUICK_SH : R.CYCLE_SH).replace('/data/data/com.matchi.tool/files/sendat', path.join(d, 'sendat'));
       const out = cp.execFileSync('sh', ['-c', script], { env: { PATH: d + ':' + process.env.PATH }, encoding: 'utf8' });
       let svc = ''; try { svc = fs.readFileSync(path.join(d, 'svc.log'), 'utf8'); } catch (_) { /* no toggle */ }
       let s1 = ''; try { s1 = fs.readFileSync(path.join(d, 's1.log'), 'utf8'); } catch (_) { /* none */ }
@@ -104,6 +104,15 @@ const { parseBands, toList, ratLabel, guessRat, cellOk, bandsCheck, parseNrSuppo
     r = run({ route0: 'yes', sendat: 'case "$*" in *"-n 1"*) echo "no modem AT device found for slot 1"; echo "$*" >> "$(dirname "$0")/s1.log";; *) echo OK;; esac' });
     assert(/OFF1:NOSLOT/.test(r.out) && /ON1:0:NOSLOT/.test(r.out) && /ON0:1:OK/.test(r.out) && /DATA:ok/.test(r.out), 'no slot 1: skipped, slot 0 restarted, data ok');
     assert(!/SFUN/.test(r.s1 || ''), 'no SFUN is sent to a slot that does not exist');
+    // quick variant (band test): a band the carrier does not have never registers -> no mobile-data recovery at all; a band that registers gets the full recovery
+    const reg = (stat) => 'case "$*" in *REG?*) echo "+CEREG: 2,' + stat + ',\\"304000\\",11";; *) echo OK;; esac';
+    r = run({ quick: true, route0: 'no', sendat: reg(0) });
+    assert(/REG:none/.test(r.out) && /DATA:skip/.test(r.out) && r.svc === '', 'quick: not registered, no toggle: ' + r.out);
+    r = run({ quick: true, route0: 'no', routeAfterToggle: 'yes', sendat: reg(1) });
+    assert(/DATA:toggled/.test(r.out) && r.svc === 'data disable\ndata enable\n', 'quick: registered gets the full recovery: ' + r.out);
+    r = run({ quick: true, route0: 'yes', sendat: reg(5) });
+    assert(/DATA:ok/.test(r.out) && r.svc === '', 'quick: roaming registration counts');
+    assert(/DATA:none|DATA:toggled|DATA:off/.test(R.CYCLE_QUICK_SH) && R.CYCLE_QUICK_SH.length > R.CYCLE_SH.length, 'quick script is the normal one plus the registration gate');
     r = run({ route0: 'no', sendat: 'echo ERROR' });
     assert(/NOAT:/.test(r.out) && !/DATA:/.test(r.out) && r.svc === '', 'modem silent: script stops before anything');
   }

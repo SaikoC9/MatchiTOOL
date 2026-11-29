@@ -145,7 +145,10 @@ async function rest() {
   const withMode = (net) => { const r = fakeRadio({}); r.sent = 0; r.readRadio = async () => ({ net }); r.setNetMode = async () => { r.sent++; return { ok: true }; }; return r; };
   R = withMode('Only_LTE'); let seq = ['ENDC', 'LTE'];
   out = await S.bandTest({ R, type: 'lte', bands: [1], full: [], log() {}, stop: () => false, link: async () => seq.shift() || 'LTE', signal: async () => ({}), speed: async () => ({ ok: true, mbps: 9 }) });
-  assert(R.sent >= 1 && out.results[0].mbps === 9 && !out.results[0].g5 && !out.results[0].error, 'recovered link: ' + JSON.stringify(out.results[0]));
+  assert(R.sent === 0 && out.results[0].mbps === 9 && !out.results[0].g5 && !out.results[0].error, 'link recovered by itself, mode not re-sent: ' + JSON.stringify(out.results[0]));
+  R = withMode('Only_LTE'); seq = ['ENDC', 'ENDC', 'LTE'];
+  out = await S.bandTest({ R, type: 'lte', bands: [1], full: [], log() {}, stop: () => false, link: async () => seq.shift() || 'LTE', signal: async () => ({}), speed: async () => ({ ok: true, mbps: 9 }) });
+  assert(R.sent === 1 && out.results[0].mbps === 9 && !out.results[0].g5, '5G stayed on for two reads: 4G only sent again once: ' + R.sent);
   R = withMode('Only_LTE'); let sp = 0;
   out = await S.bandTest({ R, type: 'lte', bands: [1], full: [], log() {}, stop: () => false, link: async () => 'ENDC', signal: async () => ({}), speed: async () => { sp++; return { ok: true, mbps: 9 }; } });
   assert(sp === 0 && out.results[0].mbps === null && /5G still on/.test(out.results[0].error) && !out.aborted && out.restored, 'stuck on 5G: ' + JSON.stringify(out.results[0]));
@@ -224,13 +227,22 @@ async function rest() {
     out = await S.bandTest({ R: r, type: 'lte', bands: [41, 3], full: [], log() {}, stop: () => false, signalTimeoutMs: 50, netWaitMs: 40, net: async () => up, signal: async () => (r.state.lte[0] === 3 ? (up = true, {}) : {}), speed: async () => { sp7++; return { ok: true, mbps: 20 }; } });
     assert(/no internet on B41/.test(out.results[0].error) && out.results[1].mbps === 20 && sp7 === 1 && out.restored, 'no internet: ' + JSON.stringify(out.results)); }
   assert.strictEqual(S.parse('{"error":"interrupt - the client has terminated by signal Terminated(15)"}').error, 'No data came through in time (weak or stalled link)');
-  // CPU snapshots and the leftover-iperf3 check are written to the trace at the right moments
-  { const r = fakeRadio({}), t = S.makeTrace(); let cl = 0;
-    await S.bandTest({ R: r, type: 'lte', bands: [1], full: [], log() {}, trace: t, stop: () => false, cpu: async () => 'PID %CPU\n123 99 iperf3', cleanup: async () => { cl++; return 'none'; }, signal: async () => ({}), speed: async () => ({ ok: true, mbps: 9 }) });
-    const x = t.text(); assert(/cpu before start/.test(x) && /cpu after restart B1/.test(x) && /cpu before speed B1/.test(x) && /cpu after speed B1/.test(x) && /123 99 iperf3/.test(x) && cl === 1 && /iperf3 left running\?: none/.test(x), x); }
-  // the CPU is read while iperf3 runs, and every skipped band is named in the trace
-  { const r = fakeRadio({ noReg: 3 }), t = S.makeTrace(); let during = '';
-    await S.bandTest({ R: r, type: 'lte', bands: [3, 1], full: [], log() {}, trace: t, stop: () => false, cpu: async () => 'cpu', signal: async () => ({}), speed: async () => { during = t.text(); return { ok: true, mbps: 9 }; } });
-    const x = t.text(); assert(/SKIP B3: no registration/.test(x) && /cpu DURING speed B1/.test(x), x); }
+  // the restart for a band under test is the quick one; the restore of the old lock is the normal one; a dead band is skipped after 20 s
+  { const r = fakeRadio({ noReg: 3 }), quick = []; r.radioCycle = async (ui) => { quick.push(!!(ui && ui.quick)); return true; }; let waits = [];
+    r.waitRegistered = async (slot, opt) => { waits.push(opt.timeoutMs); return !(r.state.lte.length === 1 && r.state.lte[0] === 3); };
+    const t = S.makeTrace(); let cl = 0;
+    out = await S.bandTest({ R: r, type: 'lte', bands: [3, 1], full: [], log() {}, trace: t, stop: () => false, cleanup: async () => { cl++; return 'none'; }, signal: async () => ({}), speed: async () => ({ ok: true, mbps: 9 }) });
+    assert.deepStrictEqual(quick, [true, true, false], 'quick restart for the bands under test, normal for the restore: ' + quick);
+    assert.deepStrictEqual(waits, [20000, 20000, 90000], 'waits: ' + waits);
+    assert(/SKIP B3: no registration in 20 s/.test(t.text()) && cl === 1 && /iperf3 left running\?: none/.test(t.text()) && !/cpu /.test(t.text()), t.text()); }
+  // the mode is NOT re-sent after every band (it makes the modem detach again): once before the test, once back before the lock restore. Re-sent only when 5G really shows.
+  { const mk = () => { const r = fakeRadio({}); r.net = 'WL_AND_5G'; r.nets = []; r.readRadio = async () => ({ net: r.net }); r.setNetMode = async (m) => { r.net = m; r.nets.push(m); return { ok: true }; }; return r; };
+    let R2 = mk(); const order = []; const setB = R2.setBands; R2.setBands = async (...a) => { order.push('lock ' + a[0][0][2] + ' mode=' + R2.net); return setB(...a); };
+    out = await S.bandTest({ R: R2, type: 'lte', bands: [1, 3, 7], force4g: true, full: [1, 3, 7, 28], log() {}, stop: () => false, link: async () => 'LTE', signal: async () => ({}), speed: async () => ({ ok: true, mbps: 9 }) });
+    assert.deepStrictEqual(R2.nets, ['Only_LTE', 'WL_AND_5G'], 'mode sent twice in total: ' + R2.nets);
+    assert(order[order.length - 1] === 'lock 1,3,7,28 mode=WL_AND_5G' && out.restored && R2.net === 'WL_AND_5G', 'mode is back before the last lock restore: ' + order);
+    R2 = mk(); let seq2 = ['ENDC', 'ENDC', 'LTE'];
+    await S.bandTest({ R: R2, type: 'lte', bands: [1], force4g: true, full: [], log() {}, stop: () => false, link: async () => seq2.shift() || 'LTE', signal: async () => ({}), speed: async () => ({ ok: true, mbps: 9 }) });
+    assert.deepStrictEqual(R2.nets, ['Only_LTE', 'Only_LTE', 'WL_AND_5G'], 'resent only because 5G showed: ' + R2.nets); }
   console.log('speed test ok: input checks, iperf3 script, parser, band test restores the old lock in every case, busy server retry, ping');
 }

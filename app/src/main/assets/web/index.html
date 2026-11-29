@@ -4939,12 +4939,19 @@ window.MatchiRadio = (() => {
     '  fi',
     'fi',
   ].join('\n');
-  // ui = { log(line), toast(text, colour) }, both optional. Returns true when the radio is confirmed back on.
+  // Quick variant (ui.quick, used only by the band test for a band it is trying): the same script, but the mobile-data recovery (up to ~20 s of ping
+  // and toggle) only runs when the modem REGISTERS within ~10 s of "on". A locked band the carrier does not have never registers, and waiting for
+  // internet on it is wasted time. A band that does register gets the full recovery, exactly like the normal restart.
+  const CYCLE_QUICK_SH = CYCLE_SH.replace('if [ "$anyon" != 1 ]; then echo DATA:skip',
+    'regd() { for c in "AT+CEREG?" "AT+C5GREG?"; do tx 0 "$c" | grep -Eq "REG: *[0-9]+, *[15]([^0-9]|\\$)" && return 0; done; return 1; }\n' +
+    'if [ "$anyon" = 1 ]; then w=0; while [ $w -lt 5 ] && ! regd; do sleep 2; w=$((w+1)); done; regd || { anyon=0; echo REG:none; }; fi\n' +
+    'if [ "$anyon" != 1 ]; then echo DATA:skip');
+  // ui = { log(line), toast(text, colour), quick }, all optional. Returns true when the radio is confirmed back on.
   async function radioCycle(ui) {
     const log = (ui && ui.log) || (() => {}), toast = (ui && ui.toast) || (() => {});
     log('> Radio restart (AT+SFUN=5 radio off, then AT+SFUN=4 radio on, SIM slots 0 and 1; a slot the modem does not have is skipped; runs on the device)');
     let text = '', lost = false;
-    try { text = await sh(CYCLE_SH, 110000); }   // radio off/on (up to ~35 s) + mobile data recovery (up to ~65 s); /api/shell caps a call at 120 s
+    try { text = await sh(ui && ui.quick ? CYCLE_QUICK_SH : CYCLE_SH, 110000); }   // radio off/on (up to ~35 s) + mobile data recovery (up to ~65 s); /api/shell caps a call at 120 s
     catch (e) { lost = true; log('The page lost the host while the radio was off (' + e.message + '). The restart keeps going on the device; waiting for the host to come back...'); }
     const get = (k) => { const m = text.match(new RegExp('^' + k + ':(.*)$', 'm')); return m ? m[1].trim() : ''; };
     if (!lost) {
@@ -5009,7 +5016,7 @@ window.MatchiRadio = (() => {
     zte, setRouter, setConfirmed, setSettle, emptyHint, setNetMode, NET_MODES, netLabel, clean, readRadio,
     LTE_BANDS, parseBands, bandText, bandsMsg, sameList, bandsCheck, readBands, sendBands, setBands,
     toList, ratLabel, guessRat, cellOk, readCells, cellListed, cellLock, cellUnlock, cellAutoOn, setCellAuto, watchCell, servingCells,
-    CYCLE_SH, radioCycle,
+    CYCLE_SH, CYCLE_QUICK_SH, radioCycle,
   };
 })();
 
@@ -8256,9 +8263,6 @@ html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not
     const R = o.R, lte = o.type === 'lte', gf = lte ? 'LTE_BAND_LOCK' : 'NR_BAND_LOCK', param = lte ? 'lte_band_lock' : 'nr_band_lock';
     const name = (b) => (lte ? 'B' : 'n') + b, log = o.log || (() => {}), tr = o.trace || (() => {}), trErr = o.trace && o.trace.err ? o.trace.err : (() => {});
     tr('start', { type: o.type, bands: o.bands, full: o.full });
-    // Who is using the CPU, at the moments that matter (the report names the process instead of guessing).
-    const cpu = async (when) => { if (!o.cpu) return; try { tr('cpu ' + when, await withTimeout(o.cpu(), 8000, 'cpu snapshot')); } catch (e) { tr('cpu ' + when + ' ERROR', e.message); } };
-    await cpu('before start');
     let before; try { before = await R.readBands(); } catch (e) { trErr('readBands', e); throw e; }
     tr('readBands', { lteRaw: before.lteRaw, nrRaw: before.nrRaw, lte: before.lte, nr: before.nr });
     // The radio restart (AT+SFUN) goes straight to the modem, so the modem can come back on 5G whatever the router's network mode says.
@@ -8273,18 +8277,17 @@ html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not
     if (!orig.length) orig = (o.full || []).slice();
     if (!orig.length) throw new Error('No band list to restore, so the test was not started');
     tr('old lock to restore', orig.map(name).join(' '));
-    const regMs = o.regWaitMs || 40000;   // a test band that does not register in 40 s is skipped (seen: 0 s, once 12 s); the restore of your old lock waits the full 90 s
-    const apply = async (list, waitMs) => {
+    const regMs = o.regWaitMs || 20000;   // a test band that does not register in 20 s is skipped (seen: 0 s, once 12 s); the restore of your old lock waits the full 90 s
+    const apply = async (list, waitMs, quick) => {
       const what = list.map(name).join(' ');
       let r; try { r = await R.setBands([[gf, param, R.bandText(list)]], lte ? { lte: list } : { nr: list }); } catch (e) { trErr('setBands ' + what, e); throw e; }
       tr('setBands ' + what, { ok: r.ok, bad: r.bad, notes: r.notes, sent: r.sent, readLte: r.read && r.read.lteRaw, readNr: r.read && r.read.nrRaw });
       if (!r.ok) throw new Error('the router did not report the new lock' + (r.bad && r.bad.length ? ' (' + r.bad.join('; ') + ')' : ''));
-      const cyc = await R.radioCycle({ log: (l) => tr('radio restart', l), toast: () => {} });
+      const cyc = await R.radioCycle({ log: (l) => tr('radio restart', l), toast: () => {}, quick: !!quick });
       tr('radioCycle returned', cyc);
       if (!cyc) throw new Error('radio restart not confirmed');
       const w0 = Date.now(), reg = await R.waitRegistered(0, { everyMs: 3000, timeoutMs: waitMs || 90000 });
       tr('waitRegistered', (reg ? 'registered' : 'NOT registered') + ' after ' + Math.round((Date.now() - w0) / 1000) + ' s');
-      await cpu('after restart ' + what);
       return reg;
     };
     // The network must be what the test says (LTE = 4G only, 5G NR = 5G on). If it cannot be set the test stops here: no band is locked, nothing is restarted.
@@ -8306,21 +8309,20 @@ html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not
         results.push(row); if (o.progress) o.progress(i, o.bands.length);
         try {
           log('Locking ' + name(b) + '…'); tr('--- band ' + name(b) + ' (' + (i + 1) + '/' + o.bands.length + ')');
-          if (!(await apply([b], regMs))) { row.error = 'no registration in ' + Math.round(regMs / 1000) + ' s'; log(name(b) + ': no registration'); tr('SKIP ' + name(b), row.error); continue; }
+          if (!(await apply([b], regMs, true))) { row.error = 'no registration in ' + Math.round(regMs / 1000) + ' s'; log(name(b) + ': no registration'); tr('SKIP ' + name(b), row.error); continue; }
           await R.sleep(4000);
           if (!lte && o.link) {   // 5G NR band: the link must really be 5G, else the speed is not an NR speed
             let lk = '';
-            for (let k = 0; k < 5; k++) { try { lk = String((await o.link()) || ''); } catch (_) { lk = ''; } if (is5g(lk)) break; if (k < 4) await R.sleep(3000); }
+            for (let k = 0; k < 3; k++) { try { lk = String((await o.link()) || ''); } catch (_) { lk = ''; } if (is5g(lk)) break; if (k < 2) await R.sleep(3000); }
             row.g5 = is5g(lk); tr('link after lock', { network_type: lk, g5: row.g5 });
             if (!row.g5) { row.error = '5G not active (link: ' + (lk || 'unknown') + ')'; log(name(b) + ': ' + row.error + ', next band'); tr('SKIP ' + name(b), row.error); continue; }
           }
           if (lte && o.link) {
-            if (pure4g && R.setNetMode) { try { await R.setNetMode(testNet); } catch (_) { /* checked through the link below */ } }
             let lk = '';
             for (let k = 0; k < 5; k++) {
               try { lk = String((await o.link()) || ''); } catch (_) { lk = ''; }
               if (lk && !is5g(lk)) break;
-              if (pure4g && k === 1 && R.setNetMode) { try { await R.setNetMode(testNet); } catch (_) { /* ignore */ } }
+              if (pure4g && k === 1 && R.setNetMode) { tr('5G still on: 4G only sent again', { link: lk }); try { await R.setNetMode(testNet); } catch (e) { trErr('4G only again', e); } }
               if (k < 4) await R.sleep(3000);
             }
             row.g5 = is5g(lk); row.mixed = row.g5 && !pure4g; tr('link after lock', { network_type: lk, g5: row.g5 });
@@ -8360,19 +8362,17 @@ html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not
             tr('internet before speed', { up, waitedS: Math.round((Date.now() - n0) / 1000) });
             if (!up) { row.error = 'no internet on ' + name(b) + ' (mobile data did not come up in 30 s)'; log(name(b) + ': ' + row.error + ', next band'); tr('SKIP ' + name(b), row.error); continue; }
           }
-          tr('speed start ' + name(b)); await cpu('before speed ' + name(b));
-          const sp = o.speed(); sp.catch(() => {});   // started, not awaited yet: the CPU is read while iperf3 is running
-          await R.sleep(3500); await cpu('DURING speed ' + name(b));
-          const t = await sp;
+          tr('speed start ' + name(b));
+          const t = await o.speed();
           tr('speed result ' + name(b), t);
           if (o.cleanup) { try { tr('iperf3 left running?', await withTimeout(o.cleanup(), 8000, 'cleanup')); } catch (e) { tr('cleanup ERROR', e.message); } }
-          await cpu('after speed ' + name(b));
           if (t.ok) { row.mbps = t.mbps; log(name(b) + ': ' + t.mbps + ' Mbps'); } else { row.error = t.error || 'speed test failed'; log(name(b) + ': ' + row.error); }
           // Still no value: the traffic of the speed test makes Android report a fresh signal, so ask again now.
           if (row.rsrp == null && row.sinr == null) { const sg2 = await readSignal(3); if (got(sg2) > 0) showSignal(sg2, ' (after the speed test)'); }
         } catch (e) { row.error = e.message; log(name(b) + ': ' + e.message); trErr('band ' + name(b), e); if (/radio restart/.test(e.message)) { aborted = e.message; break; } }
       }
     } finally {
+      if ((pure4g || modeSet) && R.setNetMode && origNet && R.readRadio) { try { const rd0 = await R.readRadio(); if (!rd0 || rd0.net !== origNet) { tr('network mode back (before the lock restore)', { from: rd0 && rd0.net, to: origNet }); await R.setNetMode(origNet); } } catch (e) { trErr('network mode back', e); } }
       try { log('Restoring lock: ' + orig.map(name).join(' ')); tr('--- restore'); const reg = await apply(orig); restored = true; tr('restored', { registered: reg }); log(reg ? 'Old lock restored.' : 'Old lock restored, not registered.'); } catch (e) { trErr('restore', e); log('Restore FAILED: ' + e.message + '. Use Unlock all in Radio settings.'); }
       if ((pure4g || modeSet) && R.setNetMode) { try { const rd = await R.readRadio(); if (!rd || rd.net !== origNet) await R.setNetMode(origNet); } catch (_) { /* the mode is shown in Radio settings */ } }
       done(); tr('end', { restored, aborted });
@@ -8624,7 +8624,7 @@ html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not
       const tr = newTrace('Band test ' + (st.type === 'nr' ? 'n' : 'B') + bands.join(' '));
       try {
         const out = await bandTest({
-          R, type: st.type, bands, full: st.sup[st.type], log, trace: tr, force4g: st.type === 'lte', cpu: cpuNow, cleanup,
+          R, type: st.type, bands, full: st.sup[st.type], log, trace: tr, force4g: st.type === 'lte', cleanup,
           speed: () => measure(run, i, true, { onRaw }), stop: () => st.stop,
           net: async () => /NETOK/.test(String(await run('command -v ping >/dev/null 2>&1 && { ping -c 1 -W 2 1.1.1.1 >/dev/null 2>&1 || ping -c 1 -W 2 8.8.8.8 >/dev/null 2>&1; } && echo NETOK || echo NONET', 10000))),
           link: async () => { const d = await R.zte('get', { multi_data: '1', cmd: 'network_type' }); return d && d.network_type; },
