@@ -1,3 +1,9 @@
+# Unreleased
+
+- Changed: `curl` is built with HTTP, HTTPS, FILE and WS/WSS only (FTP, SMTP, IMAP, POP3, TFTP, TELNET, DICT, GOPHER, MQTT, RTSP, SMB and IPFS removed) and with `-Os`. Smaller APK. Check `curl -V` on the F50 after the new build.
+- Changed: `zreq` 1.2 speaks plain HTTP/1.1 itself instead of using `net/http`. Same flags, exit codes and output; the program is several MB smaller. It sends `Accept-Encoding: gzip` and decodes the reply, follows no redirects, and refuses a request line with a space or control character.
+- Changed: the Go tools are built with `-buildvcs=false` and `-buildid=` so the same source gives the same file.
+
 # MatchiTOOL 1.4.6
 
 - Changed: the unread SMS count is no longer shown on the browser tab (icon and title); it stays on the SMS button.

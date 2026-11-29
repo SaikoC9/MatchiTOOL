@@ -14,4 +14,4 @@ matchi-guard version
 
 ## Build
 
-`.github/workflows/build-guard.yml` builds with `CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "-s -w"`.
+`.github/workflows/build-guard.yml` builds with `CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -buildvcs=false -ldflags "-s -w -buildid="`.

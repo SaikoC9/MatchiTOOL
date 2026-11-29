@@ -14,11 +14,15 @@
 //   - a wrong password is tried once and never retried (routers lock the login after a few failures);
 //   - -v prints only method, path and status: never a query, body, password or cookie.
 //
+// It speaks HTTP/1.1 itself (plain HTTP, one request per connection) instead of using net/http, which linked about 4 MB of TLS and
+// HTTP/2 code that a request to a private address never uses.
 // Source is in this repository, stdlib only, built by .github/workflows/build-zreq.yml.
 package main
 
 import (
+	"bufio"
 	"bytes"
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -28,10 +32,8 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"net/http"
 	"net/url"
 	"os"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -45,10 +47,13 @@ const (
 	exitHTTP    = 4 // the router answered with a status other than 2xx
 	exitNotJSON = 5 // -json was given and the reply is not JSON
 
+	methodGet  = "GET"
+	methodPost = "POST"
+
 	getPath = "/goform/goform_get_cmd_process"
 	setPath = "/goform/goform_set_cmd_process"
 	maxBody = 4 << 20
-	version = "zreq 1.1 (MatchiTOOL)"
+	version = "zreq 1.2 (MatchiTOOL)"
 )
 
 type exitErr struct {
@@ -64,9 +69,12 @@ type options struct {
 	timeout                  time.Duration
 }
 
+// header holds reply headers by lower-case name.
+type header map[string][]string
+
 type reply struct {
 	status int
-	header http.Header
+	header header
 	body   []byte
 }
 
@@ -133,22 +141,22 @@ func execute(args []string, stdout, stderr io.Writer) *exitErr {
 	method := strings.ToUpper(strings.TrimSpace(o.method))
 	if method == "" {
 		if o.body != "" {
-			method = http.MethodPost
+			method = methodPost
 		} else {
-			method = http.MethodGet
+			method = methodGet
 		}
 	}
-	if method != http.MethodGet && method != http.MethodPost {
+	if method != methodGet && method != methodPost {
 		return &exitErr{code: exitUsage, msg: "-method must be GET or POST"}
 	}
-	if method == http.MethodGet && o.body != "" {
+	if method == methodGet && o.body != "" {
 		return &exitErr{code: exitUsage, msg: "-body needs -method POST (use -params for GET)"}
 	}
-	if method == http.MethodPost && o.body == "" {
+	if method == methodPost && o.body == "" {
 		return &exitErr{code: exitUsage, msg: "POST needs -body"}
 	}
 	path := getPath
-	if method == http.MethodPost {
+	if method == methodPost {
 		path = setPath
 	}
 	if o.path != "" {
@@ -159,7 +167,7 @@ func execute(args []string, stdout, stderr io.Writer) *exitErr {
 		path = p
 	}
 	query := ""
-	if method == http.MethodGet {
+	if method == methodGet {
 		q, err := getQuery(o.params)
 		if err != nil {
 			return &exitErr{code: exitUsage, msg: err.Error()}
@@ -188,10 +196,10 @@ func execute(args []string, stdout, stderr io.Writer) *exitErr {
 			fmt.Fprintf(stderr, format+"\n", a...)
 		}
 	}
-	client := newClient(o.timeout)
+	cl := newClient(o.timeout)
 
 	if pwd != "" {
-		c, e := login(client, base, pwd, o.enc)
+		c, e := login(cl, base, pwd, o.enc)
 		if e != nil {
 			return e
 		}
@@ -202,7 +210,7 @@ func execute(args []string, stdout, stderr io.Writer) *exitErr {
 	}
 
 	logf("> %s %s", method, path)
-	rp, err := doRequest(client, method, base, path, query, o.body, cookie)
+	rp, err := doRequest(cl, method, base, path, query, o.body, cookie)
 	if err != nil {
 		return &exitErr{code: exitNet, msg: "request failed: " + cleanErr(err).Error()}
 	}
@@ -260,18 +268,25 @@ func pickPort(ip string, ports []string, timeout time.Duration) string {
 	c := newClient(timeout)
 	for _, p := range ports {
 		b := "http://" + ip + ":" + p
-		if _, err := doRequest(c, http.MethodGet, b, getPath, "isTest=false&cmd=LD", "", ""); err == nil {
+		if _, err := doRequest(c, methodGet, b, getPath, "isTest=false&cmd=LD", "", ""); err == nil {
 			return b
 		}
 	}
 	return "http://" + ip
 }
 
-var pathRx = regexp.MustCompile(`^/[A-Za-z0-9._/-]{1,200}$`)
-
-// safePath accepts a plain path: one leading slash, safe characters, no "..", no "//".
+// safePath accepts a plain path: one leading slash, 1 to 200 of [A-Za-z0-9._/-] after it, no "..", no "//".
 func safePath(p string) (string, bool) {
-	if !pathRx.MatchString(p) || strings.Contains(p, "..") || strings.Contains(p, "//") {
+	if len(p) < 2 || len(p) > 201 || p[0] != '/' {
+		return "", false
+	}
+	for i := 1; i < len(p); i++ {
+		c := p[i]
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '.' || c == '_' || c == '/' || c == '-') {
+			return "", false
+		}
+	}
+	if strings.Contains(p, "..") || strings.Contains(p, "//") {
 		return "", false
 	}
 	return p, true
@@ -306,8 +321,8 @@ func ldSecret(pwd, ld string) string { return sha256Upper(sha256Upper(pwd) + ld)
 // fetchLD asks the router for its login challenge (GET cmd=LD). It returns "" when the router answers without one (older
 // firmware). A network error or an HTTP 5xx is an error, NOT "older firmware", so the weak base64 form is never posted
 // because of a transient failure.
-func fetchLD(c *http.Client, base string) (string, *exitErr) {
-	rp, err := doRequest(c, http.MethodGet, base, getPath, "isTest=false&cmd=LD", "", "")
+func fetchLD(c *client, base string) (string, *exitErr) {
+	rp, err := doRequest(c, methodGet, base, getPath, "isTest=false&cmd=LD", "", "")
 	if err != nil {
 		return "", &exitErr{code: exitNet, msg: "sign-in challenge request failed: " + cleanErr(err).Error()}
 	}
@@ -350,15 +365,13 @@ func resolvePwd(flagVal, file string, getenv func(string) string) (string, error
 	return getenv("ZREQ_PWD"), nil
 }
 
-func newClient(timeout time.Duration) *http.Client {
-	return &http.Client{
-		Timeout:       timeout,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		Transport:     &http.Transport{Proxy: nil, DisableKeepAlives: true},
-	}
-}
+// client sends plain HTTP/1.1 requests to the router: one connection per request, no redirects, no proxy, no TLS.
+type client struct{ timeout time.Duration }
 
-// cleanErr drops the URL that net/http puts into its errors (a GET query can hold private values).
+func newClient(timeout time.Duration) *client { return &client{timeout: timeout} }
+
+// cleanErr drops the URL from an error (a GET query can hold private values). The errors of this client never carry one; this also
+// covers a *url.Error from anywhere else.
 func cleanErr(err error) error {
 	var ue *url.Error
 	if errors.As(err, &ue) {
@@ -367,47 +380,214 @@ func cleanErr(err error) error {
 	return err
 }
 
-func doRequest(c *http.Client, method, base, path, query, body, cookie string) (*reply, error) {
-	target := base + path
+const maxHead = 64 << 10 // the status line and all headers together
+
+// plain reports whether s holds only printable ASCII without spaces: safe in a request line.
+func plain(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] <= ' ' || s[i] >= 0x7f {
+			return false
+		}
+	}
+	return true
+}
+
+func doRequest(c *client, method, base, path, query, body, cookie string) (*reply, error) {
+	target := path
 	if query != "" {
 		target += "?" + query
 	}
-	var rd io.Reader
-	if method == http.MethodPost {
-		rd = strings.NewReader(body)
+	if !plain(target) || strings.ContainsAny(cookie, "\r\n") {
+		return nil, errors.New("invalid request")
 	}
-	req, err := http.NewRequest(method, target, rd)
+	hostport := strings.TrimPrefix(base, "http://")
+	dial := hostport
+	if _, _, err := net.SplitHostPort(hostport); err != nil {
+		dial = net.JoinHostPort(hostport, "80")
+	}
+	conn, err := net.DialTimeout("tcp", dial, c.timeout)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "zreq/1.0")
-	req.Header.Set("Accept", "application/json, text/javascript, */*; q=0.01")
-	req.Header.Set("X-Requested-With", "XMLHttpRequest")
-	req.Header.Set("Origin", base)
-	req.Header.Set("Referer", base+"/index.html")
-	if method == http.MethodPost {
-		req.Header.Set("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(c.timeout)) // one limit for the whole exchange, like http.Client.Timeout
+
+	var req bytes.Buffer
+	req.WriteString(method + " " + target + " HTTP/1.1\r\n")
+	req.WriteString("Host: " + hostport + "\r\n")
+	req.WriteString("User-Agent: zreq/1.0\r\n")
+	req.WriteString("Accept: application/json, text/javascript, */*; q=0.01\r\n")
+	req.WriteString("Accept-Encoding: gzip\r\n")
+	req.WriteString("X-Requested-With: XMLHttpRequest\r\n")
+	req.WriteString("Origin: " + base + "\r\n")
+	req.WriteString("Referer: " + base + "/index.html\r\n")
+	if method == methodPost {
+		req.WriteString("Content-Type: application/x-www-form-urlencoded; charset=UTF-8\r\n")
+		req.WriteString("Content-Length: " + strconv.Itoa(len(body)) + "\r\n")
 	}
 	if cookie != "" {
-		req.Header.Set("Cookie", cookie)
+		req.WriteString("Cookie: " + cookie + "\r\n")
 	}
-	resp, err := c.Do(req)
-	if err != nil {
+	req.WriteString("Connection: close\r\n\r\n")
+	if method == methodPost {
+		req.WriteString(body)
+	}
+	if _, err := conn.Write(req.Bytes()); err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
+	return readReply(bufio.NewReaderSize(conn, 16<<10))
+}
+
+var errTooBig = errors.New("reply is larger than 4 MiB")
+
+// readLine returns one line without its line break. A line that does not fit the reader's buffer is an error.
+func readLine(br *bufio.Reader) (string, error) {
+	b, err := br.ReadSlice('\n')
 	if err != nil {
-		return nil, err
+		if err == bufio.ErrBufferFull {
+			return "", errors.New("reply header line too long")
+		}
+		return "", err
 	}
-	if len(data) > maxBody {
-		return nil, errors.New("reply is larger than 4 MiB")
+	return strings.TrimRight(string(b), "\r\n"), nil
+}
+
+func hasToken(vals []string, tok string) bool {
+	for _, v := range vals {
+		if strings.Contains(strings.ToLower(v), tok) {
+			return true
+		}
 	}
-	return &reply{status: resp.StatusCode, header: resp.Header, body: data}, nil
+	return false
+}
+
+// readReply reads one HTTP/1.1 reply: status line, headers, then the body by chunks, by Content-Length, or until the router closes.
+func readReply(br *bufio.Reader) (*reply, error) {
+	var status int
+	var h header
+	for { // an interim 1xx reply (not 101) is skipped
+		line, err := readLine(br)
+		if err != nil {
+			return nil, err
+		}
+		f := strings.SplitN(line, " ", 3)
+		if len(f) < 2 || !strings.HasPrefix(f[0], "HTTP/") {
+			return nil, errors.New("reply is not HTTP")
+		}
+		code, err := strconv.Atoi(f[1])
+		if err != nil || code < 100 || code > 999 {
+			return nil, errors.New("bad status line")
+		}
+		h = header{}
+		total := len(line)
+		for {
+			l, err := readLine(br)
+			if err != nil {
+				return nil, err
+			}
+			if l == "" {
+				break
+			}
+			if total += len(l); total > maxHead {
+				return nil, errors.New("reply headers too large")
+			}
+			if i := strings.IndexByte(l, ':'); i > 0 {
+				k := strings.ToLower(strings.TrimSpace(l[:i]))
+				h[k] = append(h[k], strings.TrimSpace(l[i+1:]))
+			}
+		}
+		status = code
+		if code >= 100 && code < 200 && code != 101 {
+			continue
+		}
+		break
+	}
+	var body []byte
+	if !(status < 200 || status == 204 || status == 304) {
+		var err error
+		switch {
+		case hasToken(h["transfer-encoding"], "chunked"):
+			body, err = readChunked(br)
+		case len(h["content-length"]) > 0:
+			n, perr := strconv.ParseInt(h["content-length"][0], 10, 64)
+			if perr != nil || n < 0 {
+				return nil, errors.New("bad Content-Length")
+			}
+			if n > maxBody {
+				return nil, errTooBig
+			}
+			body = make([]byte, n)
+			_, err = io.ReadFull(br, body)
+		default: // the router closes the connection at the end of the body
+			body, err = io.ReadAll(io.LimitReader(br, maxBody+1))
+			if err == nil && len(body) > maxBody {
+				err = errTooBig
+			}
+		}
+		if err != nil {
+			return nil, err
+		}
+		if hasToken(h["content-encoding"], "gzip") {
+			zr, err := gzip.NewReader(bytes.NewReader(body))
+			if err != nil {
+				return nil, err
+			}
+			if body, err = io.ReadAll(io.LimitReader(zr, maxBody+1)); err != nil {
+				return nil, err
+			}
+			if len(body) > maxBody {
+				return nil, errTooBig
+			}
+		}
+	}
+	return &reply{status: status, header: h, body: body}, nil
+}
+
+// readChunked reads a chunked body up to its last chunk and the trailer after it.
+func readChunked(br *bufio.Reader) ([]byte, error) {
+	var out []byte
+	for {
+		line, err := readLine(br)
+		if err != nil {
+			return nil, err
+		}
+		if i := strings.IndexByte(line, ';'); i >= 0 {
+			line = line[:i]
+		}
+		n, err := strconv.ParseUint(strings.TrimSpace(line), 16, 32)
+		if err != nil {
+			return nil, errors.New("bad chunk size")
+		}
+		if n == 0 {
+			for { // trailer lines, then an empty line (a router that closes right after the last chunk is accepted)
+				l, err := readLine(br)
+				if err == io.EOF {
+					return out, nil
+				}
+				if err != nil {
+					return nil, err
+				}
+				if l == "" {
+					return out, nil
+				}
+			}
+		}
+		if uint64(len(out))+n > maxBody {
+			return nil, errTooBig
+		}
+		start := len(out)
+		out = append(out, make([]byte, n)...)
+		if _, err := io.ReadFull(br, out[start:]); err != nil {
+			return nil, err
+		}
+		if _, err := readLine(br); err != nil { // the line break after the chunk
+			return nil, err
+		}
+	}
 }
 
 // login signs in once (goformId=LOGIN) and returns the session cookie the router set ("" when it set none).
-func login(c *http.Client, base, pwd, enc string) (string, *exitErr) {
+func login(c *client, base, pwd, enc string) (string, *exitErr) {
 	var encoded string
 	switch enc {
 	case "auto", "ld":
@@ -430,7 +610,7 @@ func login(c *http.Client, base, pwd, enc string) (string, *exitErr) {
 		}
 	}
 	body := "goformId=LOGIN&isTest=false&password=" + url.QueryEscape(encoded)
-	rp, err := doRequest(c, http.MethodPost, base, setPath, "", body, "")
+	rp, err := doRequest(c, methodPost, base, setPath, "", body, "")
 	if err != nil {
 		return "", &exitErr{code: exitNet, msg: "sign-in request failed: " + cleanErr(err).Error()}
 	}
@@ -447,13 +627,24 @@ func login(c *http.Client, base, pwd, enc string) (string, *exitErr) {
 	return cookieHeader(rp.header), nil
 }
 
-// cookieHeader builds a Cookie header value from the Set-Cookie lines of a reply.
-func cookieHeader(h http.Header) string {
-	resp := http.Response{Header: h}
+// cookieHeader builds a Cookie header value from the Set-Cookie lines of a reply: name=value of each, attributes dropped, empty values skipped.
+func cookieHeader(h header) string {
 	var parts []string
-	for _, ck := range resp.Cookies() {
-		if ck.Value != "" {
-			parts = append(parts, ck.Name+"="+ck.Value)
+	for _, line := range h["set-cookie"] {
+		nv := line
+		if i := strings.IndexByte(nv, ';'); i >= 0 {
+			nv = nv[:i]
+		}
+		i := strings.IndexByte(nv, '=')
+		if i < 1 {
+			continue
+		}
+		name, val := strings.TrimSpace(nv[:i]), strings.TrimSpace(nv[i+1:])
+		if len(val) > 1 && val[0] == '"' && val[len(val)-1] == '"' {
+			val = val[1 : len(val)-1]
+		}
+		if name != "" && val != "" {
+			parts = append(parts, name+"="+val)
 		}
 	}
 	return strings.Join(parts, "; ")

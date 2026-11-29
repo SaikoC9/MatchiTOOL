@@ -5,7 +5,7 @@ Files in `app/src/main/assets/bin/` are copied to the app's private folder at st
 | File | What | Source | SHA-256 |
 |---|---|---|---|
 | `sendat` | AT client for the modem (arm64, static Go 1.26.10, unpacked). | `tools/sendat/`, `build-sendat.yml` | `8fdd76ae1077601fdd25164992e314388c40627a57e5dfb421030d9c779ad54b` |
-| `curl` | curl 8.23.0, OpenSSL 3.5.9 static, arm64 Android (system libc/libdl/libz). MIT-style license | `build-binaries.yml` (NDK clang, API 26) | `bb49333d364737bef97b77114790be5684fd3c22d6d4274fbe56c3a83869428a` |
+| `curl` | curl 8.23.0, OpenSSL 3.5.9 static, arm64 Android (system libc/libdl/libz). Protocols: HTTP, HTTPS, FILE, WS, WSS only (FTP, SMTP, IMAP, POP3, TFTP, TELNET, DICT, GOPHER, MQTT, RTSP, SMB, IPFS, LDAP are not built in). Built with -Os. MIT-style license | `build-binaries.yml` (NDK clang, API 26) | `bb49333d364737bef97b77114790be5684fd3c22d6d4274fbe56c3a83869428a` |
 | `jq` | jq 1.8.2, static arm64. MIT | `build-binaries.yml` | `a8dc0221d8a6e7d67feb16882768585e6f339dcf0fce1e828761c2c4f1ca3050` |
 | `iperf3` | iperf3 3.19.1, static, no OpenSSL. BSD-3-Clause. Client only (speed test) | `build-binaries.yml` | `4083aaf33932ad3fe353f74bbe575fb7e803feefe87428cb68f8ec3e91d08b4b` |
 | `zreq` | HTTP client for the router goform API (zreq 1.1, LD sign-in). No built-in password; `-pwd`, `-pwd-file` or `ZREQ_PWD`; `-ip` must be private or loopback IPv4 | `tools/zreq/`, `build-zreq.yml` | `2f7f80bf2a28346ced05d075d179c2697f023752ee18bacc35b131d2a7a7a3b8` |
@@ -14,7 +14,7 @@ Files in `app/src/main/assets/bin/` are copied to the app's private folder at st
 | `matchi-doctor` | One read-only command: root, SELinux, memory, /data, CA store, TLS, router, modem (`AT`), file hashes; prints JSON. Nothing calls it yet (Phase 5 step 2) | `tools/doctor/`, `build-doctor.yml` | `5badac638d193d5cd96197b7d2f7ae813e2864fc6b1b27b45dd8a836c2030471` |
 | `sha256` | Shell script: SHA-256 of a file's content or a text argument. Replaced an earlier packed binary with no source (1.4.1) | the file itself | see `NOTICE.md` |
 
-Go tools: `CGO_ENABLED=0`, `-trimpath -ldflags "-s -w"`.
+Go tools: `CGO_ENABLED=0`, `-trimpath -buildvcs=false -ldflags "-s -w -buildid="` (same source and Go version give the same SHA-256).
 
 ## What the app checks
 

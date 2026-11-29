@@ -25,3 +25,5 @@ Output: reply body as received (`-json`: indented). Exit: 0 ok, 1 usage, 2 netwo
     .github/workflows/build-zreq.yml
 
 Run the workflow, download `matchitool-zreq-arm64`, copy to `app/src/main/assets/bin/zreq` and writing the SHA-256 into `NOTICE.md` and `docs/BINARIES.md` (`validate.sh` fails until it is there).
+
+Since 1.2 it does not use `net/http`: it opens one TCP connection per request and reads the reply itself (status line, headers, then a body by chunks, `Content-Length` or until the router closes; gzip is decoded). Plain HTTP to a private address only, as before.

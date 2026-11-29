@@ -7,7 +7,7 @@
 
 All executables are in `app/src/main/assets/bin/`, run as root, and are arm64. `scripts/validate.sh` fails if a file changes. Replace the hash here and in `docs/BINARIES.md` with every new build. Origins and verification: `docs/BINARIES.md`.
 
-Build flags for the Go tools: `CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "-s -w"`.
+Build flags for the Go tools: `CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -buildvcs=false -ldflags "-s -w -buildid="`.
 
 | File | What | Built from | SHA-256 |
 |---|---|---|---|
