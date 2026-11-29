@@ -2,11 +2,14 @@ package main
 
 import (
 	"bytes"
+	"compress/gzip"
 	"encoding/base64"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -390,5 +393,85 @@ func TestNoPortPicksTheAnsweringPort(t *testing.T) {
 	defer func() { defaultPorts = old }()
 	if code, out, _ := call("-ip", host, "-params", "cmd=LD"); code != exitOK || !strings.Contains(out, `"LD"`) {
 		t.Errorf("code=%d out=%q", code, out)
+	}
+}
+
+// rawServer answers every connection with the given bytes, word for word, and returns its host:port.
+func rawServer(t *testing.T, reply string) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer c.Close()
+				c.SetDeadline(time.Now().Add(5 * time.Second))
+				buf := make([]byte, 4096)
+				c.Read(buf)
+				c.Write([]byte(reply))
+			}()
+		}
+	}()
+	return ln.Addr().String()
+}
+
+func TestReplyFraming(t *testing.T) {
+	var gz bytes.Buffer
+	zw := gzip.NewWriter(&gz)
+	zw.Write([]byte(`{"a":1}`))
+	zw.Close()
+	for _, c := range []struct {
+		name, reply, want string
+		code              int
+	}{
+		{"chunked", "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n6;x=1\r\n world\r\n0\r\n\r\n", "hello world", exitOK},
+		{"chunked, closed after the last chunk", "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n0\r\n", "abc", exitOK},
+		{"content-length", "HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nabcdEXTRA", "abcd", exitOK},
+		{"until close", "HTTP/1.0 200 OK\r\n\r\nabc", "abc", exitOK},
+		{"gzip", "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: " + strconv.Itoa(gz.Len()) + "\r\n\r\n" + gz.String(), `{"a":1}`, exitOK},
+		{"100 then 200", "HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok", "ok", exitOK},
+		{"404 body is kept", "HTTP/1.1 404 Not Found\r\nContent-Length: 4\r\n\r\ngone", "gone", exitHTTP},
+		{"204 has no body", "HTTP/1.1 204 No Content\r\n\r\n", "", exitOK},
+		{"short body", "HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nabc", "", exitNet},
+		{"too big", "HTTP/1.1 200 OK\r\nContent-Length: 5000000\r\n\r\nx", "", exitNet},
+		{"not http", "garbage\r\n\r\n", "", exitNet},
+	} {
+		code, out, _ := call("-ip", rawServer(t, c.reply), "-params", "cmd=x", "-t", "3")
+		if code != c.code || out != c.want {
+			t.Errorf("%s: code=%d out=%q, want code=%d out=%q", c.name, code, out, c.code, c.want)
+		}
+	}
+}
+
+
+func TestCookieHeaderFromSetCookie(t *testing.T) {
+	h := header{"set-cookie": {"zsid=tok; Path=/; HttpOnly", "empty=; Path=/", `q="v"; Secure`, "=bad"}}
+	if got, want := cookieHeader(h), "zsid=tok; q=v"; got != want {
+		t.Errorf("cookieHeader = %q, want %q", got, want)
+	}
+}
+
+// A line break or a space in the query must never reach the router (it would add a header or break the request line).
+func TestRequestLineInjectionRefused(t *testing.T) {
+	var hits int
+	var mu sync.Mutex
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { mu.Lock(); hits++; mu.Unlock() }))
+	defer srv.Close()
+	for _, q := range []string{"cmd=a\r\nX-Evil: 1", "cmd=a b", "cmd=a\x00b"} {
+		if code, _, _ := call("-ip", addr(srv), "-params", q); code != exitNet {
+			t.Errorf("params %q: code=%d, want %d", q, code, exitNet)
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if hits != 0 {
+		t.Errorf("the router was reached %d times", hits)
 	}
 }

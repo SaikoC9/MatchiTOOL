@@ -30,7 +30,7 @@ jobs:
           GOOS: linux
           GOARCH: arm64
         run: |
-          go build -trimpath -ldflags "-s -w" -o ../../matchi-guard .
+          go build -trimpath -buildvcs=false -ldflags "-s -w -buildid=" -o ../../matchi-guard .
           cd ../..; file matchi-guard | grep -q "ARM aarch64" || { echo "not arm64"; exit 1; }
           sha256sum matchi-guard | tee SHA256SUMS
           { echo "## matchi-guard"; echo "\`$(sha256sum matchi-guard | cut -d' ' -f1)\`"; } >> "$GITHUB_STEP_SUMMARY"

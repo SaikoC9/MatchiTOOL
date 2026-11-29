@@ -118,10 +118,13 @@ jobs:
           # Reproducible build: fixed dates, no build path or build id in the binary (see the OpenSSL step).
           export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
           export TZ=UTC LC_ALL=C
-          export CFLAGS="-ffile-prefix-map=$GITHUB_WORKSPACE=. -g0"
-          export LDFLAGS="-Wl,--build-id=none"
+          export CFLAGS="-ffile-prefix-map=$GITHUB_WORKSPACE=. -g0 -Os -ffunction-sections -fdata-sections"
+          export LDFLAGS="-Wl,--build-id=none -Wl,--gc-sections"
           autoreconf -fi
+          # Only HTTP, HTTPS, FILE and WS/WSS stay in. The rest (nothing in MatchiTOOL uses them) is left out to make curl smaller.
           ./configure --host=$TRIPLE --disable-shared --enable-static \
+            --disable-dict --disable-ftp --disable-gopher --disable-imap --disable-mqtt --disable-pop3 --disable-rtsp \
+            --disable-smb --disable-smtp --disable-telnet --disable-tftp --disable-ipfs \
             --with-openssl="$PWD/../ossl" --with-ca-path=/system/etc/security/cacerts \
             --without-libpsl --without-brotli --without-zstd --without-nghttp2 --without-libidn2 \
             --disable-ldap --disable-ldaps --disable-manual --disable-docs
