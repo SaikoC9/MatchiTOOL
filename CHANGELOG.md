@@ -1,21 +1,18 @@
-# Unreleased
-
-- Changed: `curl` is built with HTTP, HTTPS, FILE and WS/WSS only (FTP, SMTP, IMAP, POP3, TFTP, TELNET, DICT, GOPHER, MQTT, RTSP, SMB and IPFS removed) and with `-Os`. Smaller APK. Check `curl -V` on the F50 after the new build.
-- Changed: `zreq` 1.2 speaks plain HTTP/1.1 itself instead of using `net/http`. Same flags, exit codes and output; the program is several MB smaller. It sends `Accept-Encoding: gzip` and decodes the reply, follows no redirects, and refuses a request line with a space or control character.
-- Changed: the Go tools are built with `-buildvcs=false` and `-buildid=` so the same source gives the same file.
-
 # MatchiTOOL 1.4.6
 
-- Changed: the unread SMS count is no longer shown on the browser tab (icon and title); it stays on the SMS button.
-- Changed: Network Diagnostics look. Online / Limited / Offline banner, four tiles (gateway, IPv4, IPv6, DNS), address, route and DNS lists, raw output folded. Same read-only checks.
-- Changed: Speed test. 4 streams, first second skipped, so fast links no longer read low. Busy server retried on the next port. Ping and jitter added. Result tiles and progress bar. Stop works before the upload. Bands load only when Band test is opened.
-- Added: Network > Light tab. Indicator light On / Off, like the stock page.
-- Added: uninstall wipe. A root watcher removes MatchiTOOL's root-side files, firewall rules, speed limits and programs after you uninstall. Plugins are cleaned from a saved list.
+- Changed: `curl` has only HTTP, HTTPS, FILE and WS/WSS, built with `-Os`. Smaller APK. Check `curl -V` on the F50.
+- Changed: `zreq` 1.2 speaks HTTP/1.1 itself (no `net/http`). Same flags, exit codes and output. Several MB smaller. Sends `Accept-Encoding: gzip`, no redirects, rejects a request line with a space or control character.
+- Changed: Go tools build with `-buildvcs=false` and `-buildid=`, so the same source gives the same file.
+- Changed: unread SMS count no longer shows on the browser tab. It stays on the SMS button.
+- Changed: Network Diagnostics look: Online / Limited / Offline banner, four tiles (gateway, IPv4, IPv6, DNS), address, route and DNS lists. Same read-only checks.
+- Changed: Speed test uses 4 streams and skips the first second, so fast links read right. Busy server retries on the next port. Added ping, jitter, result tiles and progress bar. Stop works before upload. Bands load only when Band test opens.
+- Added: Network > Light tab. Indicator light On / Off.
+- Added: uninstall wipe. A root watcher removes MatchiTOOL's root files, firewall rules, speed limits and programs after uninstall. Plugins are cleaned from a saved list.
 - Added: home button **Wipe on uninstall** (ON by default) with status and list.
 - Not touched on uninstall: Wi-Fi, LAN IP, IMEI, router settings, USB mode, adb.
-- Fixed: uninstall left the OpenWrt VM running. Clients stayed on 192.168.88.x and the console was unreachable. The wipe now stops the VM, removes its network and `/data/local/matchi_owrt`.
-- Fixed: after 5 failed tries the wipe left its folder and boot script behind. Now it removes them and keeps only a one-line log.
-- Fixed: boot log capture could silently not start after a reboot or power cut when the old `logd.pid` named another running process. The script and the app now check the process name before trusting or killing a pid. Boot script version 7.
+- Fixed: uninstall left the OpenWrt VM running and the console unreachable. The wipe now stops the VM, removes its network and `/data/local/matchi_owrt`.
+- Fixed: after 5 failed tries the wipe left its folder and boot script. It now removes them and keeps a one-line log.
+- Fixed: boot log capture could fail to start after a reboot or power cut when an old `logd.pid` named another process. Now the process name is checked first. Boot script version 7.
 
 # MatchiTOOL 1.4.5
 
