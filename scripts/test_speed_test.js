@@ -186,10 +186,10 @@ async function rest() {
   // measure reports every raw answer to onRaw
   const raws = []; const mm = await S.measure(async () => 'iperf3: error - the server is busy running a test', { host: 'h.example', port: 5201, secs: 5, streams: 1 }, true, { onRaw: (x) => raws.push(x) });
   assert(raws.length === 3 && raws[0].port === 5201 && raws[2].port === 5203 && /busy/.test(raws[0].raw) && !mm.ok);
-  // LTE row under 5G NSA: LTE fields empty, 5G values exist -> shown, labelled as 5G; not used when the link is plain LTE
+  // LTE row that is on 5G (SA or NSA): LTE fields empty, 5G values exist -> shown, labelled as 5G; not used when the link is plain LTE
   R = fakeRadio({});
   out = await S.bandTest({ R, type: 'lte', bands: [1], full: [], log() {}, stop: () => false, link: async () => '5G', signal: async () => ({ rsrp: '', sinr: '', band: '', nr: { rsrp: -102, sinr: 7, band: 'n78' } }), speed: async () => ({ ok: true, mbps: 9 }) });
-  assert(out.results[0].rsrp === -102 && out.results[0].sinr === 7 && out.results[0].sig5 === 'n78' && out.results[0].g5 === true, 'NSA fallback: ' + JSON.stringify(out.results[0]));
+  assert(out.results[0].rsrp === -102 && out.results[0].sinr === 7 && out.results[0].sig5 === 'n78' && out.results[0].g5 === true, '5G fallback: ' + JSON.stringify(out.results[0]));
   R = fakeRadio({});
   out = await S.bandTest({ R, type: 'lte', bands: [1], full: [], log() {}, stop: () => false, link: async () => 'LTE', signal: async () => ({ rsrp: '', sinr: '', nr: { rsrp: -102, sinr: 7 } }), speed: async () => ({ ok: true, mbps: 9 }) });
   assert(out.results[0].rsrp === null && !out.results[0].sig5, 'plain LTE must not borrow 5G values');

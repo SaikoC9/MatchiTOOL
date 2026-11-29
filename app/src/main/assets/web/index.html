@@ -8331,7 +8331,7 @@ html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not
           // Android telephony and the router can answer empty (or still show the old band) for a while after a radio restart.
           // Ask up to `tries` times, 3 s apart, until BOTH RSRP and SINR are there; keep the best answer. A reading that names another band
           // than the one just locked is the old band's value: it counts as no value. Signal is a bonus, never a failure.
-          // NSA: with 5G on top of the locked LTE band the LTE fields stay empty (F50: rsrp=2147483647); the 5G values are then the only real ones, shown and labelled as 5G.
+          // 5G is on (this carrier runs 5G SA, so the LTE lock does not hold the modem on LTE in Auto mode): the LTE fields stay empty (F50: rsrp=2147483647); the 5G values are then the only real ones, shown and labelled as 5G.
           const nsa = lte && row.g5;
           const pick = (v) => { const x = v || {}, n = x.nr; if (nsa && n && cleanRsrp(x.rsrp) == null && cleanSinr(x.sinr) == null && (cleanRsrp(n.rsrp) != null || cleanSinr(n.sinr) != null)) return { rsrp: n.rsrp, sinr: n.sinr, band: '', fromNr: true, nrBand: n.band || '5G', link: x.link, dbg: x.dbg }; return x; };
           const sameBand = (v) => { if (v && v.fromNr) return true; const m = String(v && v.band || '').match(/\d+/); return !m || Number(m[0]) === b; };
@@ -8427,7 +8427,7 @@ html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not
         '<div class="sp-bar" aria-hidden="true"><i id="sp_bar"></i></div><div id="sp_out" class="sp-msg" role="status"></div>' +
         '<div class="sp-band" id="sp_band"><div class="t">Band test</div>' +
         '<div class="mut" style="font-size:11.5px;margin:0 0 4.5px">Locks each ticked band, tests download, reads signal, then restores your old lock and network mode. LTE bands test on 4G only, 5G NR bands need 5G. Internet is off during radio restarts.</div>' +
-        '<div style="display:flex;gap:7px;align-items:center;margin-bottom:4.5px"><select id="sp_type"><option value="lte">LTE bands</option><option value="nr">5G NR bands</option></select><span class="mut" id="sp_bmsg" style="font-size:11.5px"></span></div>' +
+        '<div style="display:flex;gap:7px;align-items:center;margin-bottom:4.5px"><select id="sp_type"><option value="lte">LTE bands</option><option value="nr">5G NR bands</option></select><button type="button" id="sp_all">All</button><button type="button" id="sp_none">Clear</button><span class="mut" id="sp_bmsg" style="font-size:11.5px"></span></div>' +
         '<div id="sp_chips" style="display:flex;flex-wrap:wrap;gap:4.5px;margin-bottom:7px"></div>' +
         '<div style="display:flex;gap:7px;flex-wrap:wrap"><button type="button" id="sp_btest" disabled>Test ticked bands</button><button type="button" id="sp_lockbest" disabled>Lock best</button><button type="button" id="sp_diag" title="Read-only checks. No band change, no radio restart.">Diagnose</button><button type="button" id="sp_copy" title="Copy the step-by-step report of the last Diagnose or band test">Copy report</button></div>' +
         '<div class="mut" id="sp_last" style="font-size:11.5px;margin-top:4.5px"></div>' +
@@ -8470,7 +8470,7 @@ html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not
       store.set('host', host); store.set('port', port); store.set('secs', secs); store.set('par', streams);
       return { host, port: +port, secs: +secs, streams: +streams };
     };
-    const busy = (on) => { st.busy = on; $('sp_run').disabled = on; $('sp_stop').disabled = !on; $('sp_btest').disabled = on || !st.tick.size; $('sp_lockbest').disabled = on || !st.best; $('sp_type').disabled = on; $('sp_diag').disabled = on; };
+    const busy = (on) => { st.busy = on; $('sp_run').disabled = on; $('sp_stop').disabled = !on; $('sp_btest').disabled = on || !st.tick.size; $('sp_lockbest').disabled = on || !st.best; $('sp_type').disabled = on; $('sp_diag').disabled = on; $('sp_all').disabled = on; $('sp_none').disabled = on; };
     const T = (step, data) => { if (st.trace) st.trace(step, data); };
     // The shell call's whole answer is traced (an {error} used to look like an empty answer and ended as "No answer").
     const run = async (sc, ms) => {
@@ -8539,7 +8539,7 @@ html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not
         const on = st.tick.has(b), n = (st.type === 'nr' ? 'n' : 'B') + b;
         const btn = el('button', { type: 'button', textContent: n, className: 'dr-b' }); btn.style.cssText = 'min-height:25.5px;padding:1px 9px;font-size:12.5px;opacity:' + (on ? 1 : .55) + (on ? ';background:rgba(100,230,164,.35)' : '');
         btn.setAttribute('aria-pressed', String(on));
-        btn.onclick = () => { if (st.busy) return; if (st.tick.has(b)) st.tick.delete(b); else if (st.tick.size < 6) st.tick.add(b); else toast('Max 6 bands', 'red'); drawChips(); $('sp_btest').disabled = st.busy || !st.tick.size; };
+        btn.onclick = () => { if (st.busy) return; if (st.tick.has(b)) st.tick.delete(b); else st.tick.add(b); drawChips(); $('sp_btest').disabled = st.busy || !st.tick.size; };
         box.append(btn);
       }
     }
@@ -8555,6 +8555,8 @@ html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not
     }
     // the Band test section is always shown, so the band list is read from the router when the window opens
     st.loaded = true; loadBands();
+    const pickAll = (on) => { if (st.busy) return; st.tick = on ? new Set(st.sup[st.type]) : new Set(); drawChips(); $('sp_btest').disabled = st.busy || !st.tick.size; };
+    $('sp_all').onclick = () => pickAll(true); $('sp_none').onclick = () => pickAll(false);
     $('sp_type').onchange = () => { st.type = $('sp_type').value; st.tick.clear(); st.best = null; drawChips(); busy(false); };
 
     // One signal read: router, then the Live panel, Android telephony, the modem. Every raw answer goes to the trace.
@@ -8562,7 +8564,7 @@ html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not
       let d = {}; T('signal: asking router'); try { d = (await withTimeout(R.zte('get', { multi_data: '1', cmd: 'lte_rsrp,lte_snr,Z5g_rsrp,Z5g_SINR,wan_active_band,nr5g_action_band,network_type' }), 12000, 'router read')) || {}; } catch (e) { T('signal: router read ERROR', e && e.message); }
       const g = st.type === 'nr' ? { rsrp: d.Z5g_rsrp, sinr: d.Z5g_SINR, band: d.nr5g_action_band } : { rsrp: d.lte_rsrp, sinr: d.lte_snr, band: d.wan_active_band };
       g.link = String(d.network_type == null ? '' : d.network_type).trim(); T('signal: router fields', d);
-      g.nr = { rsrp: d.Z5g_rsrp, sinr: d.Z5g_SINR, band: d.nr5g_action_band };   // kept for an LTE row that runs under 5G NSA
+      g.nr = { rsrp: d.Z5g_rsrp, sinr: d.Z5g_SINR, band: d.nr5g_action_band };   // kept for an LTE row that ends up on 5G
       // The router often answers nothing for these (the F50 does). Fill the gaps from Android telephony (RSRP and SINR), then the modem (RSRP).
       // First choice: the Live panel's own reading (router, Android telephony, modem), taken fresh after the lock.
       const dbg = []; 
@@ -8618,7 +8620,7 @@ html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not
       if (st.busy || !st.tick.size) return;
       let i; try { i = inputs(); } catch (e) { setOut(e.message, ERR); return; }
       const bands = [...st.tick].sort((a, b) => a - b), n = bands.length;
-      if (!(await askConfirm('Test ' + bands.map((b) => (st.type === 'nr' ? 'n' : 'B') + b).join(' ') + '?\n\n~' + Math.ceil(n * 1.7) + ' min. Internet is off during radio restarts. Old lock is restored at the end. If it fails: Unlock all in Radio settings.', 'Start test', true))) return;
+      if (!(await askConfirm('Test ' + bands.map((b) => (st.type === 'nr' ? 'n' : 'B') + b).join(' ') + '?\n\n~' + Math.ceil(n * 1) + ' min. Internet is off during radio restarts. Old lock is restored at the end. If it fails: Unlock all in Radio settings.', 'Start test', true))) return;
       st.stop = false; st.best = null; $('sp_log').textContent = ''; $('sp_table').textContent = ''; $('sp_last').textContent = ''; busy(true);
       setOut('Band test running. Keep this open.');
       const tr = newTrace('Band test ' + (st.type === 'nr' ? 'n' : 'B') + bands.join(' '));
