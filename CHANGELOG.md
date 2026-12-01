@@ -1,5 +1,6 @@
 # MatchiTOOL 1.5.0
 
+- Fixed: Live status stuck on "Reading modem…" after a page reload.
 - Added: Today tile in Live status. Tap it for Daily usage (last 30 days, day changes at 00:00). Use before the first read is not counted.
 - Changed: the web host is Ktor (Netty) instead of NanoHTTPD. HTTPS uses the software key, TLS 1.3 then 1.2, plain HTTP only as the last resort. Routes, answers and security rules are the same.
 - Fixed: a stream closed by the browser no longer logs a false error; a POST over HTTP/2 without Content-Length is refused (411); login Keystore and session work runs off the Netty threads; R8 keeps Netty and Ktor whole.

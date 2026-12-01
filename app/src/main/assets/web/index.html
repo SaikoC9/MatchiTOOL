@@ -1863,6 +1863,7 @@ rm -f $P.g $P.4 $P.6 $P.d
   // Mobile data row (moved here from Network > Data): state, connection mode, roaming and the off / on button. A tile is drawn only when the router returned its key.
   let dataBusy = null;   // 'off' | 'on' while a switch is in progress
   let dayUsage = null, dayUsageAt = 0, dayUsageBusy = false;
+  function usageToday() { if (!dayUsage) return null; const t = dayUsage.days.find((x) => x.d === dayUsage.today); return t ? { down: t.down, up: t.up } : { down: 0, up: 0 }; }
   function dataRow(M) {
     if (M.ppp === undefined) return '';
     const N = window.MatchiNetCore, state = N ? N.connState(M.ppp) : (/disconnected/i.test(M.ppp) ? 'disconnected' : /connected/i.test(M.ppp) ? 'connected' : 'changing');
@@ -2876,7 +2877,6 @@ rm -f $P.g $P.4 $P.6 $P.d
   document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('[data-liv-dev]')) openDevices(); });
   document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest && e.target.closest('[data-liv-dev]')) { e.preventDefault(); openDevices(); } });
 
-  const usageToday = () => { if (!dayUsage) return null; const t = dayUsage.days.find((x) => x.d === dayUsage.today); return t ? { down: t.down, up: t.up } : { down: 0, up: 0 }; };
   async function loadDayUsage(force) {
     if (dayUsageBusy || (!force && Date.now() - dayUsageAt < 30000)) return;
     dayUsageBusy = true;
