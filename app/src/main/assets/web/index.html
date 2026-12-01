@@ -330,8 +330,8 @@ input[type=file]:active::file-selector-button{transform:scale(.98)}
 #appupdate[data-st=ready] .upd-f-ready,#appupdate[data-st=downloading] .upd-f-dl,#appupdate[data-st=confirm] .upd-f-conf,#appupdate[data-st=installing] .upd-f-inst,#appupdate[data-st=done] .upd-f-done{display:flex}
 #appupdate .upd-fg{flex:1;min-width:0;align-items:center;justify-content:flex-end;gap:8px}
 #appupdate .upd-fn{margin-right:auto;font-size:11px;color:var(--mut)}
-#appupdate .upd-rules{display:flex;align-items:center;gap:8px;margin:12px 0 0;padding:7px 11px;border:1px solid var(--bd);border-radius:9px;background:var(--panel2);font-size:11.5px;color:var(--mut);white-space:nowrap;overflow:hidden}
-#appupdate .upd-rules b{font-weight:400}
+#appupdate .upd-rules{display:flex;align-items:center;gap:8px;margin:12px 0 0;padding:7px 11px;border:1px solid var(--bd);border-radius:9px;background:var(--panel2);font-size:11.5px;color:var(--mut);flex-wrap:wrap;row-gap:4px;line-height:1.35}
+#appupdate .upd-rules b{font-weight:400;white-space:normal}
 #appupdate .upd-rules i{width:3px;height:3px;border-radius:50%;background:var(--bd);flex:none}
 #appupdate .upd-sec{background:var(--panel2);border:1px solid var(--bd);border-radius:12px;padding:11px 12px 12px;margin-top:10px}
 #appupdate .upd-lb{font-size:12px;font-weight:700;color:var(--fg);margin:0 0 8px}
@@ -919,7 +919,7 @@ html body #home .matchi-menu-box>button::before{left:6px}
   <div class="card pop" id="appupdate" data-st="ready">
     <div class="upd-hd"><div class="upd-logo">M</div><div><div class="upd-t" id="updtitle">Update MatchiTOOL</div><div class="upd-s" id="updsub">Settings are kept. You confirm before install.</div></div></div>
     <div class="upd-ready">
-      <div class="upd-rules"><b>Same app</b><i></i><b>Same signing key</b><i></i><b>Newer updates, older rolls back</b><i></i><b>Root</b></div>
+      <div class="upd-rules"><b>Same app</b><i></i><b>Same signing key</b><i></i><b>Newer updates, older rolls back</b></div>
       <div class="upd-sec">
         <div class="upd-lb">From a file</div>
         <!-- no accept filter on purpose: iPad/iPhone file pickers grey out files whose type they do not know, and .apk is one of them. The device checks the file itself (same app, same signing key). -->
@@ -3775,6 +3775,8 @@ rm -f $P.g $P.4 $P.6 $P.d
 § .sx-tools{display:flex;gap:8px;padding:0 10px 8px 14px;align-items:center;flex:none}
 § .sx-search{flex:1;min-width:0;height:30px;border-radius:8px;background:var(--bg);border:1px solid var(--bd);display:flex;align-items:center;gap:6px;padding:0 8px;color:var(--mut);margin:0;font-size:12px}
 § .sx-search svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2;flex:none}
+§ .sx-search:focus-within{border-color:var(--acc)}
+§ .sx-search input,§ .sx-search input:focus,§ .sx-search input:focus-visible{outline:0!important;outline-offset:0!important;box-shadow:none!important}
 § .sx-search input{flex:1;min-width:0;width:auto;height:100%;background:none!important;border:0!important;box-shadow:none!important;color:var(--fg);padding:0!important;min-height:0!important;border-radius:0!important}
 § .sx-seg{display:flex;background:var(--bg);border:1px solid var(--bd);border-radius:10px;padding:2px;flex:none}
 § .sx-segb{border:0;background:none;box-shadow:none;min-height:0;padding:5px 10px;border-radius:8px;font-size:12px;color:var(--mut);font-weight:500}
@@ -3782,9 +3784,9 @@ rm -f $P.g $P.4 $P.6 $P.d
 § .sx-mode{flex:none;padding:0 18px 8px;font-size:12px}
 § .sx-list{flex:1;min-height:0;overflow:auto;padding:2px 10px 6px 14px}
 § .sx-list.thread{padding:8px 12px;display:flex;flex-direction:column;gap:3px}
-§ .sx-row{display:flex;gap:10px;align-items:center;padding:7px 9px;margin:0 0 6px;border-radius:10px;border:1px solid var(--bd);background:var(--panel2);box-shadow:none;width:100%;text-align:left;min-height:0;font-weight:400}
-§ .sx-row:hover{background:#192a44;border-color:rgba(139,170,211,.3);transform:none;box-shadow:none}
-§ .sx-row.unread{border-color:rgba(85,168,255,.45)}
+§ .sx-row{display:flex;gap:10px;align-items:center;padding:9px 4px;margin:0;border-radius:0;border:0;border-bottom:1px solid var(--bd);background:none;box-shadow:none;width:100%;text-align:left;min-height:0;font-weight:400}
+§ .sx-row:hover{background:rgba(255,255,255,.04);border-color:var(--bd);transform:none;box-shadow:none}
+§ .sx-row.unread{border-bottom-color:var(--bd)}
 § .sx-av{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:11.5px;flex:none;color:#06121f}
 § .sx-rb{flex:1;min-width:0;display:block}
 § .sx-rt,§ .sx-rp{display:flex;gap:8px;align-items:center}
@@ -11055,7 +11057,7 @@ U('updcheck').onclick=async()=>{
     show(r);
   }catch(e){msg('Update rejected: '+e.message,'err')}
 };
-U('updurl').value=(()=>{try{const v=localStorage.getItem('matchi_ota_url')||'';return v&&!/\/releases\/tag\//.test(v)?v:DEF_URL}catch(_){return DEF_URL}})();
+U('updurl').value=(()=>{try{const v=localStorage.getItem('matchi_ota_url')||'';return v&&/^https:\/\//i.test(v)&&!/OWNER|REPO/.test(v)&&!/\/releases\/tag\//.test(v)?v:DEF_URL}catch(_){return DEF_URL}})();
 U('updreset').onclick=()=>{U('updurl').value=DEF_URL;try{localStorage.removeItem('matchi_ota_url')}catch(_){}};
 const otaLink=()=>{let u=U('updurl').value.trim();const m=u.match(/^(https:\/\/github\.com\/[^\/]+\/[^\/]+)\/releases\/tag\/[^\/?#]+\/?(?:[?#].*)?$/i);if(m){u=m[1]+'/releases/latest/download/MatchiTOOL.apk';U('updurl').value=u}return u};
 const otaOk=u=>{if(/^https:\/\//i.test(u))return true;msg('Enter an https:// link to the APK','err');return false};
