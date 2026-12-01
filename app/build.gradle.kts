@@ -84,7 +84,7 @@ android {
 }
 
 // Ktor 3.0.3 is the version the F50 proof ran (Netty + HTTPS). It is built for Kotlin 2.0.x, like the plugin in build.gradle.kts.
-val ktorVersion = "3.0.3"
+val ktorVersion = "3.6.2"
 dependencies {
     implementation("io.ktor:ktor-server-core:$ktorVersion")
     implementation("io.ktor:ktor-server-netty:$ktorVersion")
