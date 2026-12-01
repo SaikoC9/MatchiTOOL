@@ -111,6 +111,9 @@ class HostService : Service() {
             try { WifiAutoLoop.sync(applicationContext) } catch (e: Exception) { LogCatcher.log("WARNING", "HostService", "Wi-Fi auto switch start failed: ${e.message}") }
             // Saved per-device speed limits: the loop applies them once the hotspot is up and again after a hotspot restart. See SpeedLimitLoop.
             try { SpeedLimitLoop.sync(applicationContext) } catch (e: Exception) { LogCatcher.log("WARNING", "HostService", "Speed limit loop start failed: ${e.message}") }
+            workers.scheduleWithFixedDelay({
+                try { DailyUsage.poll(applicationContext) } catch (e: Exception) { Quiet.note("HostService.dailyUsage", e) }
+            }, 40, 60, TimeUnit.SECONDS)
             // Uninstall reaper: a small root watcher outside the app sandbox that wipes the root-side leftovers after Android removed the app
             // (see Reaper, docs/UNINSTALL_WIPE.md). Installed and started when the switch is ON (default); asks for no root when it is OFF.
             // Root is often not ready right after boot, so it is tried again later and stops after the first success.

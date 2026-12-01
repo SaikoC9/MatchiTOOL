@@ -22,6 +22,7 @@ internal fun WebServer.routeRouter(s: Req, uri: String): Reply? = when {
         json(St.OK, JSONObject().put("success", true).put("data", parsed).put("info", if (op == "set") ZteClient.lastInfo else ""))
     }
     // Network tools: the address this request comes from, so the Devices tab can hide "Block" on the row of the device being used. Read only.
+    uri == "/api/usage/daily" && s.method == Method.GET -> json(St.OK, DailyUsage.snapshot(ctx))
     uri == "/api/net/whoami" && s.method == Method.GET -> json(St.OK, JSONObject().put("ip", s.remoteIpAddress ?: ""))
     // After a router IP change the page tells the host the new address. Only the address named in the pending note (written by the
     // page's root shell just before the change) is accepted; the host then points the router client at it and checks the router after the restart.

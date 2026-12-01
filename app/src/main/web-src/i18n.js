@@ -29,7 +29,7 @@
     'Network Diagnostics':'Diagnostics ng network','Clean memory':'Linisin ang memory','Change IP':'Palitan ang IP','Screen control':'Kontrol ng screen',
     'Plugin actions':'Mga aksyon ng plugin','Live device status':'Live na status ng device','Connecting…':'Kumokonekta…',
     'Live refresh: On':'Live refresh: Naka-on','Live refresh: Off':'Live refresh: Naka-off',
-    'Battery':'Baterya','System max':'Pinakamataas ng system','Devices':'Mga device','on Wi-Fi':'sa Wi-Fi','This month':'Ngayong buwan',
+    'Battery':'Baterya','System max':'Pinakamataas ng system','Devices':'Mga device','on Wi-Fi':'sa Wi-Fi','This month':'Ngayong buwan','Today':'Ngayon','Yesterday':'Kahapon','Daily usage':'Arawang gamit',
     'Core usage':'Gamit ng core','CPU frequency (MHz)':'Frequency ng CPU (MHz)','CPU frequency':'Frequency ng CPU',
     'Source: router API + modem · tap CPU for governor':'Pinagmulan: router API + modem · pindutin ang CPU para sa governor',
     'Refresh':'I-refresh','Fast':'Mabilis','Pause below':'I-pause kapag mas mababa sa',

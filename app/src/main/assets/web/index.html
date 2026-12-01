@@ -527,6 +527,18 @@ header #hdTools{grid-column:1;grid-row:2;justify-self:start;margin:0!important}
 #home .liv-foot{margin-top:4px!important;font-size:9.5px!important}
 @media(max-width:520px){#home .liv-t4{--cols:2}}
 @media(min-width:521px){#home .liv-t4{--cols:4}}
+@media(max-width:520px){#home .liv-t5{--cols:2}}
+@media(min-width:521px) and (max-width:759px){#home .liv-t5{--cols:3}}
+@media(min-width:760px){#home .liv-t5{--cols:5}}
+#home [data-liv-usage]:hover,#home [data-liv-usage]:focus-visible{border-color:#28d99a;outline:0}
+#liv_usage_modal .modal{padding:14px!important;border-radius:16px!important;background:#0e182b!important;border:1px solid #243650!important;max-height:92vh!important;max-height:92dvh!important}
+#liv_usage_modal .modal .title{font-size:15px!important;font-weight:800;margin:0 0 4px!important;color:#f2f7ff}
+#liv_usage_modal .modal .mfoot{display:flex!important;justify-content:flex-end;margin:10px 0 0!important;padding:0!important;border:0!important}
+#liv_usage_modal .modal .mfoot .mclose{min-height:34px!important;padding:0 18px!important;border-radius:10px!important;font-size:12.5px!important;font-weight:800;background:#162135!important;border:1px solid #2a3a55!important;color:#fff!important;cursor:pointer}
+.usg-top{font-size:11px;color:var(--mut);text-align:right;margin-bottom:6px}.usg-wrap{max-height:52vh;overflow:auto}
+.usg{width:100%;border-collapse:collapse;font-size:13px}.usg th{position:sticky;top:0;background:#0e182b;text-align:left;font-size:11px;font-weight:700;color:var(--mut);padding:6px 8px;border-bottom:1px solid var(--bd)}
+.usg td{padding:7px 8px;border-bottom:1px solid var(--bd);white-space:nowrap}.usg tr.now td{color:#28d99a}.usg td.bar{width:28%}.usg td.bar i{display:block;height:8px;border-radius:99px;background:#28d99a}
+.usg-note{margin-top:8px;font-size:11px;color:var(--mut)}
 /* a little more room on the left and right of every dialog and popup (the :not(#_) pairs make these win over the per-dialog rules) */
 .modal-bg:not(#_):not(#__){padding-left:20px!important;padding-right:20px!important}
 .modal-bg:not(#_):not(#__) .modal{padding-left:20px!important;padding-right:20px!important}
@@ -1823,7 +1835,7 @@ rm -f $P.g $P.4 $P.6 $P.d
       at: Date.now(), lte, nr, hasNr, hasLte, bat: has(bat) ? Number(bat) : undefined, charging: st === '2', chargeTxt: ({ '1': 'Unknown', '2': 'Charging', '3': 'Discharging', '4': 'Not charging', '5': 'Full' })[st] || '',
       batTemp, sysMax, modemTemp, thermalLevel, cpu, cores, freqs, cpuAt, mem, load: load ? load.trim() : undefined, upSec: Number.isFinite(upSec) && upSec > 0 ? upSec : undefined, errs,
       // Optional fields: undefined (row hidden) when the router does not return the key; a real 0 stays 0
-      rx: num(zte.realtime_rx_thrpt), tx: num(zte.realtime_tx_thrpt), devs: num(zte.wifi_access_sta_num), monthRx: num(zte.monthly_rx_bytes), monthTx: num(zte.monthly_tx_bytes),
+      rx: num(zte.realtime_rx_thrpt), tx: num(zte.realtime_tx_thrpt), devs: num(zte.wifi_access_sta_num), monthRx: num(zte.monthly_tx_bytes), monthTx: num(zte.monthly_rx_bytes),   // F50: the router counts from its own side, so monthly_tx_bytes is the DOWNLOAD (tested 2026-12-01: a 100 MB download grew tx, not rx); the live speed pair is not swapped
       ppp: has(zte.ppp_status) ? String(zte.ppp_status).trim() : undefined,
       dial: has(zte.dial_mode) ? String(zte.dial_mode).trim() : undefined, roam: has(zte.roam_setting_option) ? String(zte.roam_setting_option).trim() : undefined,
       rawText: [zteNote || 'Router web API: used', 'AT+COPS?: ' + raw.cops.trim(), 'AT+CSQ: ' + raw.csq.trim(), 'AT+CESQ: ' + raw.cesq.trim(), 'AT+CEREG?: ' + raw.cereg.trim(), '', 'telephony.registry:', tele.trim() || '(no output)'].join('\n'),
@@ -1850,6 +1862,7 @@ rm -f $P.g $P.4 $P.6 $P.d
   const tcol = (t, warn, hot) => (t === undefined ? '#6f829e' : t >= hot ? '#ff647c' : t >= warn ? '#ffb020' : '#28d99a');
   // Mobile data row (moved here from Network > Data): state, connection mode, roaming and the off / on button. A tile is drawn only when the router returned its key.
   let dataBusy = null;   // 'off' | 'on' while a switch is in progress
+  let dayUsage = null, dayUsageAt = 0, dayUsageBusy = false;
   function dataRow(M) {
     if (M.ppp === undefined) return '';
     const N = window.MatchiNetCore, state = N ? N.connState(M.ppp) : (/disconnected/i.test(M.ppp) ? 'disconnected' : /connected/i.test(M.ppp) ? 'connected' : 'changing');
@@ -1887,6 +1900,8 @@ rm -f $P.g $P.4 $P.6 $P.d
     if (M.rx !== undefined) nt.push(tile(dot('#28d99a'), 'Download', fmtSpeed(M.rx)));
     if (M.tx !== undefined) nt.push(tile(dot('#ffb020'), 'Upload', fmtSpeed(M.tx)));
     if (M.devs !== undefined) nt.push(tile(dot('#55b6ff'), 'Devices', String(M.devs), 'on Wi-Fi', ' data-liv-dev="1" role="button" tabindex="0" style="cursor:pointer" title="Show connected devices"'));
+    const td = usageToday();
+    if (td) nt.push(tile(dot('#28d99a'), 'Today', fmtBytes(td.down + td.up), '↓ ' + fmtBytes(td.down) + ' · ↑ ' + fmtBytes(td.up), ' data-liv-usage="1" role="button" tabindex="0" style="cursor:pointer" title="Show daily usage"'));
     if (M.monthRx !== undefined && M.monthTx !== undefined) nt.push(tile(dot('#55b6ff'), 'This month', fmtBytes(M.monthRx + M.monthTx), '↓ ' + fmtBytes(M.monthRx) + ' · ↑ ' + fmtBytes(M.monthTx)));
     const spark = () => {
       const n = hist.length; if (n < 2) return '';
@@ -1894,7 +1909,7 @@ rm -f $P.g $P.4 $P.6 $P.d
       const line = (k, c) => `<polyline fill="none" stroke="${c}" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke" points="${hist.map((h, i) => X(i) + ',' + Y(h[k])).join(' ')}"/>`;
       return `<div class="liv-spark"><div class="liv-ts" style="display:flex;justify-content:space-between"><span>Speed · last ${n} reads</span><span>peak ${esc(fmtSpeed(mx))}</span></div><svg viewBox="0 0 300 44" preserveAspectRatio="none" width="100%" height="44" role="img" aria-label="Download and upload speed, recent readings">${line('rx', '#28d99a')}${line('tx', '#ffb020')}</svg></div>`;
     };
-    const netRow = (nt.length ? `<div class="liv-tiles liv-t4 liv-tn">${nt.join('')}</div>` : '') + (nt.length ? spark() : '');
+    const netRow = (nt.length ? `<div class="liv-tiles liv-t${nt.length >= 5 ? 5 : 4} liv-tn">${nt.join('')}</div>` : '') + (nt.length ? spark() : '');
     const sys = `<div class="liv-tiles liv-t4">
       ${tile(dot(tcol(M.cpu, 60, 85)), 'CPU', M.cpu !== undefined ? M.cpu.toFixed(1) + ' %' : '—', M.cores && M.cores.some((c) => c.pct !== undefined) ? M.cores.map((c) => c.pct === undefined ? '-' : Math.round(c.pct)).join(' ') : '')}
       ${tile(dot(tcol(M.mem && M.mem.pct, 75, 90)), 'Memory', M.mem ? M.mem.pct + ' %' : '—', M.mem ? M.mem.used + ' / ' + M.mem.total + ' MB' : '')}
@@ -2193,7 +2208,7 @@ rm -f $P.g $P.4 $P.6 $P.d
   async function tickFast() {
     if (busyF || !visible() || batLow() || radioBusy()) return;
     busyF = true;
-    try { const ok = await collectFast(); if (ok) { lastOk = Date.now(); lastErr = ''; } else lastErr = 'Router unreachable'; paint(); }
+    try { const ok = await collectFast(); if (ok) { lastOk = Date.now(); lastErr = ''; } else lastErr = 'Router unreachable'; paint(); loadDayUsage(false); }
     catch (e) { failF++; lastErr = 'Could not read router: ' + e.message; when(); }
     finally { busyF = false; }
   }
@@ -2860,6 +2875,45 @@ rm -f $P.g $P.4 $P.6 $P.d
   const openDevices = () => { if (typeof window.MatchiDevicesOpen === 'function') window.MatchiDevicesOpen(); else if (typeof window.MatchiNetOpen === 'function') window.MatchiNetOpen('devices'); };
   document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('[data-liv-dev]')) openDevices(); });
   document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest && e.target.closest('[data-liv-dev]')) { e.preventDefault(); openDevices(); } });
+
+  const usageToday = () => { if (!dayUsage) return null; const t = dayUsage.days.find((x) => x.d === dayUsage.today); return t ? { down: t.down, up: t.up } : { down: 0, up: 0 }; };
+  async function loadDayUsage(force) {
+    if (dayUsageBusy || (!force && Date.now() - dayUsageAt < 30000)) return;
+    dayUsageBusy = true;
+    try {
+      const r = await api('/api/usage/daily');
+      if (r && Array.isArray(r.days) && typeof r.today === 'string') {
+        const a = usageToday(), had = !!dayUsage;
+        dayUsage = r; dayUsageAt = Date.now();
+        const b = usageToday();
+        if (!had || a.down !== b.down || a.up !== b.up) paint();
+      }
+    } catch (_) { /* keep last numbers */ } finally { dayUsageBusy = false; }
+  }
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function usageRows(u) {
+    const prev = new Date(Date.UTC(+u.today.slice(0, 4), +u.today.slice(5, 7) - 1, +u.today.slice(8, 10) - 1)).toISOString().slice(0, 10);
+    const days = u.days.some((x) => x.d === u.today) ? u.days : [{ d: u.today, down: 0, up: 0 }, ...u.days];
+    const mx = Math.max(1, ...days.map((x) => x.down + x.up));
+    return days.map((x) => {
+      const tot = x.down + x.up, now = x.d === u.today;
+      const label = now ? 'Today' : x.d === prev ? 'Yesterday' : MON[+x.d.slice(5, 7) - 1] + ' ' + +x.d.slice(8, 10);
+      return `<tr${now ? ' class="now"' : ''}><td>${label}</td><td>${fmtBytes(x.down)}</td><td>${fmtBytes(x.up)}</td><td><b>${fmtBytes(tot)}</b></td><td class="bar"><i style="width:${tot > 0 ? Math.max(3, Math.round(100 * tot / mx)) : 0}%"></i></td></tr>`;
+    }).join('');
+  }
+  async function openUsage() {
+    await loadDayUsage(true);
+    if (!dayUsage) { createToast('Daily usage is not available yet', 'red'); return; }
+    const u = dayUsage, first = u.days.length <= 1;
+    createModal({
+      name: 'liv_usage_modal', title: 'Daily usage', maxWidth: '520px', showConfirm: false, onClose: () => true,
+      content: `<div class="usg-top">resets at 00:00</div><div class="usg-wrap"><table class="usg"><thead><tr><th>Day</th><th>Down</th><th>Up</th><th>Total</th><th></th></tr></thead><tbody>${usageRows(u)}</tbody></table></div>`
+        + `<div class="usg-note">Last ${u.keep || 30} days kept on the F50${first ? '. Counting started with the first read, so use before it is not included.' : ''}</div>`,
+    });
+    showModal('liv_usage_modal');
+  }
+  document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('[data-liv-usage]')) openUsage(); });
+  document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest && e.target.closest('[data-liv-usage]')) { e.preventDefault(); openUsage(); } });
 
   // The Live Status button and popup were removed: the panel above is the only view.
 })();
@@ -12293,7 +12347,7 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',init);else
     'Network Diagnostics':'Diagnostics ng network','Clean memory':'Linisin ang memory','Change IP':'Palitan ang IP','Screen control':'Kontrol ng screen',
     'Plugin actions':'Mga aksyon ng plugin','Live device status':'Live na status ng device','Connecting…':'Kumokonekta…',
     'Live refresh: On':'Live refresh: Naka-on','Live refresh: Off':'Live refresh: Naka-off',
-    'Battery':'Baterya','System max':'Pinakamataas ng system','Devices':'Mga device','on Wi-Fi':'sa Wi-Fi','This month':'Ngayong buwan',
+    'Battery':'Baterya','System max':'Pinakamataas ng system','Devices':'Mga device','on Wi-Fi':'sa Wi-Fi','This month':'Ngayong buwan','Today':'Ngayon','Yesterday':'Kahapon','Daily usage':'Arawang gamit',
     'Core usage':'Gamit ng core','CPU frequency (MHz)':'Frequency ng CPU (MHz)','CPU frequency':'Frequency ng CPU',
     'Source: router API + modem · tap CPU for governor':'Pinagmulan: router API + modem · pindutin ang CPU para sa governor',
     'Refresh':'I-refresh','Fast':'Mabilis','Pause below':'I-pause kapag mas mababa sa',
