@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       check_native:
-        description: Build curl, jq and iperf3 a second time and compare
+        description: Build curl, jq and iperf3 a second time and compare 
         type: boolean
         default: false
 

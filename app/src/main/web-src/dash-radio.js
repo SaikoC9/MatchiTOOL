@@ -84,13 +84,14 @@ function mountDashRadio() {
     if (st.err) { body.textContent = 'Radio settings not available: ' + st.err; return; }
     const busy = R.isBusy(), dis = busy ? ' disabled' : '';
     let h = '';
+    const allClear = (st.haveLte || st.haveNr) ? `<button type="button" class="dr-mini" data-a="all"${dis}>All</button><button type="button" class="dr-mini" data-a="none"${dis}>Clear</button>` : '';
     if (st.net) {
       const opts = R.NET_MODES.slice(); if (!opts.some((m) => m[0] === st.net)) opts.push([st.net, 'Current: ' + st.net]);
-      h += `<div class="dr-row"><label for="dr_nm">Network mode</label><select id="dr_nm" data-a="net"${dis}>${opts.map((m) => `<option value="${esc(m[0])}"${m[0] === st.net ? ' selected' : ''}>${esc(m[1])}</option>`).join('')}</select></div>`;
+      h += `<div class="dr-row"><label for="dr_nm">Network mode</label><select id="dr_nm" data-a="net"${dis}>${opts.map((m) => `<option value="${esc(m[0])}"${m[0] === st.net ? ' selected' : ''}>${esc(m[1])}</option>`).join('')}</select>${allClear}</div>`;
     }
-    const allClear = (t) => `<button type="button" class="dr-mini" data-a="all" data-t="${t}"${dis}>All</button><button type="button" class="dr-mini" data-a="none" data-t="${t}"${dis}>Clear</button>`;
-    if (st.haveLte) h += `<div class="dr-l dr-lh"><span>LTE bands · locked now: ${esc(lockedText(st.routerLte, st.lteSup, st.lteRaw, 'B'))}</span>${allClear('lte')}</div><div class="dr-c">${chips('lte', st.lteSup, st.routerLte, st.pendLte)}</div>`;
-    if (st.haveNr) h += `<div class="dr-l dr-lh"><span>5G NR bands · locked now: ${esc(lockedText(st.routerNr, st.nrSup, st.nrRaw, 'n'))}</span>${allClear('nr')}</div><div class="dr-c">${chips('nr', st.nrSup, st.routerNr, st.pendNr)}</div>`;
+    else if (allClear) h += `<div class="dr-row">${allClear}</div>`;
+    if (st.haveLte) h += `<div class="dr-l dr-lh"><span>LTE bands · locked now: ${esc(lockedText(st.routerLte, st.lteSup, st.lteRaw, 'B'))}</span></div><div class="dr-c">${chips('lte', st.lteSup, st.routerLte, st.pendLte)}</div>`;
+    if (st.haveNr) h += `<div class="dr-l dr-lh"><span>5G NR bands · locked now: ${esc(lockedText(st.routerNr, st.nrSup, st.nrRaw, 'n'))}</span></div><div class="dr-c">${chips('nr', st.nrSup, st.routerNr, st.pendNr)}</div>`;
     if (st.haveLte || st.haveNr) {
       h += `<div class="dr-row"><button type="button" data-a="lock"${dis || (dirty() ? '' : ' disabled')}>Lock ticked bands</button><button type="button" data-a="unlock"${dis}>Unlock all</button>` +
         `<button type="button" data-a="reset"${dis || (dirty() ? '' : ' disabled')}>Reset ticks</button></div>` +
@@ -200,8 +201,7 @@ function mountDashRadio() {
     const a = e.target.closest && e.target.closest('[data-a]'); if (!a) return;
     if (a.dataset.a === 'all' || a.dataset.a === 'none') {   // ticks only; nothing is sent until Lock ticked bands
       if (R.isBusy()) return;
-      const lte = a.dataset.t === 'lte', set = lte ? st.pendLte : st.pendNr;
-      set.clear(); if (a.dataset.a === 'all') (lte ? st.lteSup : st.nrSup).forEach((b) => set.add(b));
+      [[st.pendLte, st.lteSup], [st.pendNr, st.nrSup]].forEach(([set, sup]) => { set.clear(); if (a.dataset.a === 'all') sup.forEach((b) => set.add(b)); });
       tickInPlace(); return;
     }
     if (a.dataset.a === 'refresh') { if (!R.isBusy()) { setStatus(''); refresh(); } }
