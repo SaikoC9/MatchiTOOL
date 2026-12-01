@@ -320,6 +320,58 @@ input[type=file]:active::file-selector-button{transform:scale(.98)}
 .card.pop.open:not(#pluginmgr) .row{padding:5px 0!important;gap:6px!important;font-size:12px}
 .card.pop.open:not(#pluginmgr) .row strong{font-size:10px!important;padding:1px 6px!important}
 .card.pop.open:not(#pluginmgr) pre{font-size:10px!important;line-height:1.4!important;padding:7px!important;border-radius:8px!important;max-height:200px!important;margin:6px 0 0!important}
+#appupdate.pop.open{width:min(500px,calc(100vw - 20px))}
+#appupdate .upd-hd{display:flex;align-items:center;gap:11px}
+#appupdate .upd-logo{width:32px;height:32px;border-radius:9px;background:var(--acc);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;flex:none}
+#appupdate .upd-t{font-size:15px;font-weight:700;color:var(--fg);line-height:1.3}
+#appupdate .upd-s{font-size:12px;color:var(--mut);margin-top:1px}
+#appupdate .upd-ready,#appupdate .upd-prog,#appupdate .upd-conf,#appupdate .upd-steps,#appupdate .upd-fg{display:none}
+#appupdate[data-st=ready] .upd-ready,#appupdate[data-st=downloading] .upd-prog,#appupdate[data-st=confirm] .upd-conf,#appupdate[data-st=installing] .upd-steps,#appupdate[data-st=done] .upd-steps{display:block}
+#appupdate[data-st=ready] .upd-f-ready,#appupdate[data-st=downloading] .upd-f-dl,#appupdate[data-st=confirm] .upd-f-conf,#appupdate[data-st=installing] .upd-f-inst,#appupdate[data-st=done] .upd-f-done{display:flex}
+#appupdate .upd-fg{flex:1;min-width:0;align-items:center;justify-content:flex-end;gap:8px}
+#appupdate .upd-fn{margin-right:auto;font-size:11px;color:var(--mut)}
+#appupdate .upd-rules{display:flex;align-items:center;gap:8px;margin:12px 0 0;padding:7px 11px;border:1px solid var(--bd);border-radius:9px;background:var(--panel2);font-size:11.5px;color:var(--mut);white-space:nowrap;overflow:hidden}
+#appupdate .upd-rules b{font-weight:400}
+#appupdate .upd-rules i{width:3px;height:3px;border-radius:50%;background:var(--bd);flex:none}
+#appupdate .upd-sec{background:var(--panel2);border:1px solid var(--bd);border-radius:12px;padding:11px 12px 12px;margin-top:10px}
+#appupdate .upd-lb{font-size:12px;font-weight:700;color:var(--fg);margin:0 0 8px}
+#appupdate .upd-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#appupdate .upd-row input[type=file]{flex:1 1 180px;min-width:0;border:1px dashed var(--bd)!important;border-radius:9px!important;background:var(--panel)!important}
+#appupdate .upd-url{display:flex;align-items:center;gap:6px;margin:0 0 8px;background:var(--panel);border:1px solid var(--bd);border-radius:9px;padding:0 4px 0 0}
+#appupdate .upd-url input{flex:1;min-width:0;border:0!important;background:transparent!important;box-shadow:none!important;text-overflow:ellipsis}
+#appupdate .upd-url button{min-height:22px!important;height:22px!important;padding:0 8px!important;font-size:11px!important;color:var(--acc2)}
+#appupdate .upd-hint{font-size:11px;color:var(--mut);margin-top:8px}
+#appupdate button.upd-p{background:rgba(22,140,255,.18)!important;border:1px solid rgba(22,140,255,.55)!important;color:#cfe6ff!important}
+#appupdate .upd-kv{margin-top:10px;background:var(--panel2);border:1px solid var(--bd);border-radius:11px;padding:2px 12px}
+#appupdate .upd-conf .upd-kv{margin-top:12px}
+#appupdate .upd-kvr{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid var(--bd);font-size:12px}
+#appupdate .upd-kvr:first-child{border-top:0}
+#appupdate .upd-kvr span:first-child{color:var(--mut);flex:none}
+#appupdate .upd-kvr span:last-child{color:var(--fg);text-align:right;min-width:0;overflow-wrap:anywhere}
+#appupdate .upd-kvr .sha{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:10.5px}
+#appupdate .upd-kvr .ok{color:var(--good)}
+#appupdate .upd-msg{margin-top:10px;gap:9px;align-items:flex-start;border:1px solid var(--bd);background:var(--panel2);border-radius:9px;padding:8px 11px;font-size:12px;line-height:1.45;color:var(--mut);white-space:pre-line}
+#appupdate .upd-msg.err{border-color:rgba(255,100,124,.27);background:rgba(255,100,124,.07);color:#ffb3bf}
+#appupdate .upd-msg.ok{border-color:rgba(40,217,154,.27);background:rgba(40,217,154,.06);color:#9cf0cf}
+#appupdate .upd-msg.err::before{content:"!";flex:none;width:15px;height:15px;margin-top:1px;border-radius:50%;border:1.5px solid var(--danger);color:var(--danger);font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center}
+#appupdate .upd-bar{height:6px;border-radius:99px;background:#142238;border:1px solid var(--bd);margin-top:16px;overflow:hidden;position:relative}
+#appupdate .upd-bar i{position:absolute;top:0;bottom:0;width:38%;border-radius:99px;background:var(--acc);animation:updslide 1.6s ease-in-out infinite}
+#appupdate .upd-bar.full i{width:100%;left:0;animation:none;background:var(--good)}
+@keyframes updslide{0%{left:-40%}100%{left:100%}}
+@media (prefers-reduced-motion:reduce){#appupdate .upd-bar i{animation:none;left:0;width:100%;opacity:.5}}
+#appupdate .upd-meta{display:flex;justify-content:space-between;gap:10px;font-size:11.5px;color:var(--mut);margin-top:7px}
+#appupdate .upd-note{margin-top:12px;font-size:12px;line-height:1.5;color:var(--mut)}
+#appupdate .upd-warn{margin-top:10px;border:1px solid var(--bd);background:var(--panel2);border-radius:9px;padding:8px 11px;font-size:11.5px;line-height:1.45;color:var(--mut);white-space:pre-line}
+#appupdate .upd-steps{padding-top:2px}
+#appupdate .upd-stp{display:flex;align-items:center;gap:9px;font-size:12px;color:var(--mut);margin-top:9px}
+#appupdate .upd-stp:first-child{margin-top:14px}
+#appupdate .upd-dot{width:8px;height:8px;border-radius:50%;background:var(--bd);flex:none}
+#appupdate .upd-stp.on{color:var(--fg)}
+#appupdate .upd-stp.on .upd-dot{background:var(--acc);box-shadow:0 0 0 3px rgba(22,140,255,.2)}
+#appupdate .upd-stp.done{color:var(--fg)}
+#appupdate .upd-stp.done .upd-dot{background:var(--good)}
+#appupdate .upd-log{white-space:pre-wrap;max-height:160px;overflow:auto}
+html body #appupdate .popfoot button.upd-p:not(#_):not(#__){background:rgba(22,140,255,.18)!important;border:1px solid rgba(22,140,255,.55)!important;color:#cfe6ff!important}
 #selftest.pop.open pre{max-height:300px!important}
 .card.pop.open:not(#pluginmgr) .popfoot{position:sticky;bottom:0!important;margin:8px -12px 0!important;padding:6px 12px!important;border-radius:0 0 13px 13px}
 .card.pop.open:not(#pluginmgr) .popfoot .popx{height:26px;min-height:0!important;padding:0 14px!important}
@@ -864,17 +916,48 @@ html body #home .matchi-menu-box>button::before{left:6px}
     <pre id="fwout" style="display:none;white-space:pre-wrap;max-height:360px;overflow:auto"></pre>
     <div class="popfoot"><button type="button" class="popx" onclick="closePop()">Close</button></div>
   </div>
-  <div class="card pop" id="appupdate">
-    <div class="mut" style="margin-bottom:8px">Update MatchiTOOL</div>
-    <p class="mut">Import a MatchiTOOL APK. Verified first: same app, same signing key. Newer, or same version with a different SHA-256, updates. Older rolls back. Identical means you are current. Settings are kept. You confirm before install. Root required.</p>
-    <!-- no accept filter on purpose: iPad/iPhone file pickers grey out files whose type they do not know, and .apk is one of them. The device checks the file itself (same app, same signing key). -->
-    <input id="updfile" type="file">
-    <p><button id="updcheck">Check file</button> <button id="updinstall" style="display:none">Install update</button></p>
-    <p class="mut" style="margin-top:12px">Or update online. <b>Check for update</b>: looks up only. <b>Install online</b>: downloads, verifies and installs after you confirm. <b>Download APK</b>: saves the file only.</p>
-    <input id="updurl" type="url" placeholder="https://github.com/OWNER/REPO/releases/latest/download/MatchiTOOL.apk" autocomplete="off" spellcheck="false" style="width:100%;box-sizing:border-box;margin:6px 0">
-    <p><button id="updfetch">Check for update</button> <button id="updonline" style="display:none">Install online</button> <button id="upddl">Download APK</button></p>
-    <pre id="updout" style="display:none;white-space:pre-wrap;max-height:360px;overflow:auto"></pre>
-    <div class="popfoot"><button type="button" class="popx" onclick="closePop()">Close</button></div>
+  <div class="card pop" id="appupdate" data-st="ready">
+    <div class="upd-hd"><div class="upd-logo">M</div><div><div class="upd-t" id="updtitle">Update MatchiTOOL</div><div class="upd-s" id="updsub">Settings are kept. You confirm before install.</div></div></div>
+    <div class="upd-ready">
+      <div class="upd-rules"><b>Same app</b><i></i><b>Same signing key</b><i></i><b>Newer updates, older rolls back</b><i></i><b>Root</b></div>
+      <div class="upd-sec">
+        <div class="upd-lb">From a file</div>
+        <!-- no accept filter on purpose: iPad/iPhone file pickers grey out files whose type they do not know, and .apk is one of them. The device checks the file itself (same app, same signing key). -->
+        <div class="upd-row"><input id="updfile" type="file"><button id="updcheck" class="upd-p">Check file</button><button id="updinstall" class="upd-p" style="display:none">Install update</button></div>
+      </div>
+      <div class="upd-sec">
+        <div class="upd-lb">Online</div>
+        <div class="upd-url"><input id="updurl" type="url" placeholder="https://github.com/OWNER/REPO/releases/latest/download/MatchiTOOL.apk" autocomplete="off" spellcheck="false"><button type="button" id="updreset">Reset</button></div>
+        <div class="upd-row"><button id="updfetch" class="upd-p">Check for update</button><button id="updonline" class="upd-p" style="display:none">Install online</button><button id="upddl">Download APK</button></div>
+        <div class="upd-hint" id="updhint">Install online shows after a newer release is found.</div>
+      </div>
+      <div class="upd-kv" id="updkv" style="display:none"></div>
+      <div class="upd-msg" id="updout" style="display:none"></div>
+    </div>
+    <div class="upd-prog">
+      <div class="upd-bar"><i></i></div>
+      <div class="upd-meta"><span id="updsec">0 s</span><span>The install step opens by itself</span></div>
+      <div class="upd-note">Nothing is installed yet. You can keep using the page.</div>
+    </div>
+    <div class="upd-conf">
+      <div class="upd-kv" id="updconfkv"></div>
+      <div class="upd-warn" id="updwarn"></div>
+    </div>
+    <div class="upd-steps">
+      <div class="upd-stp" id="updst1"><span class="upd-dot"></span><span id="updst1t">Downloaded and verified</span></div>
+      <div class="upd-stp" id="updst2"><span class="upd-dot"></span><span id="updst2t">Installing, host restarting</span></div>
+      <div class="upd-stp" id="updst3"><span class="upd-dot"></span><span id="updst3t">Reload this page</span></div>
+      <div class="upd-bar" id="updbar2"><i></i></div>
+      <pre class="upd-log" id="updlog" style="display:none"></pre>
+      <div class="upd-note" id="updnote"></div>
+    </div>
+    <div class="popfoot">
+      <div class="upd-fg upd-f-ready"><span class="upd-fn">Check for update only looks. Install online asks first.</span><button type="button" class="popx" onclick="closePop()">Close</button></div>
+      <div class="upd-fg upd-f-dl"><span class="upd-fn">Nothing is installed yet</span><button type="button" onclick="closePop()">Hide</button></div>
+      <div class="upd-fg upd-f-conf"><button type="button" id="updno">Cancel</button><button type="button" id="updgo" class="upd-p">Install now</button></div>
+      <div class="upd-fg upd-f-inst"><span class="upd-fn">Waits up to 2 minutes</span><button type="button" onclick="closePop()">Hide</button></div>
+      <div class="upd-fg upd-f-done"><button type="button" id="updreload" class="upd-p">Reload now</button></div>
+    </div>
   </div>
   <div class="card pop" id="terminal">
     <div class="mut" style="margin-bottom:8px">Root terminal</div>
@@ -10931,22 +11014,36 @@ document.getElementById('fwinspect').onclick=async()=>{
   out.textContent='Inspecting manifest…';
   try{const r=await api('/api/firmware/inspect',{method:'POST',body:JSON.stringify({name:f.name,content:await f.text()})});out.textContent=JSON.stringify(r,null,2)}catch(e){out.textContent='Inspection failed: '+e.message}
 };
-const UPD_REL={newer:{head:'Update file accepted',line:'✓ Newer version than the installed app',btn:'Install update',ask:'Install'},
-  rebuild:{head:'Different build of the same version',line:'✓ Same version number, but a different file (the SHA-256 differs from the installed app): installing will update it (settings are kept)',btn:'Install update',ask:'Install'},
-  older:{head:'Older version: rollback',line:'✓ Older version than the installed app: installing will roll back (settings and saved data are kept)',btn:'Roll back',ask:'Roll back to'},
-  same:{head:'You are on the latest version',line:'✓ Identical SHA-256. Already up to date.',btn:'',ask:''}};
-function updShow(r){
-  const out=document.getElementById('updout'),inst=document.getElementById('updinstall'),R=UPD_REL[r.relation]||UPD_REL.newer;
-  out.textContent=R.head+'\n\nInstalled: '+r.oldName+' (code '+r.oldCode+')\nNew:       '+r.newName+' (code '+r.newCode+')\nSize:      '+(r.size/1048576).toFixed(1)+' MB\nSHA-256 installed: '+(r.installedSha256||'(could not be read)')+'\nSHA-256 new:       '+r.sha256+'\nSHA-256 match:     '+(r.installedSha256?(r.installedSha256.toLowerCase()===String(r.sha256).toLowerCase()?'yes (same file)':'no (different file)'):'unknown')+'\n\n'+R.line+'\n✓ Same app\n✓ Signed with the same key as the installed app'+(r.relation==='same'?'':'\n\nCompare the SHA-256 with the publisher\'s. Then tap the button (valid 10 min).');
-  if(r.relation==='same'){inst.dataset.sha='';inst.style.display='none';return}
-  inst.dataset.sha=r.sha256;inst.dataset.ver=r.newName;inst.dataset.code=r.newCode;inst.dataset.rel=r.relation;inst.textContent=R.btn;inst.style.display='inline-block';
+(()=>{
+const U=id=>document.getElementById(id);
+const DEF_URL='https://github.com/SaikoC9/MatchiTOOL/releases/latest/download/MatchiTOOL.apk',DEF_SUB='Settings are kept. You confirm before install.';
+const REL={
+  newer:{msg:'Newer version than the installed app.',ask:'Install',btn:'Install'},
+  rebuild:{msg:'Same version number, but a different file (the SHA-256 differs from the installed app). Installing will update it. Settings are kept.',ask:'Install',btn:'Install'},
+  older:{msg:'Older version than the installed app. Installing will roll back. Settings and saved data are kept.',ask:'Roll back to',btn:'Roll back'},
+  same:{msg:'You are on the latest version. Identical SHA-256, already up to date.',ask:'',btn:''}};
+let installedName='';
+function st(s,title,sub){U('appupdate').dataset.st=s;U('updtitle').textContent=title||'Update MatchiTOOL';U('updsub').textContent=sub||(installedName?'Installed '+installedName+'. Settings are kept.':DEF_SUB)}
+function msg(text,kind){const o=U('updout');o.className='upd-msg'+(kind?' '+kind:'');o.textContent=text||'';o.style.display=text?'flex':'none'}
+function kv(id,rows){const k=U(id);while(k.firstChild)k.removeChild(k.firstChild);if(!rows||!rows.length){k.style.display='none';return}
+  for(const r of rows){const d=document.createElement('div');d.className='upd-kvr';const a=document.createElement('span');a.textContent=r[0];const b=document.createElement('span');b.textContent=r[1];if(r[2])b.className=r[2];d.append(a,b);k.appendChild(d)}
+  k.style.display='block'}
+const mb=n=>n>0?(n/1048576).toFixed(1)+' MB':'unknown';
+function step(n,cls,text){const e=U('updst'+n);e.className='upd-stp'+(cls?' '+cls:'');if(text)U('updst'+n+'t').textContent=text}
+function show(r){
+  const R=REL[r.relation]||REL.newer,inst=U('updinstall');installedName=r.oldName||installedName;
+  const rows=[['Installed',r.oldName+' (code '+r.oldCode+')'],['New',r.newName+' (code '+r.newCode+')'],['Size',mb(r.size)],['SHA-256 new',r.sha256,'sha'],['SHA-256 installed',r.installedSha256||'(could not be read)','sha'],['Checks','Same app, same signing key','ok']];
+  kv('updkv',rows);
+  if(r.relation==='same'){inst.dataset.sha='';inst.style.display='none';msg(R.msg,'ok');st('ready');return}
+  inst.dataset.sha=r.sha256;inst.dataset.ver=r.newName;inst.dataset.code=r.newCode;inst.dataset.rel=r.relation;inst.textContent=R.btn==='Roll back'?'Roll back':'Install update';inst.style.display='inline-block';
+  msg(R.msg+'\nCompare the SHA-256 with the publisher\'s, then tap the button (valid 10 min).');st('ready');
 }
-document.getElementById('updcheck').onclick=async()=>{
-  const f=document.getElementById('updfile').files[0],out=document.getElementById('updout'),inst=document.getElementById('updinstall');
-  out.style.display='block';inst.style.display='none';inst.dataset.sha='';
-  if(!f){out.textContent='Choose an APK file first';return}
-  if(f.size>120*1024*1024){out.textContent='File exceeds 120 MB. Not a MatchiTOOL update.';return}
-  out.textContent='Uploading and checking '+f.name+'…';
+U('updcheck').onclick=async()=>{
+  const f=U('updfile').files[0],inst=U('updinstall');
+  inst.style.display='none';inst.dataset.sha='';kv('updkv',null);
+  if(!f){msg('Choose an APK file first','err');return}
+  if(f.size>120*1024*1024){msg('File exceeds 120 MB. Not a MatchiTOOL update.','err');return}
+  msg('Uploading and checking '+f.name+'…');
   try{
     const fd=new FormData();fd.append('apk',f,'update.apk');
     /* The upload is root-gated like the install (C11); this call does not go through api(), so the plain-HTTP confirmation is asked here. */
@@ -10955,87 +11052,108 @@ document.getElementById('updcheck').onclick=async()=>{
     const resp=await fetch('/api/update/stage',{method:'POST',headers:hd,body:fd});
     const raw=await resp.text();let r={};try{r=JSON.parse(raw)}catch(_){r={error:raw}}
     if(!resp.ok)throw new Error(r.error||('Request failed ('+resp.status+')'));
-    updShow(r);
-  }catch(e){out.textContent='Update rejected: '+e.message}
+    show(r);
+  }catch(e){msg('Update rejected: '+e.message,'err')}
 };
-document.getElementById('updurl').value=(()=>{const D='https://github.com/SaikoC9/MatchiTOOL/releases/latest/download/MatchiTOOL.apk';try{const v=localStorage.getItem('matchi_ota_url')||'';return v&&!/\/releases\/tag\//.test(v)?v:D}catch(_){return D}})();
-document.getElementById('updurl').placeholder='https://github.com/OWNER/REPO/releases/latest/download/MatchiTOOL.apk';
-const otaLink=()=>{let u=document.getElementById('updurl').value.trim();const m=u.match(/^(https:\/\/github\.com\/[^\/]+\/[^\/]+)\/releases\/tag\/[^\/?#]+\/?(?:[?#].*)?$/i);if(m){u=m[1]+'/releases/latest/download/MatchiTOOL.apk';document.getElementById('updurl').value=u}return u};
-const otaOk=(u,out)=>{if(/^https:\/\//i.test(u))return true;out.style.display='block';out.textContent='Enter an https:// link to the APK';return false};
+U('updurl').value=(()=>{try{const v=localStorage.getItem('matchi_ota_url')||'';return v&&!/\/releases\/tag\//.test(v)?v:DEF_URL}catch(_){return DEF_URL}})();
+U('updreset').onclick=()=>{U('updurl').value=DEF_URL;try{localStorage.removeItem('matchi_ota_url')}catch(_){}};
+const otaLink=()=>{let u=U('updurl').value.trim();const m=u.match(/^(https:\/\/github\.com\/[^\/]+\/[^\/]+)\/releases\/tag\/[^\/?#]+\/?(?:[?#].*)?$/i);if(m){u=m[1]+'/releases/latest/download/MatchiTOOL.apk';U('updurl').value=u}return u};
+const otaOk=u=>{if(/^https:\/\//i.test(u))return true;msg('Enter an https:// link to the APK','err');return false};
 // Ask what is online (downloads nothing).
-document.getElementById('updfetch').onclick=async()=>{
-  const u=otaLink(),out=document.getElementById('updout'),inst=document.getElementById('updinstall'),btn=document.getElementById('updfetch'),on=document.getElementById('updonline');
-  out.style.display='block';inst.style.display='none';inst.dataset.sha='';on.style.display='none';
-  if(!otaOk(u,out))return;
+U('updfetch').onclick=async()=>{
+  const u=otaLink(),inst=U('updinstall'),btn=U('updfetch'),on=U('updonline');
+  inst.style.display='none';inst.dataset.sha='';on.style.display='none';U('updhint').style.display='';kv('updkv',null);
+  if(!otaOk(u))return;
   try{localStorage.setItem('matchi_ota_url',u)}catch(_){}
   btn.disabled=true;
   try{
-    out.textContent='Checking online. Nothing downloads.';
+    msg('Checking online. Nothing downloads.');
     const c=await api('/api/update/check',{method:'POST',body:JSON.stringify({url:u})});
-    const latest=c.relation==='same'&&!!c.sha256;
+    const latest=c.relation==='same'&&!!c.sha256;installedName=c.installedName||installedName;
     const rel={newer:'A newer version is available.',rebuild:'Same version, different SHA-256. This is a new build. Install to update.',same:c.sha256?'You are on the latest version (the online SHA-256 is identical to the installed app). Nothing to install.':'Same version. No SHA-256 published. Install online compares files and installs only if different.',older:'The online file is an older version than the installed app. Install online will roll back to it after you confirm (settings are kept).',unknown:'The online version could not be compared; Install online will download and check it before anything is installed.'}[c.relation]||'';
-    out.textContent='Installed: '+c.installedName+' (code '+c.installedCode+')\nOnline:    '+(c.remoteName||'unknown version')+'  ['+c.source+']\nSize:      '+(c.size>0?(c.size/1048576).toFixed(1)+' MB':'unknown')+(c.installedSha256?'\nSHA-256 installed: '+c.installedSha256:'')+(c.sha256?'\nSHA-256 online:    '+c.sha256:'')+'\n\n'+rel+(latest?'':'\n\nTap Install online to download, verify and install (you confirm). Or tap Download APK to save only.');
-    on.style.display=latest?'none':'inline-block';
-  }catch(e){out.textContent='Check failed: '+e.message}
+    const rows=[['Installed',c.installedName+' (code '+c.installedCode+')'],['Online',(c.remoteName||'unknown version')+'  ['+c.source+']'],['Size',mb(c.size)]];
+    if(c.installedSha256)rows.push(['SHA-256 installed',c.installedSha256,'sha']);
+    if(c.sha256)rows.push(['SHA-256 online',c.sha256,'sha']);
+    kv('updkv',rows);
+    msg(rel+(latest?'':'\nTap Install online to download, verify and install (you confirm). Or tap Download APK to save only.'),latest?'ok':'');
+    on.style.display=latest?'none':'inline-block';U('updhint').style.display=latest?'':'none';
+    st('ready');
+  }catch(e){msg('Check failed: '+e.message,'err')}
   finally{btn.disabled=false}
 };
-// Online install: the device downloads and verifies the file, then the normal confirm-and-install dialog opens.
-document.getElementById('updonline').onclick=async()=>{
-  const u=otaLink(),out=document.getElementById('updout'),inst=document.getElementById('updinstall'),on=document.getElementById('updonline');
-  if(!otaOk(u,out))return;
+// Online install: the device downloads and verifies the file, then the window moves on to the confirm view.
+U('updonline').onclick=async()=>{
+  const u=otaLink(),inst=U('updinstall'),on=U('updonline');
+  if(!otaOk(u))return;
   on.disabled=true;inst.style.display='none';inst.dataset.sha='';
-  out.style.display='block';
-  const t0=Date.now(),tick=()=>{out.textContent='The device is downloading and checking the file… '+Math.round((Date.now()-t0)/1000)+' s\nThe install window opens by itself when the download is done.'};
-  tick();const tm=setInterval(tick,1000);
+  st('downloading','Downloading update','The device is downloading and checking the file');
+  const t0=Date.now(),tick=()=>{U('updsec').textContent=Math.round((Date.now()-t0)/1000)+' s'};tick();const tm=setInterval(tick,1000);
   try{
     const r=await api('/api/update/fetch',{method:'POST',body:JSON.stringify({url:u})});
     clearInterval(tm);
-    updShow(r);
+    show(r);
     on.style.display='none';
     if(r.relation==='same')return;
     try{createToast('Download complete','green',4000)}catch(_){}
     try{navigator.vibrate&&navigator.vibrate(120)}catch(_){}
-    inst.dataset.src='online';
-    await inst.onclick();   // opens the install window right away
-  }catch(e){out.textContent='Update rejected: '+e.message}
+    confirmView(true);
+  }catch(e){st('ready');msg('Update rejected: '+e.message,'err')}
   finally{clearInterval(tm);on.disabled=false}
 };
 // Download only: the phone's own browser saves the APK; the device does not download or install anything.
-document.getElementById('upddl').onclick=()=>{
-  const u=otaLink(),out=document.getElementById('updout');
-  if(!otaOk(u,out))return;
+U('upddl').onclick=()=>{
+  const u=otaLink();
+  if(!otaOk(u))return;
   try{localStorage.setItem('matchi_ota_url',u)}catch(_){}
   const a=document.createElement('a');a.href=u;a.download='MatchiTOOL.apk';a.rel='noopener';a.style.display='none';
   document.body.appendChild(a);a.click();a.remove();
-  out.style.display='block';out.textContent='Download started. APK saved to this phone (usually Downloads). Not installed.';
+  msg('Download started. APK saved to this phone (usually Downloads). Not installed.');
 };
-document.getElementById('updinstall').onclick=async()=>{
-  const inst=document.getElementById('updinstall'),out=document.getElementById('updout'),sha=inst.dataset.sha,rel=inst.dataset.rel||'newer',R=UPD_REL[rel]||UPD_REL.newer;
+let fromOnline=false;
+function confirmView(online){
+  const inst=U('updinstall'),sha=inst.dataset.sha,rel=inst.dataset.rel||'newer',R=REL[rel]||REL.newer;
   if(!sha)return;
-  const extra=rel==='rebuild'?'\n\nSame version, different file. Settings and data are kept.':rel==='older'?'\n\nThis is an OLDER version, so the app is rolled back. Settings and saved data are kept; the installed build is copied aside while Android swaps it.':'';
-  const fromOnline=inst.dataset.src==='online';inst.dataset.src='';
-  if(!(await askConfirm((fromOnline?'Download complete and verified.\n\n':'')+R.ask+' MatchiTOOL '+inst.dataset.ver+' (code '+inst.dataset.code+')?\n\nSHA-256 '+sha.slice(0,16)+'…'+sha.slice(-8)+extra+'\n\nThe host restarts briefly. Install only from trusted sources.',fromOnline?'Install now':R.ask,false)))return;
-  inst.style.display='none';
-  out.textContent='Starting the installer…';
+  fromOnline=!!online;
+  const extra=rel==='rebuild'?'Same version, different file. Settings and data are kept.\n':rel==='older'?'This is an OLDER version, so the app is rolled back. Settings and saved data are kept; the installed build is copied aside while Android swaps it.\n':'';
+  kv('updconfkv',[['Installed',(installedName||'?')],['New',inst.dataset.ver+' (code '+inst.dataset.code+')'],['SHA-256',sha,'sha'],['Checks','Same app, same signing key','ok']]);
+  U('updwarn').textContent=extra+'The host restarts briefly. Install only from trusted sources.';
+  U('updgo').textContent=online&&rel!=='older'?'Install now':R.btn;
+  st('confirm',R.ask+' MatchiTOOL '+inst.dataset.ver,online?'Download complete and verified':'File checked');
+}
+U('updinstall').onclick=()=>confirmView(false);
+U('updno').onclick=()=>{msg('');st('ready')};
+U('updreload').onclick=()=>{try{location.reload()}catch(_){}};
+U('updgo').onclick=async()=>{
+  const inst=U('updinstall'),sha=inst.dataset.sha;
+  if(!sha)return;
+  const want=inst.dataset.ver,wantCode=Number(inst.dataset.code),log=U('updlog');
+  inst.style.display='none';log.style.display='none';U('updbar2').className='upd-bar';U('updnote').textContent='';
+  step(1,'done',fromOnline?'Downloaded and verified':'File checked');step(2,'on','Starting the installer');step(3,'');
+  st('installing','Installing MatchiTOOL '+want,'Starting the installer');
   let before=null;try{before=await api('/api/update/status')}catch(_){}
   try{
     await api('/api/update/install',{method:'POST',body:JSON.stringify({sha256:sha})});
-    out.textContent='Installing. Host restarting. Waiting for the app…';
-    const want=inst.dataset.ver,wantCode=Number(inst.dataset.code),t0=Date.now();
+    step(2,'on','Installing, host restarting');U('updsub').textContent='Host restarting. Waiting for the app';
+    const t0=Date.now();
     while(Date.now()-t0<120000){
       await new Promise(r=>setTimeout(r,4000));
-      try{const st=await api('/api/update/status'+(Date.now()-t0>45000?'?log=1':''));
+      try{const s=await api('/api/update/status'+(Date.now()-t0>45000?'?log=1':''));
         // A same-version reinstall keeps the same version text, so also watch the package's last-update time.
-        const replaced=before?(st.lastUpdate!==before.lastUpdate||st.code!==before.code):true;
-        if(st.version===want&&Number(st.code)===wantCode&&replaced){const done='MatchiTOOL '+'updated to '+want+'. Reloading this page so the page and host versions match. Temporary files were removed.';document.getElementById('updfile').value='';createToast('MatchiTOOL '+want+' installed','green',8000);
+        const replaced=before?(s.lastUpdate!==before.lastUpdate||s.code!==before.code):true;
+        if(s.version===want&&Number(s.code)===wantCode&&replaced){
+          U('updfile').value='';installedName=want;
+          step(2,'done','Installed');step(3,'on','Reloading this page');U('updbar2').className='upd-bar full';log.style.display='none';
+          st('done','MatchiTOOL '+want+' installed','Temporary files were removed');
+          try{createToast('MatchiTOOL '+want+' installed','green',8000)}catch(_){}
           // Reload by itself: the old page cannot talk to the new host build reliably. A short countdown, so the result stays readable; a failed reload leaves the manual hint.
-          let left=3;const go=()=>{out.textContent=done+'\n\nReloading in '+left+' s…';if(left-- <= 0){try{location.reload()}catch(_){out.textContent=done.replace('Reloading','Reload')+'\n\nReload this page (Ctrl+F5).'}return}setTimeout(go,1000)};go();return}
-        if(Date.now()-t0>45000&&st.log)out.textContent='Still version '+st.version+'. Installer output:\n'+st.log;
+          let left=3;const go=()=>{U('updnote').textContent='Reloading in '+left+' s…';if(left-- <= 0){try{location.reload()}catch(_){U('updnote').textContent='Reload this page (Ctrl+F5).'}return}setTimeout(go,1000)};go();return}
+        if(Date.now()-t0>45000&&s.log){log.textContent='Still version '+s.version+'. Installer output:\n'+s.log;log.style.display='block'}
       }catch(_){/* host is restarting */}
     }
-    out.textContent+='\n\nTimed out waiting for version '+want+'. Check the app on the device, or run in the Root terminal: cat /data/local/matchitool/tmp/matchi_update.log';
-  }catch(e){out.textContent='Install failed: '+e.message}
+    st('ready');msg('Timed out waiting for version '+want+'. Check the app on the device, or run in the Root terminal: cat /data/local/matchitool/tmp/matchi_update.log','err');
+  }catch(e){st('ready');msg('Install failed: '+e.message,'err')}
 };
+})();
 /* Separate console password (host: /api/console/password). */
 (function(){
   const $=id=>document.getElementById(id);
@@ -12398,7 +12516,7 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',init);else
     ['#selftest > .mut:first-child','text'],['#stbtn','text'],['#stcopy','text'],['#stdl','text'],
     ['#usbtools > .mut:first-child','text'],['#adbon','text'],['#adboff','text'],['#tetheroff','text'],
     ['#firmware > .mut:first-child','text'],['#fwinspect','text'],
-    ['#appupdate > .mut:first-child','text'],['#updcheck','text'],['#updinstall','text'],['#updfetch','text'],['#updonline','text'],['#upddl','text'],
+    ['#updtitle','text'],['#updcheck','text'],['#updinstall','text'],['#updfetch','text'],['#updonline','text'],['#upddl','text'],
     ['#terminal > .mut:first-child','text'],['#cmd','placeholder'],['#cmdrun','text'],['#cmdclear','text'],['#cmdcopy','text'],
     ['#conpw > .mut:first-child','text'],['#conpwcur','placeholder'],['#conpwnew','placeholder'],['#conpwnew2','placeholder'],['#conpwset','text'],['#conpwoff','text'],
     ['#pluginmgr .pm-title','text'],['#plugin_refresh','title'],['#plugin_export','text'],['#plugin_import','text'],

@@ -10,6 +10,7 @@
 - Removed: NanoHTTPD.
 - Fixed: uninstall wipe did nothing when Android left `/data/data/com.matchi.tool`. The reaper now removes it.
 - Changed: AT & Radio, SIM 1 (the second slot) has no AT port on the F50. The tab now greys the AT controls and shows SIM state, operator, network and IMEI from Android, read-only.
+- Changed: the Update MatchiTOOL window is one popup (ready, downloading, confirm, installing, done). Added a Reset button for the update link.
 
 # MatchiTOOL 1.4.6
 
