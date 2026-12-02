@@ -55,6 +55,14 @@ private class UrWorld(withIp6: Boolean = true) {
     val bin = File(dir, "bin").apply { mkdirs() }
     val root = File(dir, "root").apply { mkdirs() }
     val fw4 = File(dir, "fw4"); val fw6 = File(dir, "fw6")
+    // The system tools the scripts need, minus any real ip6tables: a PC that has one must not turn "ip6tables is missing" into "found".
+    val sys = File(dir, "sys").apply { mkdirs() }
+    init {
+        for (d in listOf("/usr/bin", "/bin")) File(d).listFiles()?.forEach { f ->
+            val l = File(sys, f.name)
+            if (!f.name.startsWith("ip6tables") && !l.exists()) try { Files.createSymbolicLink(l.toPath(), f.toPath()) } catch (_: Exception) {}
+        }
+    }
     var failD = false
     var failS = false
     init {
@@ -68,7 +76,7 @@ private class UrWorld(withIp6: Boolean = true) {
     fun bootDir() = File(root, "data/local/matchitool/boot.d").apply { mkdirs() }
     fun exec(script: String, ms: Long): ShellResult {
         val pb = ProcessBuilder("sh", "-c", script).redirectErrorStream(true)
-        pb.environment()["PATH"] = bin.absolutePath + ":/usr/bin:/bin"
+        pb.environment()["PATH"] = bin.absolutePath + ":" + sys.absolutePath
         pb.environment()["FW4"] = fw4.absolutePath; pb.environment()["FW6"] = fw6.absolutePath
         if (failD) pb.environment()["FAIL_D"] = "1"
         if (failS) pb.environment()["FAIL_S"] = "1"
