@@ -3816,6 +3816,8 @@ rm -f $P.g $P.4 $P.6 $P.d
 § .sx-cbox textarea{flex:1;min-width:0;width:auto;background:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;color:var(--fg);font:inherit;resize:none;outline:0;padding:4px 0!important;max-height:100px;min-height:28px!important;height:28px;overflow-y:hidden;line-height:20px;font-size:12.5px}
 § .sx-send{width:32px;height:32px;margin:0;min-height:0;padding:0;border:0;border-radius:50%;background:var(--acc);color:#06121f;display:grid;place-items:center;flex:none;box-shadow:none}
 § .sx-send:disabled{background:var(--panel2);color:var(--mut);cursor:default;opacity:1}
+/* the page-wide popup button rules (!important radius / min-height / padding, bigger on phones) must not turn the round send button into a box */
+§ .sx-send{box-sizing:border-box!important;width:32px!important;height:32px!important;min-width:32px!important;min-height:32px!important;max-width:32px!important;padding:0!important;margin:0!important;border-radius:50%!important;line-height:1!important}
 § .sx-send svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 § .sx-cmeta{display:flex;justify-content:space-between;font-size:10px;color:var(--mut);padding:3px 8px 0}
 § .sx-menu{position:absolute;right:10px;top:42px;z-index:5;background:var(--panel2);border:1px solid var(--bd);border-radius:12px;padding:5px;min-width:200px;box-shadow:0 12px 30px rgba(0,0,0,.5)}
