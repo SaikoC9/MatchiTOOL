@@ -3826,6 +3826,8 @@ rm -f $P.g $P.4 $P.6 $P.d
 § .sx-menu hr{border:0;border-top:1px solid var(--bd);margin:4px 2px}
 /* the page-wide focus ring (inset box-shadow) must not draw a second box inside the search / To fields */
 html body #matchi_sms_modal .sx-search input:focus:not(#n0):not(#n1):not(#n2):not(#n3):not(#n4):not(#n5):not(#n6):not(#n7):not(#n8):not(#n9):not(#n10),html body #matchi_sms_modal .sx-to input:focus:not(#n0):not(#n1):not(#n2):not(#n3):not(#n4):not(#n5):not(#n6):not(#n7):not(#n8):not(#n9):not(#n10){box-shadow:none!important;outline:0!important}
+/* same for the reply box: the pill (.sx-cbox:focus-within) is the only focus ring, no square outline inside it */
+html body #matchi_sms_modal .sx-cbox textarea:focus:not(#n0):not(#n1):not(#n2):not(#n3):not(#n4):not(#n5):not(#n6):not(#n7):not(#n8):not(#n9):not(#n10),html body #matchi_sms_modal .sx-cbox textarea:focus-visible:not(#n0):not(#n1):not(#n2):not(#n3):not(#n4):not(#n5):not(#n6):not(#n7):not(#n8):not(#n9):not(#n10){box-shadow:none!important;outline:0!important;outline-offset:0!important;border-color:transparent!important}
 `;
   function injectCss() {
     if (document.getElementById('matchi_sms_css')) return;
