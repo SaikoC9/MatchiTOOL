@@ -129,8 +129,10 @@ object ZteClient {
         if (ldResp.code >= 500) throw java.io.IOException("router error HTTP ${ldResp.code} on the login challenge")   // busy / restarting: not "old firmware"
         // Whatever answered must look like the goform API (a JSON object). Another web server (a replaced router, a different network with the
         // same gateway address) answers with HTML or nothing: the password is then not sent at all, not even in the weak base64 form.
+        // Thrown as IOException like any unreachable router: verify() reports "unreachable" (null), not "password rejected", and the
+        // guess counter of autoDetect is not used up.
         if (ldResp.code != 200 || !RouterLogin.looksLikeGoformJson(ldResp.body))
-            return "The gateway address did not answer like a ZTE router (HTTP ${ldResp.code}); the password was not sent. Check the gateway address."
+            throw java.io.IOException("the gateway address did not answer like a ZTE router (HTTP ${ldResp.code}); the password was not sent")
         val ld = try { JSONObject(ldResp.body).optString("LD") } catch (_: Exception) { "" }
         // Newer firmware: SHA256(SHA256(password) + LD). Older firmware: base64(password).
         val secret = if (ld.isNotEmpty()) sha256Upper(sha256Upper(pw) + ld)
