@@ -205,7 +205,7 @@ internal fun WebServer.routePlugins(s: Req, uri: String): Reply? = when {
         val modes = Prefs.pluginModes(ctx)
         for (n in orderPlugins(all.keys, Prefs.pluginOrder(ctx))) {
             val f = all.getValue(n)
-            val bytes = f.readBytes()
+            val bytes = try { f.readBytes() } catch (_: java.io.IOException) { continue }   // deleted after the folder was listed: leave it out, do not fail the whole list
             val src = String(bytes, Charsets.UTF_8)
             val sc = scanPlugin(src, netExtra)
             val sha = sha256Hex(bytes)

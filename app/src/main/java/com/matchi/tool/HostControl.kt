@@ -25,14 +25,28 @@ object HostControl {
      * every host on a home LAN that happens to use the same range reach the login.
      * Refreshed every 5 s because the hotspot can come and go.
      */
+    /**
+     * Names of the interfaces that carry a default route (the way out to the internet). A USB-tethered upstream (usb0 / rndis0) has a
+     * hotspot-style name but is NOT the hotspot side: its subnet must not be trusted, the same rule lanFirewallScript already follows.
+     * Asked from Android's ConnectivityManager (no root). Empty when it cannot be read, which keeps the earlier behaviour.
+     */
+    @Suppress("DEPRECATION")
+    private fun upstreamInterfaces(ctx: Context): Set<String> = try {
+        val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        cm.allNetworks.mapNotNull { n -> cm.getLinkProperties(n) }
+            .filter { lp -> lp.routes.any { it.isDefaultRoute } }
+            .mapNotNull { it.interfaceName?.lowercase() }.toSet()
+    } catch (e: Exception) { Quiet.note("HostControl.upstreamInterfaces", e); emptySet() }
+
     private fun hotspotNets(ctx: Context): List<Net> {
         val now = System.currentTimeMillis()
         if (now - cachedAt < 5_000) return cachedNets
         val out = ArrayList<Net>()
         val out6 = ArrayList<Pair<ByteArray, Int>>()
+        val upstream = upstreamInterfaces(ctx)
         try {
             for (nif in java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces() ?: return cachedNets)) {
-                if (!nif.isUp || nif.isLoopback || !hotspotIf.matches(nif.name.lowercase())) continue
+                if (!nif.isUp || nif.isLoopback || !hotspotIf.matches(nif.name.lowercase()) || nif.name.lowercase() in upstream) continue
                 for (ia in nif.interfaceAddresses) {
                     val prefix = ia.networkPrefixLength.toInt()
                     val a = ia.address
@@ -86,11 +100,12 @@ object HostControl {
     fun webAddress(ctx: Context): String {
         val ip = try {
             val found = ArrayList<Pair<Int, String>>()
+            val upstream = upstreamInterfaces(ctx)
             for (nif in java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces() ?: return "${Prefs.zteHost(ctx)}:${Prefs.PORT}")) {
                 if (!nif.isUp || nif.isLoopback) continue
                 val n = nif.name.lowercase()
                 // Same interfaces isHotspotClient() accepts (so the shown address always works); never another Wi-Fi or mobile data.
-                if (!hotspotIf.matches(n)) continue
+                if (!hotspotIf.matches(n) || n in upstream) continue
                 val rank = if (n.startsWith("br") || n.startsWith("ap") || n.startsWith("swlan")) 0 else 2
                 for (a in java.util.Collections.list(nif.inetAddresses)) {
                     if (a is java.net.Inet4Address && a.isSiteLocalAddress) found.add(rank to (a.hostAddress ?: continue))
