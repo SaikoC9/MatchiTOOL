@@ -330,8 +330,8 @@ input[type=file]:active::file-selector-button{transform:scale(.98)}
 #appupdate[data-st=ready] .upd-f-ready,#appupdate[data-st=downloading] .upd-f-dl,#appupdate[data-st=confirm] .upd-f-conf,#appupdate[data-st=installing] .upd-f-inst,#appupdate[data-st=done] .upd-f-done{display:flex}
 #appupdate .upd-fg{flex:1;min-width:0;align-items:center;justify-content:flex-end;gap:8px}
 #appupdate .upd-fn{margin-right:auto;font-size:11px;color:var(--mut)}
-#appupdate .upd-rules{display:flex;align-items:center;gap:8px;margin:12px 0 0;padding:7px 11px;border:1px solid var(--bd);border-radius:9px;background:var(--panel2);font-size:11.5px;color:var(--mut);flex-wrap:wrap;row-gap:4px;line-height:1.35}
-#appupdate .upd-rules b{font-weight:400;white-space:normal}
+#appupdate .upd-rules{display:flex;align-items:center;gap:7px;margin:12px 0 0;padding:7px 11px;border:1px solid var(--bd);border-radius:9px;background:var(--panel2);font-size:clamp(10px,3vw,11.5px);color:var(--mut);flex-wrap:nowrap;white-space:nowrap;overflow:hidden;line-height:1.35}
+#appupdate .upd-rules b{font-weight:400;white-space:nowrap}
 #appupdate .upd-rules i{width:3px;height:3px;border-radius:50%;background:var(--bd);flex:none}
 #appupdate .upd-sec{background:var(--panel2);border:1px solid var(--bd);border-radius:12px;padding:11px 12px 12px;margin-top:10px}
 #appupdate .upd-lb{font-size:12px;font-weight:700;color:var(--fg);margin:0 0 8px}
@@ -919,7 +919,7 @@ html body #home .matchi-menu-box>button::before{left:6px}
   <div class="card pop" id="appupdate" data-st="ready">
     <div class="upd-hd"><div class="upd-logo">M</div><div><div class="upd-t" id="updtitle">Update MatchiTOOL</div><div class="upd-s" id="updsub">Settings are kept. You confirm before install.</div></div></div>
     <div class="upd-ready">
-      <div class="upd-rules"><b>Same app</b><i></i><b>Same signing key</b><i></i><b>Newer updates, older rolls back</b></div>
+      <div class="upd-rules"><b>Same app</b><i></i><b>Same key</b><i></i><b>Older = rollback</b></div>
       <div class="upd-sec">
         <div class="upd-lb">From a file</div>
         <!-- no accept filter on purpose: iPad/iPhone file pickers grey out files whose type they do not know, and .apk is one of them. The device checks the file itself (same app, same signing key). -->
@@ -3807,14 +3807,14 @@ rm -f $P.g $P.4 $P.6 $P.d
 § .sx-list:hover .sx-del,§ .sx-del:focus-visible{opacity:1}
 @media(hover:none){§ .sx-del{opacity:1}}
 § .sx-comp{flex:none;padding:7px 10px 8px;border-top:1px solid var(--bd);background:var(--panel)}
-§ .sx-to{align-items:center;gap:8px;margin-bottom:6px;padding:0 4px}
+§ .sx-to{align-items:center;gap:8px;flex:none;padding:4px 14px 8px}
 § .sx-to label{color:var(--mut);font-size:12px;margin:0}
 § .sx-to input{flex:1;min-width:0;width:auto;background:none!important;border:0!important;border-bottom:1px solid var(--bd)!important;border-radius:0!important;box-shadow:none!important;color:var(--fg);padding:5px 0!important;min-height:0!important}
 § .sx-to input:focus{border-bottom-color:var(--acc)!important}
-§ .sx-cbox{display:flex;gap:8px;align-items:flex-end;background:var(--bg);border:1px solid var(--bd);border-radius:18px;padding:3px 3px 3px 12px}
+§ .sx-cbox{display:flex;gap:8px;align-items:center;background:var(--bg);border:1px solid var(--bd);border-radius:18px;padding:4px 4px 4px 12px}
 § .sx-cbox:focus-within{border-color:var(--acc)}
 § .sx-cbox textarea{flex:1;min-width:0;width:auto;background:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;color:var(--fg);font:inherit;resize:none;outline:0;padding:4px 0!important;max-height:100px;min-height:28px!important;height:28px;overflow-y:hidden;line-height:20px;font-size:12.5px}
-§ .sx-send{width:28px;height:28px;min-height:0;padding:0;border:0;border-radius:50%;background:var(--acc);color:#06121f;display:grid;place-items:center;flex:none;box-shadow:none}
+§ .sx-send{width:32px;height:32px;margin:0;min-height:0;padding:0;border:0;border-radius:50%;background:var(--acc);color:#06121f;display:grid;place-items:center;flex:none;box-shadow:none}
 § .sx-send:disabled{background:var(--panel2);color:var(--mut);cursor:default;opacity:1}
 § .sx-send svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 § .sx-cmeta{display:flex;justify-content:space-between;font-size:10px;color:var(--mut);padding:3px 8px 0}
@@ -3824,6 +3824,8 @@ rm -f $P.g $P.4 $P.6 $P.d
 § .sx-mi:disabled{opacity:.4}
 § .sx-mi.dng{color:var(--danger)}
 § .sx-menu hr{border:0;border-top:1px solid var(--bd);margin:4px 2px}
+/* the page-wide focus ring (inset box-shadow) must not draw a second box inside the search / To fields */
+html body #matchi_sms_modal .sx-search input:focus:not(#n0):not(#n1):not(#n2):not(#n3):not(#n4):not(#n5):not(#n6):not(#n7):not(#n8):not(#n9):not(#n10),html body #matchi_sms_modal .sx-to input:focus:not(#n0):not(#n1):not(#n2):not(#n3):not(#n4):not(#n5):not(#n6):not(#n7):not(#n8):not(#n9):not(#n10){box-shadow:none!important;outline:0!important}
 `;
   function injectCss() {
     if (document.getElementById('matchi_sms_css')) return;
@@ -3836,7 +3838,7 @@ rm -f $P.g $P.4 $P.6 $P.d
     more: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>',
     back: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg>',
     plus: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
-    send: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+    send: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
     search: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
   };
   const cl = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -4137,9 +4139,9 @@ rm -f $P.g $P.4 $P.6 $P.d
         '<div id="matchi_sms_tools" class="sx-tools"><label class="sx-search">' + IC.search + '<input id="matchi_sms_q" placeholder="Search messages" autocomplete="off"></label>' +
         '</div>' +
         '<div id="matchi_sms_mode" class="mut sx-mode" style="display:none"></div>' +
+        '<div id="matchi_sms_to" class="sx-to" style="display:none"><label for="matchi_sms_num">To</label><input id="matchi_sms_num" placeholder="Number, e.g. +639171234567" inputmode="tel" autocomplete="off"></div>' +
         '<div id="matchi_sms_list" class="sx-list inbox"></div>' +
         '<div id="matchi_sms_comp" class="sx-comp" style="display:none">' +
-        '<div id="matchi_sms_to" class="sx-to" style="display:none"><label for="matchi_sms_num">To</label><input id="matchi_sms_num" placeholder="Number, e.g. +639171234567" inputmode="tel" autocomplete="off"></div>' +
         '<div class="sx-cbox"><textarea id="matchi_sms_text" rows="1" placeholder="Message"></textarea><button type="button" id="matchi_sms_send" class="sx-send" aria-label="Send" disabled>' + IC.send + '</button></div>' +
         '<div class="sx-cmeta"><span id="matchi_sms_parts"></span><span id="matchi_sms_cc">0 / 160</span></div></div>',
     });
