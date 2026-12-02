@@ -188,7 +188,7 @@ class WebServer(internal val ctx: Context) {
     internal fun passwordGate(s: Req, pw: String, wrong: String): Reply? {
         val ip = s.remoteIpAddress
         val loop = isLoopbackIp(ip)
-        if (!loop && !guard.tryBeginAttempt())
+        if (!guard.tryBeginAttempt(loop))
             return json(St.TOO_MANY, JSONObject().put("error", "too many attempts at once, wait a moment")).also { it.addHeader("Retry-After", "2") }
         try {
             val wait = guard.retryAfterMs(ip, loop)   // asked after the slot was taken
@@ -211,7 +211,7 @@ class WebServer(internal val ctx: Context) {
             }
             guard.succeeded(ip, loop)
             return null
-        } finally { if (!loop) guard.endAttempt() }
+        } finally { guard.endAttempt(loop) }
     }
 
     internal val snapshotBusy = java.util.concurrent.Semaphore(1)

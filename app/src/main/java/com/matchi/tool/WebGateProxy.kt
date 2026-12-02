@@ -41,6 +41,7 @@ class WebGateProxy(
     private val cfg: WebGateConfig,
     private val consoleValid: (String) -> Boolean,
     private val clock: () -> Long = { System.currentTimeMillis() },
+    private val allow: (String) -> Boolean = { true },
 ) {
     companion object {
         const val COOKIE = "matchi_gate"
@@ -48,7 +49,7 @@ class WebGateProxy(
         const val GRACE_MS = 6_000L
         const val TAB_STALE_MS = 150_000L
         const val MAX_REQ_BODY = 2 * 1024 * 1024
-        const val MAX_RESP = 24 * 1024 * 1024
+        const val MAX_RESP = 4 * 1024 * 1024
         private const val MAX_HEAD = 16 * 1024
         private const val WORKERS = 12
         private const val QUEUE = 64                 // connections waiting for a worker; more than this are closed at once, never piled up
@@ -132,6 +133,7 @@ class WebGateProxy(
     /** Hands an accepted connection to a worker, or closes it when this address already has [MAX_PER_IP] open or no worker / queue slot is free. */
     private fun admit(c: Socket) {
         val ip = normIp((c.remoteSocketAddress as? InetSocketAddress)?.address?.hostAddress)
+        if (!allow(ip)) { closeQuietly(c); return }
         val n = perIp.merge(ip, 1) { a, b -> a + b }!!   // atomic: a counter is never removed while another thread is about to use it
         if (n > MAX_PER_IP) { release(ip); closeQuietly(c); return }
         try {
@@ -319,6 +321,12 @@ class WebGateProxy(
         return "unknown"
     }
 
+    private fun sameOrigin(req: Req): Boolean {
+        val o = req.header("origin") ?: return true
+        val host = req.header("host") ?: return false
+        return o.substringAfter("://", "").equals(host, ignoreCase = true) && o.startsWith("http://", ignoreCase = true)
+    }
+
     private fun handle(sock: Socket) {
         sock.soTimeout = IDLE_READ_MS
         val inp = BufferedInputStream(sock.getInputStream())
@@ -329,6 +337,7 @@ class WebGateProxy(
         if (req.method == "BIG") { text(out, 413, "Payload Too Large", "Request too large."); return }
         if (req.header("upgrade") != null) { text(out, 501, "Not Implemented", "WebSocket and other upgrades are not supported behind the MatchiTOOL gate."); return }
         val now = clock()
+        if (!sameOrigin(req)) { text(out, 403, "Forbidden", "Cross-site request refused."); return }
         when (req.path) {
             "/__matchi/gate.js" -> { reply(out, 200, "OK", "application/javascript; charset=utf-8", GATE_JS.toByteArray(Charsets.UTF_8)); return }
             "/__matchi/enter" -> {
@@ -344,7 +353,7 @@ class WebGateProxy(
                     gates[gt] = Gate(ip, tk.consoleToken, now)
                 }
                 oldCookies.forEach { logoutUpstream(it) }
-                reply(out, 302, "Found", "text/plain; charset=utf-8", ByteArray(0), listOf("Location: /", "Set-Cookie: ${cfg.cookieName}=$gt; Path=/; HttpOnly; SameSite=Lax"))
+                reply(out, 302, "Found", "text/plain; charset=utf-8", ByteArray(0), listOf("Location: /", "Set-Cookie: ${cfg.cookieName}=$gt; Path=/; HttpOnly; SameSite=Strict"))
                 return
             }
         }

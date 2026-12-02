@@ -11134,13 +11134,15 @@ U('updreload').onclick=()=>{try{location.reload()}catch(_){}};
 U('updgo').onclick=async()=>{
   const inst=U('updinstall'),sha=inst.dataset.sha;
   if(!sha)return;
+  let pw='';
+  if(inst.dataset.rel==='older'){pw=await askText({title:'Confirm rollback',message:'Enter your sign-in password to roll back',password:true,okText:'Roll back'});if(pw===null||pw==='')return}
   const want=inst.dataset.ver,wantCode=Number(inst.dataset.code),log=U('updlog');
   inst.style.display='none';log.style.display='none';U('updbar2').className='upd-bar';U('updnote').textContent='';
   step(1,'done',fromOnline?'Downloaded and verified':'File checked');step(2,'on','Starting the installer');step(3,'');
   st('installing','Installing MatchiTOOL '+want,'Starting the installer');
   let before=null;try{before=await api('/api/update/status')}catch(_){}
   try{
-    await api('/api/update/install',{method:'POST',body:JSON.stringify({sha256:sha})});
+    await api('/api/update/install',{method:'POST',body:JSON.stringify(pw?{sha256:sha,password:pw}:{sha256:sha})});
     step(2,'on','Installing, host restarting');U('updsub').textContent='Host restarting. Waiting for the app';
     const t0=Date.now();
     while(Date.now()-t0<120000){

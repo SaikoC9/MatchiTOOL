@@ -455,6 +455,8 @@ object ApkUpdater {
      * Install the staged file. [expectedSha] is the hash the person was shown. The install runs detached (as root) after a
      * short delay, because replacing the app stops this very process; the page then waits for the new version to answer.
      */
+    fun stagedIsRollback(): Boolean = current?.let { it.newCode < it.oldCode } == true
+
     fun installStaged(ctx: Context, expectedSha: String) {
         val s = current ?: throw UpdateException("Nothing is staged. Choose the APK again.")
         if (!s.sha256.equals(expectedSha, ignoreCase = true)) throw UpdateException("The SHA-256 does not match the file that was checked. Choose the APK again.")

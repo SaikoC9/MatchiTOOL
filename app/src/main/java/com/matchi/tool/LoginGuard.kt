@@ -27,6 +27,7 @@ class LoginGuard(private val clock: () -> Long = { System.currentTimeMillis() })
     private var loopDayStart = 0L
     private var loopDayFails = 0
     private var attemptsInFlight = 0
+    private var loopInFlight = 0
     private val routerAsks = ArrayDeque<Long>()
     private val routerAsksByIp = HashMap<String, ArrayDeque<Long>>()
 
@@ -50,10 +51,13 @@ class LoginGuard(private val clock: () -> Long = { System.currentTimeMillis() })
      * try a password before the lock applied. Non-loopback logins therefore take one of [MAX_PARALLEL_ATTEMPTS] slots first; false = answer 429 at once.
      * Always pair a true answer with [endAttempt] (finally), and ask [retryAfterMs] again after getting the slot.
      */
-    fun tryBeginAttempt(): Boolean = synchronized(this) {
-        if (attemptsInFlight >= MAX_PARALLEL_ATTEMPTS) false else { attemptsInFlight++; true }
+    fun tryBeginAttempt(loopback: Boolean = false): Boolean = synchronized(this) {
+        if (loopback) { if (loopInFlight >= MAX_PARALLEL_LOOPBACK) false else { loopInFlight++; true } }
+        else if (attemptsInFlight >= MAX_PARALLEL_ATTEMPTS) false else { attemptsInFlight++; true }
     }
-    fun endAttempt() = synchronized(this) { if (attemptsInFlight > 0) attemptsInFlight-- }
+    fun endAttempt(loopback: Boolean = false) = synchronized(this) {
+        if (loopback) { if (loopInFlight > 0) loopInFlight-- } else if (attemptsInFlight > 0) attemptsInFlight--
+    }
 
     /** Record a wrong password. */
     fun failed(ip: String, loopback: Boolean) = synchronized(this) {
@@ -144,6 +148,7 @@ class LoginGuard(private val clock: () -> Long = { System.currentTimeMillis() })
         const val LOOP_BASE_MS = 2_000L
         const val LOOP_MAX_MS = 10_000L
         const val MAX_LOOPBACK_SLEEPERS = 4
+        const val MAX_PARALLEL_LOOPBACK = 4
         const val MAX_PARALLEL_ATTEMPTS = 2   // password checks (non-loopback) running at the same moment
         const val ROUTER_BUDGET = 3          // per address
         const val ROUTER_GLOBAL_BUDGET = 9   // whole app: three addresses' worth, so the router's own lockout is still protected

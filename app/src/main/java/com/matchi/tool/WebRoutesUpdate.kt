@@ -55,7 +55,8 @@ internal fun WebServer.routeUpdate(s: Req, uri: String): Reply? = when {
     }
     uri == "/api/update/install" && s.method == Method.POST -> rootGate(s) ?: run {
         val req = body(s)
-        auditShell(s.remoteIpAddress ?: "?", req.toString(), "update-install")
+        if (ApkUpdater.stagedIsRollback()) passwordGate(s, req.optString("password").take(200), "Password is wrong")?.let { return@run it }
+        auditShell(s.remoteIpAddress ?: "?", JSONObject().put("sha256", req.optString("sha256")).toString(), "update-install")
         updateInstall(req)
     }
     uri == "/api/update/status" && s.method == Method.GET -> updateStatus(s)

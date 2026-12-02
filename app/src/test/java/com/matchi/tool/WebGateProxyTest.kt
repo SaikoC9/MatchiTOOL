@@ -115,6 +115,23 @@ class WebGateProxyTest {
         assertEquals(403, http("GET", "/__matchi/enter?t=$t").code)   // the client here is 127.0.0.1, not 10.9.9.9
     }
 
+    @Test fun foreignOriginIs403AndOwnOriginPasses() {
+        val p = gate(); val c = enter(p)
+        assertEquals(403, http("POST", "/login", c, "{}", listOf("Origin: http://evil.example")).code)
+        assertEquals(403, http("POST", "/login", c, "{}", listOf("Origin: null")).code)
+        assertEquals(200, http("POST", "/login", c, "{}", listOf("Origin: http://x")).code)
+    }
+
+    @Test fun addressOutsideTheHotspotIsClosedAtOnce() {
+        val p = WebGateProxy(WebGateConfig(0, upSrv!!.localPort), { valid.contains(it) }, { now.get() }, { false })
+        assertNull(p.start()); proxy = p
+        Socket().use { s ->
+            s.connect(InetSocketAddress("127.0.0.1", p.port), 3000); s.soTimeout = 5000
+            s.getOutputStream().write("GET / HTTP/1.1\r\nHost: x\r\n\r\n".toByteArray())
+            assertEquals(0, s.getInputStream().readBytes().size)
+        }
+    }
+
     // ---- tickets ----
     @Test fun ticketWorksOnce() {
         val p = gate(); val t = p.newTicket("127.0.0.1", "tok")!!
