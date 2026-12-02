@@ -20,12 +20,6 @@ object HostControl {
     }
 
     /**
-     * Subnets of the ZTE's own hotspot / USB-tether side (br*, ap*, swlan*, usb*, rndis*, ecm*) - NOT wlan* client Wi-Fi and not
-     * mobile data. If no such interface is found, NO network is trusted (only loopback passes): guessing the router's /24 let
-     * every host on a home LAN that happens to use the same range reach the login.
-     * Refreshed every 5 s because the hotspot can come and go.
-     */
-    /**
      * Names of the interfaces that carry a default route (the way out to the internet). A USB-tethered upstream (usb0 / rndis0) has a
      * hotspot-style name but is NOT the hotspot side: its subnet must not be trusted, the same rule lanFirewallScript already follows.
      * Asked from Android's ConnectivityManager (no root). Empty when it cannot be read, which keeps the earlier behaviour.
@@ -38,6 +32,12 @@ object HostControl {
             .mapNotNull { it.interfaceName?.lowercase() }.toSet()
     } catch (e: Exception) { Quiet.note("HostControl.upstreamInterfaces", e); emptySet() }
 
+    /**
+     * Subnets of the ZTE's own hotspot / USB-tether side (br*, ap*, swlan*, usb*, rndis*, ecm*) - NOT wlan* client Wi-Fi and not
+     * mobile data. If no such interface is found, NO network is trusted (only loopback passes): guessing the router's /24 let
+     * every host on a home LAN that happens to use the same range reach the login.
+     * Refreshed every 5 s because the hotspot can come and go.
+     */
     private fun hotspotNets(ctx: Context): List<Net> {
         val now = System.currentTimeMillis()
         if (now - cachedAt < 5_000) return cachedNets
