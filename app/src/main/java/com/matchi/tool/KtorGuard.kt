@@ -51,8 +51,8 @@ internal interface GuardEnv {
 internal class GuardConfig { var env: GuardEnv? = null }
 
 /** The login slot of this call. A route that is done with the local password check calls release() (router checks can wait); the guard releases it at the end anyway. */
-internal class LoginSlot(private val guard: LoginGuard, private var held: Boolean) {
-    @Synchronized fun release() { if (held) { held = false; guard.endAttempt() } }
+internal class LoginSlot(private val guard: LoginGuard, private var held: Boolean, private val loopback: Boolean = false) {
+    @Synchronized fun release() { if (held) { held = false; guard.endAttempt(loopback) } }
 }
 
 internal val GuardEnvKey = AttributeKey<GuardEnv>("matchi.guardEnv")
@@ -115,8 +115,8 @@ private suspend fun <C : ApplicationCall> PipelineContext<Unit, C>.guardCall(env
 /** Only password guesses at /api/login count toward the lockout (same order as WebServer.serve): slot, lock check, body limit, then the route. */
 private suspend fun <C : ApplicationCall> PipelineContext<Unit, C>.loginCall(env: GuardEnv, ip: String, path: String) {
     val loop = isLoopbackAddress(ip)
-    if (!loop && !env.login.tryBeginAttempt()) { deny(HttpStatusCode.TooManyRequests, JSONObject().put("error", "too many attempts at once, wait a moment"), "2"); return }
-    val slot = LoginSlot(env.login, held = !loop)
+    if (!env.login.tryBeginAttempt(loop)) { deny(HttpStatusCode.TooManyRequests, JSONObject().put("error", "too many attempts at once, wait a moment"), "2"); return }
+    val slot = LoginSlot(env.login, held = true, loopback = loop)
     context.attributes.put(LoginSlotKey, slot)
     try {
         val wait = env.login.retryAfterMs(ip, loop)   // asked after the slot was taken

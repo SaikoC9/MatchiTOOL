@@ -98,7 +98,7 @@ TABLE = {
   ('POST', '/api/update/stage'): ('GATE', 'writes up to ApkUpdater.MAX_BYTES to disk'),
   ('POST', '/api/update/check'): ('GATE', 'the device contacts the https address in the request'),
   ('POST', '/api/update/fetch'): ('GATE', 'downloads from any https address and stores the file'),
-  ('POST', '/api/update/install'): ('GATE', ''),
+  ('POST', '/api/update/install'): ('GATE', 'a rollback also needs the sign-in password again'),
   ('GET',  '/api/update/status'): ('OPEN', ''),
 }
 

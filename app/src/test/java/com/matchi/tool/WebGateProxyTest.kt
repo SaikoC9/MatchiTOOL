@@ -92,7 +92,9 @@ class WebGateProxyTest {
     private fun enter(p: WebGateProxy, ip: String = "127.0.0.1", token: String = "tok"): String {
         val t = p.newTicket(ip, token)!!
         val r = http("GET", "/__matchi/enter?t=$t")
-        assertEquals(302, r.code)
+        assertEquals(200, r.code)
+        assertTrue(r.body.contains("location.replace"))
+        assertTrue(r.h("Set-Cookie").single().contains("SameSite=Strict"))
         return r.h("Set-Cookie").single().substringBefore(';')
     }
 
@@ -115,10 +117,27 @@ class WebGateProxyTest {
         assertEquals(403, http("GET", "/__matchi/enter?t=$t").code)   // the client here is 127.0.0.1, not 10.9.9.9
     }
 
+    @Test fun foreignOriginIs403AndOwnOriginPasses() {
+        val p = gate(); val c = enter(p)
+        assertEquals(403, http("POST", "/login", c, "{}", listOf("Origin: http://evil.example")).code)
+        assertEquals(403, http("POST", "/login", c, "{}", listOf("Origin: null")).code)
+        assertEquals(200, http("POST", "/login", c, "{}", listOf("Origin: http://x")).code)
+    }
+
+    @Test fun addressOutsideTheHotspotIsClosedAtOnce() {
+        val p = WebGateProxy(WebGateConfig(0, upSrv!!.localPort), { valid.contains(it) }, { now.get() }, { false })
+        assertNull(p.start()); proxy = p
+        Socket().use { s ->
+            s.connect(InetSocketAddress("127.0.0.1", p.port), 3000); s.soTimeout = 5000
+            s.getOutputStream().write("GET / HTTP/1.1\r\nHost: x\r\n\r\n".toByteArray())
+            assertEquals(0, s.getInputStream().readBytes().size)
+        }
+    }
+
     // ---- tickets ----
     @Test fun ticketWorksOnce() {
         val p = gate(); val t = p.newTicket("127.0.0.1", "tok")!!
-        assertEquals(302, http("GET", "/__matchi/enter?t=$t").code); assertEquals(403, http("GET", "/__matchi/enter?t=$t").code)
+        assertEquals(200, http("GET", "/__matchi/enter?t=$t").code); assertEquals(403, http("GET", "/__matchi/enter?t=$t").code)
     }
 
     @Test fun ticketExpiresAfter60Seconds() {
@@ -269,7 +288,7 @@ class WebGateProxyTest {
         assertTrue(p.isIdle())
         val t = p.newTicket("127.0.0.1", "tok")!!
         assertFalse(p.isIdle())                       // a ticket is waiting
-        assertEquals(302, http("GET", "/__matchi/enter?t=$t").code)
+        assertEquals(200, http("GET", "/__matchi/enter?t=$t").code)
         assertFalse(p.isIdle())                       // someone is logged in
         valid.remove("tok"); p.sweep()
         assertTrue(p.isIdle())                        // console session gone, gate dropped
@@ -311,7 +330,7 @@ class WebGateProxyTest {
             held.removeAt(held.size - 1).close(); held.removeAt(0).close()
             Thread.sleep(300)
             val t = p.newTicket("127.0.0.1", "tok")!!
-            assertEquals(302, http("GET", "/__matchi/enter?t=$t").code)
+            assertEquals(200, http("GET", "/__matchi/enter?t=$t").code)
         } finally { held.forEach { try { it.close() } catch (_: Exception) {} } }
         // slots are given back when connections end
         val deadline = System.currentTimeMillis() + 3_000

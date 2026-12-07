@@ -135,6 +135,15 @@ class LoginGuardTest {
         assertTrue(g.loopbackDelayMs() <= LoginGuard.LOOP_MAX_MS)       // and it expires after a day
     }
 
+    @Test fun loopbackChecksHaveTheirOwnSmallCap() {
+        val g = guard()
+        repeat(LoginGuard.MAX_PARALLEL_LOOPBACK) { assertTrue(g.tryBeginAttempt(true)) }
+        assertFalse(g.tryBeginAttempt(true))
+        assertTrue(g.tryBeginAttempt())       // other addresses keep their own slots
+        g.endAttempt(true)
+        assertTrue(g.tryBeginAttempt(true))
+    }
+
     @Test fun onlyAFewPasswordChecksRunAtTheSameTime() {
         val g = guard()
         repeat(LoginGuard.MAX_PARALLEL_ATTEMPTS) { assertTrue(g.tryBeginAttempt()) }

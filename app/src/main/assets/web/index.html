@@ -330,8 +330,8 @@ input[type=file]:active::file-selector-button{transform:scale(.98)}
 #appupdate[data-st=ready] .upd-f-ready,#appupdate[data-st=downloading] .upd-f-dl,#appupdate[data-st=confirm] .upd-f-conf,#appupdate[data-st=installing] .upd-f-inst,#appupdate[data-st=done] .upd-f-done{display:flex}
 #appupdate .upd-fg{flex:1;min-width:0;align-items:center;justify-content:flex-end;gap:8px}
 #appupdate .upd-fn{margin-right:auto;font-size:11px;color:var(--mut)}
-#appupdate .upd-rules{display:flex;align-items:center;gap:8px;margin:12px 0 0;padding:7px 11px;border:1px solid var(--bd);border-radius:9px;background:var(--panel2);font-size:11.5px;color:var(--mut);white-space:nowrap;overflow:hidden}
-#appupdate .upd-rules b{font-weight:400}
+#appupdate .upd-rules{display:flex;align-items:center;gap:7px;margin:12px 0 0;padding:7px 11px;border:1px solid var(--bd);border-radius:9px;background:var(--panel2);font-size:clamp(10px,3vw,11.5px);color:var(--mut);flex-wrap:nowrap;white-space:nowrap;overflow:hidden;line-height:1.35}
+#appupdate .upd-rules b{font-weight:400;white-space:nowrap}
 #appupdate .upd-rules i{width:3px;height:3px;border-radius:50%;background:var(--bd);flex:none}
 #appupdate .upd-sec{background:var(--panel2);border:1px solid var(--bd);border-radius:12px;padding:11px 12px 12px;margin-top:10px}
 #appupdate .upd-lb{font-size:12px;font-weight:700;color:var(--fg);margin:0 0 8px}
@@ -919,7 +919,7 @@ html body #home .matchi-menu-box>button::before{left:6px}
   <div class="card pop" id="appupdate" data-st="ready">
     <div class="upd-hd"><div class="upd-logo">M</div><div><div class="upd-t" id="updtitle">Update MatchiTOOL</div><div class="upd-s" id="updsub">Settings are kept. You confirm before install.</div></div></div>
     <div class="upd-ready">
-      <div class="upd-rules"><b>Same app</b><i></i><b>Same signing key</b><i></i><b>Newer updates, older rolls back</b><i></i><b>Root</b></div>
+      <div class="upd-rules"><b>Same app</b><i></i><b>Same key</b><i></i><b>Older = rollback</b></div>
       <div class="upd-sec">
         <div class="upd-lb">From a file</div>
         <!-- no accept filter on purpose: iPad/iPhone file pickers grey out files whose type they do not know, and .apk is one of them. The device checks the file itself (same app, same signing key). -->
@@ -3775,6 +3775,8 @@ rm -f $P.g $P.4 $P.6 $P.d
 § .sx-tools{display:flex;gap:8px;padding:0 10px 8px 14px;align-items:center;flex:none}
 § .sx-search{flex:1;min-width:0;height:30px;border-radius:8px;background:var(--bg);border:1px solid var(--bd);display:flex;align-items:center;gap:6px;padding:0 8px;color:var(--mut);margin:0;font-size:12px}
 § .sx-search svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2;flex:none}
+§ .sx-search:focus-within{border-color:var(--acc)}
+§ .sx-search input,§ .sx-search input:focus,§ .sx-search input:focus-visible{outline:0!important;outline-offset:0!important;box-shadow:none!important}
 § .sx-search input{flex:1;min-width:0;width:auto;height:100%;background:none!important;border:0!important;box-shadow:none!important;color:var(--fg);padding:0!important;min-height:0!important;border-radius:0!important}
 § .sx-seg{display:flex;background:var(--bg);border:1px solid var(--bd);border-radius:10px;padding:2px;flex:none}
 § .sx-segb{border:0;background:none;box-shadow:none;min-height:0;padding:5px 10px;border-radius:8px;font-size:12px;color:var(--mut);font-weight:500}
@@ -3782,9 +3784,9 @@ rm -f $P.g $P.4 $P.6 $P.d
 § .sx-mode{flex:none;padding:0 18px 8px;font-size:12px}
 § .sx-list{flex:1;min-height:0;overflow:auto;padding:2px 10px 6px 14px}
 § .sx-list.thread{padding:8px 12px;display:flex;flex-direction:column;gap:3px}
-§ .sx-row{display:flex;gap:10px;align-items:center;padding:7px 9px;margin:0 0 6px;border-radius:10px;border:1px solid var(--bd);background:var(--panel2);box-shadow:none;width:100%;text-align:left;min-height:0;font-weight:400}
-§ .sx-row:hover{background:#192a44;border-color:rgba(139,170,211,.3);transform:none;box-shadow:none}
-§ .sx-row.unread{border-color:rgba(85,168,255,.45)}
+§ .sx-row{display:flex;gap:10px;align-items:center;padding:9px 4px;margin:0;border-radius:0;border:0;border-bottom:1px solid var(--bd);background:none;box-shadow:none;width:100%;text-align:left;min-height:0;font-weight:400}
+§ .sx-row:hover{background:rgba(255,255,255,.04);border-color:var(--bd);transform:none;box-shadow:none}
+§ .sx-row.unread{border-bottom-color:var(--bd)}
 § .sx-av{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:11.5px;flex:none;color:#06121f}
 § .sx-rb{flex:1;min-width:0;display:block}
 § .sx-rt,§ .sx-rp{display:flex;gap:8px;align-items:center}
@@ -3805,15 +3807,17 @@ rm -f $P.g $P.4 $P.6 $P.d
 § .sx-list:hover .sx-del,§ .sx-del:focus-visible{opacity:1}
 @media(hover:none){§ .sx-del{opacity:1}}
 § .sx-comp{flex:none;padding:7px 10px 8px;border-top:1px solid var(--bd);background:var(--panel)}
-§ .sx-to{align-items:center;gap:8px;margin-bottom:6px;padding:0 4px}
+§ .sx-to{align-items:center;gap:8px;flex:none;padding:4px 14px 8px}
 § .sx-to label{color:var(--mut);font-size:12px;margin:0}
 § .sx-to input{flex:1;min-width:0;width:auto;background:none!important;border:0!important;border-bottom:1px solid var(--bd)!important;border-radius:0!important;box-shadow:none!important;color:var(--fg);padding:5px 0!important;min-height:0!important}
 § .sx-to input:focus{border-bottom-color:var(--acc)!important}
-§ .sx-cbox{display:flex;gap:8px;align-items:flex-end;background:var(--bg);border:1px solid var(--bd);border-radius:18px;padding:3px 3px 3px 12px}
+§ .sx-cbox{display:flex;gap:8px;align-items:center;background:var(--bg);border:1px solid var(--bd);border-radius:18px;padding:4px 4px 4px 12px}
 § .sx-cbox:focus-within{border-color:var(--acc)}
 § .sx-cbox textarea{flex:1;min-width:0;width:auto;background:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;color:var(--fg);font:inherit;resize:none;outline:0;padding:4px 0!important;max-height:100px;min-height:28px!important;height:28px;overflow-y:hidden;line-height:20px;font-size:12.5px}
-§ .sx-send{width:28px;height:28px;min-height:0;padding:0;border:0;border-radius:50%;background:var(--acc);color:#06121f;display:grid;place-items:center;flex:none;box-shadow:none}
+§ .sx-send{width:32px;height:32px;margin:0;min-height:0;padding:0;border:0;border-radius:50%;background:var(--acc);color:#06121f;display:grid;place-items:center;flex:none;box-shadow:none}
 § .sx-send:disabled{background:var(--panel2);color:var(--mut);cursor:default;opacity:1}
+/* the page-wide popup button rules (!important radius / min-height / padding, bigger on phones) must not turn the round send button into a box */
+§ .sx-send{box-sizing:border-box!important;width:32px!important;height:32px!important;min-width:32px!important;min-height:32px!important;max-width:32px!important;padding:0!important;margin:0!important;border-radius:50%!important;line-height:1!important}
 § .sx-send svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 § .sx-cmeta{display:flex;justify-content:space-between;font-size:10px;color:var(--mut);padding:3px 8px 0}
 § .sx-menu{position:absolute;right:10px;top:42px;z-index:5;background:var(--panel2);border:1px solid var(--bd);border-radius:12px;padding:5px;min-width:200px;box-shadow:0 12px 30px rgba(0,0,0,.5)}
@@ -3822,6 +3826,10 @@ rm -f $P.g $P.4 $P.6 $P.d
 § .sx-mi:disabled{opacity:.4}
 § .sx-mi.dng{color:var(--danger)}
 § .sx-menu hr{border:0;border-top:1px solid var(--bd);margin:4px 2px}
+/* the page-wide focus ring (inset box-shadow) must not draw a second box inside the search / To fields */
+html body #matchi_sms_modal .sx-search input:focus:not(#n0):not(#n1):not(#n2):not(#n3):not(#n4):not(#n5):not(#n6):not(#n7):not(#n8):not(#n9):not(#n10),html body #matchi_sms_modal .sx-to input:focus:not(#n0):not(#n1):not(#n2):not(#n3):not(#n4):not(#n5):not(#n6):not(#n7):not(#n8):not(#n9):not(#n10){box-shadow:none!important;outline:0!important}
+/* same for the reply box: the pill (.sx-cbox:focus-within) is the only focus ring, no square outline inside it */
+html body #matchi_sms_modal .sx-cbox textarea:focus:not(#n0):not(#n1):not(#n2):not(#n3):not(#n4):not(#n5):not(#n6):not(#n7):not(#n8):not(#n9):not(#n10),html body #matchi_sms_modal .sx-cbox textarea:focus-visible:not(#n0):not(#n1):not(#n2):not(#n3):not(#n4):not(#n5):not(#n6):not(#n7):not(#n8):not(#n9):not(#n10){box-shadow:none!important;outline:0!important;outline-offset:0!important;border-color:transparent!important}
 `;
   function injectCss() {
     if (document.getElementById('matchi_sms_css')) return;
@@ -3834,7 +3842,7 @@ rm -f $P.g $P.4 $P.6 $P.d
     more: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>',
     back: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg>',
     plus: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
-    send: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+    send: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
     search: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
   };
   const cl = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -4135,9 +4143,9 @@ rm -f $P.g $P.4 $P.6 $P.d
         '<div id="matchi_sms_tools" class="sx-tools"><label class="sx-search">' + IC.search + '<input id="matchi_sms_q" placeholder="Search messages" autocomplete="off"></label>' +
         '</div>' +
         '<div id="matchi_sms_mode" class="mut sx-mode" style="display:none"></div>' +
+        '<div id="matchi_sms_to" class="sx-to" style="display:none"><label for="matchi_sms_num">To</label><input id="matchi_sms_num" placeholder="Number, e.g. +639171234567" inputmode="tel" autocomplete="off"></div>' +
         '<div id="matchi_sms_list" class="sx-list inbox"></div>' +
         '<div id="matchi_sms_comp" class="sx-comp" style="display:none">' +
-        '<div id="matchi_sms_to" class="sx-to" style="display:none"><label for="matchi_sms_num">To</label><input id="matchi_sms_num" placeholder="Number, e.g. +639171234567" inputmode="tel" autocomplete="off"></div>' +
         '<div class="sx-cbox"><textarea id="matchi_sms_text" rows="1" placeholder="Message"></textarea><button type="button" id="matchi_sms_send" class="sx-send" aria-label="Send" disabled>' + IC.send + '</button></div>' +
         '<div class="sx-cmeta"><span id="matchi_sms_parts"></span><span id="matchi_sms_cc">0 / 160</span></div></div>',
     });
@@ -11055,7 +11063,7 @@ U('updcheck').onclick=async()=>{
     show(r);
   }catch(e){msg('Update rejected: '+e.message,'err')}
 };
-U('updurl').value=(()=>{try{const v=localStorage.getItem('matchi_ota_url')||'';return v&&!/\/releases\/tag\//.test(v)?v:DEF_URL}catch(_){return DEF_URL}})();
+U('updurl').value=(()=>{try{const v=localStorage.getItem('matchi_ota_url')||'';return v&&/^https:\/\//i.test(v)&&!/OWNER|REPO/.test(v)&&!/\/releases\/tag\//.test(v)?v:DEF_URL}catch(_){return DEF_URL}})();
 U('updreset').onclick=()=>{U('updurl').value=DEF_URL;try{localStorage.removeItem('matchi_ota_url')}catch(_){}};
 const otaLink=()=>{let u=U('updurl').value.trim();const m=u.match(/^(https:\/\/github\.com\/[^\/]+\/[^\/]+)\/releases\/tag\/[^\/?#]+\/?(?:[?#].*)?$/i);if(m){u=m[1]+'/releases/latest/download/MatchiTOOL.apk';U('updurl').value=u}return u};
 const otaOk=u=>{if(/^https:\/\//i.test(u))return true;msg('Enter an https:// link to the APK','err');return false};
@@ -11126,13 +11134,15 @@ U('updreload').onclick=()=>{try{location.reload()}catch(_){}};
 U('updgo').onclick=async()=>{
   const inst=U('updinstall'),sha=inst.dataset.sha;
   if(!sha)return;
+  let pw='';
+  if(inst.dataset.rel==='older'){pw=await askText({title:'Confirm rollback',message:'Enter your sign-in password to roll back',password:true,okText:'Roll back'});if(pw===null||pw==='')return}
   const want=inst.dataset.ver,wantCode=Number(inst.dataset.code),log=U('updlog');
   inst.style.display='none';log.style.display='none';U('updbar2').className='upd-bar';U('updnote').textContent='';
   step(1,'done',fromOnline?'Downloaded and verified':'File checked');step(2,'on','Starting the installer');step(3,'');
   st('installing','Installing MatchiTOOL '+want,'Starting the installer');
   let before=null;try{before=await api('/api/update/status')}catch(_){}
   try{
-    await api('/api/update/install',{method:'POST',body:JSON.stringify({sha256:sha})});
+    await api('/api/update/install',{method:'POST',body:JSON.stringify(pw?{sha256:sha,password:pw}:{sha256:sha})});
     step(2,'on','Installing, host restarting');U('updsub').textContent='Host restarting. Waiting for the app';
     const t0=Date.now();
     while(Date.now()-t0<120000){

@@ -29,7 +29,7 @@ object ZteClient {
     private val CANDIDATE_PORTS = listOf(80, 8080, 9090, 9999)   // F50 stock firmware has nothing on 80
 
     /** Forget the cached router session so a newly saved password is used immediately. */
-    fun reset() { synchronized(lock) { cookie = ""; lastLoginFail = 0L; lastUse = 0L; found = ""; foundFor = "" }; epoch++; fresh.clear() }
+    fun reset() { synchronized(lock) { cookie = ""; lastLoginFail = 0L; lastUse = 0L; found = ""; foundFor = "" }; epoch.incrementAndGet(); fresh.clear() }
 
     private class Resp(val code: Int, val body: String)
 
@@ -127,6 +127,12 @@ object ZteClient {
         // LD value is treated as older firmware.
         val ldResp = http(ctx, "GET", GET_PATH, mapOf("isTest" to "false", "cmd" to "LD"))
         if (ldResp.code >= 500) throw java.io.IOException("router error HTTP ${ldResp.code} on the login challenge")   // busy / restarting: not "old firmware"
+        // Whatever answered must look like the goform API (a JSON object). Another web server (a replaced router, a different network with the
+        // same gateway address) answers with HTML or nothing: the password is then not sent at all, not even in the weak base64 form.
+        // Thrown as IOException like any unreachable router: verify() reports "unreachable" (null), not "password rejected", and the
+        // guess counter of autoDetect is not used up.
+        if (ldResp.code != 200 || !RouterLogin.looksLikeGoformJson(ldResp.body))
+            throw java.io.IOException("the gateway address did not answer like a ZTE router (HTTP ${ldResp.code}); the password was not sent")
         val ld = try { JSONObject(ldResp.body).optString("LD") } catch (_: Exception) { "" }
         // Newer firmware: SHA256(SHA256(password) + LD). Older firmware: base64(password).
         val secret = if (ld.isNotEmpty()) sha256Upper(sha256Upper(pw) + ld)
@@ -225,8 +231,9 @@ object ZteClient {
             val p = LinkedHashMap<String, String>()
             p["isTest"] = "false"          // same field order as the router's own page: isTest, goformId, ..., AD
             p.putAll(params.filterKeys { it != "isTest" })
-            val ad = adToken(ctx, legacyMd5)
+            val ad = adToken(ctx, legacyMd5) ?: adToken(ctx, legacyMd5)   // one more try: the router's answer to RD or the version read can be empty for a moment
             ad?.let { p["AD"] = it }
+            if (ad == null) LogCatcher.log("WARNING", "ZteClient", "No AD token from the router: this change is sent without it and may be ignored (goformId=" + (params["goformId"] ?: "?").take(40) + ")")
             val r = http(ctx, "POST", SET_PATH, p)
             lastInfo = "AD " + (if (ad != null) (if (legacyMd5) "ok/md5" else "ok/sha256") else "missing") + ", session " + (if (cookie.isNotEmpty()) "yes" else "no") +
                 ", HTTP " + r.code + ", reply " + (if (r.body.isBlank()) "empty" else r.body.trim().take(60))
@@ -267,18 +274,19 @@ object ZteClient {
     // nothing read before it is reused or joined afterwards, so a read-back after a change always asks the router.
     private const val READ_TTL_MS = 2_000L
     private const val JOIN_WAIT_MS = 30_000L
+    private const val MAX_FRESH = 64
     private class Flight { val done = java.util.concurrent.CountDownLatch(1); @Volatile var body: String? = null; @Volatile var err: Throwable? = null }
     private class Fresh(val at: Long, val body: String)
-    @Volatile private var epoch = 0L
+    private val epoch = java.util.concurrent.atomic.AtomicLong(0L)   // atomic: two "set" calls at once must not lose a step
     private val fresh = java.util.concurrent.ConcurrentHashMap<String, Fresh>()
     private val flights = java.util.concurrent.ConcurrentHashMap<String, Flight>()
-    private fun readKey(params: Map<String, String>) = epoch.toString() + "|" + params.toSortedMap().entries.joinToString("&") { it.key + "=" + it.value }
+    private fun readKey(params: Map<String, String>) = epoch.get().toString() + "|" + params.toSortedMap().entries.joinToString("&") { it.key + "=" + it.value }
 
     /** op is "get" or "set". Returns the router's raw response body. */
     fun call(ctx: Context, op: String, params: Map<String, String>, retry: Int = 0): String {
         if (op != "get" || retry != 0) {
-            if (op == "set") { epoch++; fresh.clear() }
-            try { return callOnce(ctx, op, params, retry) } finally { if (op == "set") { epoch++; fresh.clear() } }
+            if (op == "set") { epoch.incrementAndGet(); fresh.clear() }
+            try { return callOnce(ctx, op, params, retry) } finally { if (op == "set") { epoch.incrementAndGet(); fresh.clear() } }
         }
         val key = readKey(params)
         fresh[key]?.let { if (System.currentTimeMillis() - it.at < READ_TTL_MS) return it.body }
@@ -294,7 +302,10 @@ object ZteClient {
         try {
             val body = callOnce(ctx, op, params, retry)
             mine.body = body
-            fresh[key] = Fresh(System.currentTimeMillis(), body)
+            val now = System.currentTimeMillis()
+            if (fresh.size >= MAX_FRESH) fresh.entries.removeIf { now - it.value.at >= READ_TTL_MS }   // entries older than the TTL are never used again
+            if (fresh.size >= MAX_FRESH) fresh.clear()
+            fresh[key] = Fresh(now, body)
             return body
         } catch (e: Throwable) {
             mine.err = e

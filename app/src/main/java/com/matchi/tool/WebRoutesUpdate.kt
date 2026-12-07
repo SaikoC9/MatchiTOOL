@@ -27,8 +27,8 @@ internal fun WebServer.updateFetch(req: JSONObject): Reply {
     return stagedJson(ApkUpdater.stageFromUrl(ctx, req.optString("url")))
 }
 
-internal fun WebServer.updateInstall(req: JSONObject): Reply {
-    ApkUpdater.installStaged(ctx, req.optString("sha256"))
+internal fun WebServer.updateInstall(req: JSONObject, rollbackOk: Boolean): Reply {
+    ApkUpdater.installStaged(ctx, req.optString("sha256"), rollbackOk)
     return json(St.OK, JSONObject().put("ok", true).put("note", "Installing. The host restarts in a few seconds; reload the page when it comes back."))
 }
 
@@ -55,8 +55,10 @@ internal fun WebServer.routeUpdate(s: Req, uri: String): Reply? = when {
     }
     uri == "/api/update/install" && s.method == Method.POST -> rootGate(s) ?: run {
         val req = body(s)
-        auditShell(s.remoteIpAddress ?: "?", req.toString(), "update-install")
-        updateInstall(req)
+        val rollback = ApkUpdater.stagedIsRollback()
+        if (rollback) passwordGate(s, req.optString("password").take(200), "Password is wrong")?.let { return@run it }
+        auditShell(s.remoteIpAddress ?: "?", JSONObject().put("sha256", req.optString("sha256")).toString(), "update-install")
+        updateInstall(req, rollback)
     }
     uri == "/api/update/status" && s.method == Method.GET -> updateStatus(s)
     else -> null

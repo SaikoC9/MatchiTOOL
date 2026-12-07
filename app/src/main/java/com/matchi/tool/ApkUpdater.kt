@@ -455,7 +455,9 @@ object ApkUpdater {
      * Install the staged file. [expectedSha] is the hash the person was shown. The install runs detached (as root) after a
      * short delay, because replacing the app stops this very process; the page then waits for the new version to answer.
      */
-    fun installStaged(ctx: Context, expectedSha: String) {
+    fun stagedIsRollback(): Boolean = current?.let { it.newCode < it.oldCode } == true
+
+    fun installStaged(ctx: Context, expectedSha: String, rollbackOk: Boolean = false) {
         val s = current ?: throw UpdateException("Nothing is staged. Choose the APK again.")
         if (!s.sha256.equals(expectedSha, ignoreCase = true)) throw UpdateException("The SHA-256 does not match the file that was checked. Choose the APK again.")
         if (s.relation == "same") { cleanup(ctx); throw UpdateException("MatchiTOOL is already the latest version (identical SHA-256). Nothing to install.") }
@@ -471,6 +473,7 @@ object ApkUpdater {
         // `pm install -r` (app data is kept). A rollback adds -d (allow downgrade). Android checks the signature again.
         val path = s.file.absolutePath
         val rollback = s.newCode < s.oldCode
+        if (rollback && !rollbackOk) throw UpdateException("A rollback needs your password. Try again.")
         val flags = if (rollback) "-r -d" else "-r"
         // Rollback fallback: on a non-debuggable app `-d` is refused (INSTALL_FAILED_VERSION_DOWNGRADE). Copy the installed APK aside first,
         // then `pm uninstall -k` (keeps app data) and install the older build. If that install fails, put the copied build back and start it.

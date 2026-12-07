@@ -42,7 +42,7 @@ object WebGate {
             for (attempt in 0 until 5) {
                 val listen = table.portFor(decl.name, skip) ?: break
                 val cfg = WebGateConfig(listen, decl.port, decl.logout, decl.idleMs, decl.tabClose, "${WebGateProxy.COOKIE}_$listen")
-                val p = WebGateProxy(cfg, { Sessions.validate(app, it, touch = false) })
+                val p = WebGateProxy(cfg, { Sessions.validate(app, it, touch = false) }, allow = { HostControl.isHotspotClient(app, it) })
                 val err = p.start()
                 if (err == null) {
                     val r = Running(decl, listen, p)

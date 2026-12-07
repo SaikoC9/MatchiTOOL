@@ -244,6 +244,10 @@ class HostService : Service() {
             val closer = Thread { try { HostControl.closeLanFirewall(applicationContext) } catch (e: Exception) { Quiet.note("HostService.closeFirewall", e) } }
             closer.isDaemon = true; closer.start(); closer.join(3000)
         } catch (e: Exception) { Quiet.note("HostService.onDestroy", e) }
+        try {
+            val door = Thread { try { AghDoor.closeAll(applicationContext) } catch (e: Exception) { Quiet.note("HostService.aghDoor", e) } }
+            door.isDaemon = true; door.start(); door.join(3000)
+        } catch (e: Exception) { Quiet.note("HostService.onDestroy", e) }
         RootShell.closeAll()
         initialized.set(false)
         super.onDestroy()

@@ -41,6 +41,7 @@ class WebGateProxy(
     private val cfg: WebGateConfig,
     private val consoleValid: (String) -> Boolean,
     private val clock: () -> Long = { System.currentTimeMillis() },
+    private val allow: (String) -> Boolean = { true },
 ) {
     companion object {
         const val COOKIE = "matchi_gate"
@@ -48,7 +49,7 @@ class WebGateProxy(
         const val GRACE_MS = 6_000L
         const val TAB_STALE_MS = 150_000L
         const val MAX_REQ_BODY = 2 * 1024 * 1024
-        const val MAX_RESP = 24 * 1024 * 1024
+        const val MAX_RESP = 4 * 1024 * 1024
         private const val MAX_HEAD = 16 * 1024
         private const val WORKERS = 12
         private const val QUEUE = 64                 // connections waiting for a worker; more than this are closed at once, never piled up
@@ -62,6 +63,8 @@ class WebGateProxy(
         private val COOKIE_NAME_RX = Regex("^[A-Za-z0-9_.!#$%&'*+^`|~-]{1,64}$")
         private val TAB_RX = Regex("^[a-z0-9]{4,24}$")
         private val HEX_RX = Regex("^[0-9a-f]{64}$")
+
+        private const val ENTER_PAGE = "<!doctype html><meta charset=utf-8><meta http-equiv=refresh content=\"0;url=/\"><script>location.replace('/')</script>"
 
         fun normIp(raw: String?): String = (raw ?: "").trim().removePrefix("/").substringBefore('%').lowercase().removePrefix("::ffff:")
 
@@ -132,6 +135,8 @@ class WebGateProxy(
     /** Hands an accepted connection to a worker, or closes it when this address already has [MAX_PER_IP] open or no worker / queue slot is free. */
     private fun admit(c: Socket) {
         val ip = normIp((c.remoteSocketAddress as? InetSocketAddress)?.address?.hostAddress)
+        val ok = try { allow(ip) } catch (e: Exception) { Quiet.note("WebGateProxy.allow", e); false }
+        if (!ok) { closeQuietly(c); return }
         val n = perIp.merge(ip, 1) { a, b -> a + b }!!   // atomic: a counter is never removed while another thread is about to use it
         if (n > MAX_PER_IP) { release(ip); closeQuietly(c); return }
         try {
@@ -319,6 +324,12 @@ class WebGateProxy(
         return "unknown"
     }
 
+    private fun sameOrigin(req: Req): Boolean {
+        val o = req.header("origin") ?: return true
+        val host = req.header("host") ?: return false
+        return o.substringAfter("://", "").equals(host, ignoreCase = true) && o.startsWith("http://", ignoreCase = true)
+    }
+
     private fun handle(sock: Socket) {
         sock.soTimeout = IDLE_READ_MS
         val inp = BufferedInputStream(sock.getInputStream())
@@ -329,6 +340,7 @@ class WebGateProxy(
         if (req.method == "BIG") { text(out, 413, "Payload Too Large", "Request too large."); return }
         if (req.header("upgrade") != null) { text(out, 501, "Not Implemented", "WebSocket and other upgrades are not supported behind the MatchiTOOL gate."); return }
         val now = clock()
+        if (!sameOrigin(req)) { text(out, 403, "Forbidden", "Cross-site request refused."); return }
         when (req.path) {
             "/__matchi/gate.js" -> { reply(out, 200, "OK", "application/javascript; charset=utf-8", GATE_JS.toByteArray(Charsets.UTF_8)); return }
             "/__matchi/enter" -> {
@@ -344,7 +356,7 @@ class WebGateProxy(
                     gates[gt] = Gate(ip, tk.consoleToken, now)
                 }
                 oldCookies.forEach { logoutUpstream(it) }
-                reply(out, 302, "Found", "text/plain; charset=utf-8", ByteArray(0), listOf("Location: /", "Set-Cookie: ${cfg.cookieName}=$gt; Path=/; HttpOnly; SameSite=Lax"))
+                reply(out, 200, "OK", "text/html; charset=utf-8", ENTER_PAGE.toByteArray(Charsets.UTF_8), listOf("Set-Cookie: ${cfg.cookieName}=$gt; Path=/; HttpOnly; SameSite=Strict"))
                 return
             }
         }
@@ -372,6 +384,7 @@ class WebGateProxy(
     private fun forward(req: Req, gate: Gate, out: java.io.OutputStream) {
         val up = Socket()
         val raw: ByteArray
+        val rawLen: Int
         try {
             up.connect(InetSocketAddress("127.0.0.1", cfg.upstreamPort), 3000); up.soTimeout = 30_000
             val sb = StringBuilder("${req.method} ${req.target} HTTP/1.0\r\nHost: 127.0.0.1:${cfg.upstreamPort}\r\nAccept-Encoding: identity\r\n")
@@ -383,25 +396,27 @@ class WebGateProxy(
             sb.append("\r\n")
             val o = up.getOutputStream()
             o.write(sb.toString().toByteArray(Charsets.ISO_8859_1)); o.write(req.body); o.flush()
-            val bo = ByteArrayOutputStream(); val buf = ByteArray(16384); val i = up.getInputStream()
+            val bo = RespBuf(); val buf = ByteArray(16384); val i = up.getInputStream()
             while (true) {
                 val n = i.read(buf); if (n < 0) break
                 bo.write(buf, 0, n)
                 if (bo.size() > MAX_RESP) { text(out, 502, "Bad Gateway", "Answer too large."); return }
             }
-            raw = bo.toByteArray()
+            raw = bo.array(); rawLen = bo.size()
         } catch (e: Exception) {
             Quiet.note("WebGateProxy.forward ${req.method} ${req.path}", e)
             text(out, 502, "Bad Gateway", "The page does not answer on 127.0.0.1:${cfg.upstreamPort}. Start it in the plugin. (${req.method} ${req.path}: ${e.javaClass.simpleName}: ${e.message})"); return
         } finally { try { up.close() } catch (e: Exception) { Quiet.note("WebGateProxy.closeUpstream", e) } }
 
-        val s = String(raw, Charsets.ISO_8859_1)
-        val cut = s.indexOf("\r\n\r\n")
+        var cut = -1
+        for (k in 0..rawLen - 4) if (raw[k] == 13.toByte() && raw[k + 1] == 10.toByte() && raw[k + 2] == 13.toByte() && raw[k + 3] == 10.toByte()) { cut = k; break }
         if (cut < 0) { text(out, 502, "Bad Gateway", "The page sent no usable answer."); return }
-        val headLines = s.substring(0, cut).split("\r\n")
+        val headLines = String(raw, 0, cut, Charsets.ISO_8859_1).split("\r\n")
         val statusLine = headLines[0]
         val code = statusLine.split(" ").getOrNull(1)?.toIntOrNull() ?: 502
-        var body = raw.copyOfRange(cut + 4, raw.size)
+        var body = raw
+        var bodyStart = cut + 4
+        var bodyLen = rawLen - bodyStart
         val rh = ArrayList<Pair<String, String>>()
         for (l in headLines.drop(1)) {
             val i = l.indexOf(':'); if (i <= 0) continue
@@ -429,9 +444,10 @@ class WebGateProxy(
         val isHtml = ctype.lowercase().startsWith("text/html")
         if (cfg.tabClose && isHtml && !encoded && req.method != "HEAD") {
             val tag = "<script src=\"/__matchi/gate.js\"></script>"
-            val h = String(body, Charsets.ISO_8859_1)
+            val h = String(body, bodyStart, bodyLen, Charsets.ISO_8859_1)
             val at = h.lowercase().lastIndexOf("</body>")
             body = (if (at >= 0) h.substring(0, at) + tag + h.substring(at) else h + tag).toByteArray(Charsets.ISO_8859_1)
+            bodyStart = 0; bodyLen = body.size
         }
         val noBody = req.method == "HEAD" || code == 204 || code == 304 || code in 100..199
         val noStore = isHtml || req.path.startsWith("/control/")
@@ -445,10 +461,14 @@ class WebGateProxy(
         }
         if (noStore) sb.append("Cache-Control: no-store\r\n")
         if (req.method == "HEAD") rh.firstOrNull { it.first.equals("content-length", true) }?.let { sb.append("Content-Length: ").append(it.second).append("\r\n") }
-        else if (!noBody) sb.append("Content-Length: ${body.size}\r\n")
+        else if (!noBody) sb.append("Content-Length: $bodyLen\r\n")
         sb.append("Connection: close\r\n\r\n")
         out.write(sb.toString().toByteArray(Charsets.ISO_8859_1))
-        if (!noBody) out.write(body)
+        if (!noBody) out.write(body, bodyStart, bodyLen)
         out.flush()
     }
+}
+
+private class RespBuf : ByteArrayOutputStream() {
+    fun array(): ByteArray = buf
 }
