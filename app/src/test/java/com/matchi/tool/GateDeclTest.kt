@@ -48,7 +48,7 @@ class GateDeclTest {
         assertNotNull(err("// @matchi-gate name=a port=2334"))                          // the console
         assertNotNull(err("// @matchi-gate name=a port=3100"))                          // a gate's own range
         assertNotNull(err("// @matchi-gate name=a port=3199"))
-        assertNotNull(err("// @matchi-gate name=a port=8080 skipauth=1"))               // unknown field: a plugin cannot weaken the rules
+        assertNotNull(err("// @matchi-gate name=a port=8080 skipauth=1"))
         assertNotNull(err("// @matchi-gate name=a port=8080 port=8081"))                // twice
         assertNotNull(err("// @matchi-gate name=a port=8080 logout=control/logout"))
         assertNotNull(err("// @matchi-gate name=a port=8080 logout=//evil.example/x"))
@@ -79,7 +79,6 @@ class GateDeclTest {
         assertFalse(a.sameAs(p("// @matchi-gate name=a port=8080 logout=/x idle=600 tabclose=on").decl!!))
     }
 
-    // ---- port table ----
     @Test fun portsAreLowestFreeAndStablePerName() {
         val t = GatePortTable()
         assertEquals(3100, t.portFor("a")); assertEquals(3101, t.portFor("b")); assertEquals(3100, t.portFor("a"))
@@ -106,7 +105,7 @@ class GateDeclTest {
         val back = GatePortTable(GatePortTable.decode(GatePortTable.encode(t.snapshot())))
         assertEquals(3101, back.portFor("b")); assertEquals(3100, back.portFor("a"))
         val bad = GatePortTable(GatePortTable.decode("x=80,y=3105,y2=3105,BAD NAME=3110,,=3,z=abc"))
-        assertEquals(mapOf("y" to 3105), bad.snapshot())     // out of range, duplicate port, bad name, bad number: all dropped
+        assertEquals(mapOf("y" to 3105), bad.snapshot())
     }
 
     @Test fun targetProblemRules() {

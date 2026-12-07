@@ -1,13 +1,3 @@
-/* cpu-core.js: MatchiTOOL's own CPU logic (usage, speed, mode per cluster). No DOM, no network: scripts/test_cpu.js runs this file as it is.
- * Written from the Linux kernel interfaces only (/proc/stat and /sys/devices/system/cpu/cpufreq/policyN), not from any other tool.
- *   probeScript()              one read-only root script: online flags, one line per cpufreq policy (= cluster), the /proc/stat counters, the boot file flag.
- *   parseProbe(text)           its output -> {cores: [{id, online, cluster, curKhz, maxKhz, ticks}], clusters: [...], all: ticks, boot}
- *   makeMeter()                keeps the last counters; meter.feed(probe, nowMs) -> {all, cores: {id: percent}} (percent of busy time, one decimal)
- *   clusterName(cl, list)      "Little" / "Mid" / "Big" by top speed (or "All cores", "Cluster N")
- *   modeName(gov)              the label shown for a kernel governor name
- *   modeScript / lockScript / coreScript   root scripts that write one thing and print MATCHI_OK only when the value reads back
- *   bootFile(probe) / saveBootScript(text) / removeBootScript()   the optional "keep after restart" file
- * Every value that goes into a shell line is built from numbers or checked against the lists the kernel itself reported. */
 (() => {
   'use strict';
 
@@ -63,7 +53,6 @@
     ].join('\n');
   }
 
-  // user nice system idle iowait irq softirq steal -> {total, idle}; idle counts iowait too (the CPU is not working while it waits).
   function ticks(str) {
     const a = String(str || '').trim().split(/\s+/).map(Number);
     if (a.length < 5 || !a.every(Number.isFinite)) return null;
@@ -96,13 +85,12 @@
     for (const pl of policies) for (const c of pl.cpus) ids.add(c);
     const cores = [...ids].sort((a, b) => a - b).map((id) => {
       const pl = policies.find((x) => x.cpus.includes(id));
-      const on = online.has(id) ? online.get(id) : tk.has(id);   // a core with no online file counts as on when /proc/stat lists it
+      const on = online.has(id) ? online.get(id) : tk.has(id);
       return { id, online: on, policy: pl ? pl.policy : -1, curKhz: on && pl ? pl.curKhz : 0, maxKhz: pl ? pl.maxKhz : 0, ticks: on ? tk.get(id) || null : null };
     });
     return { cores, clusters: policies, all, boot };
   }
 
-  // Percent of busy time between two reads. Short windows keep the last number; a counter that went backwards (reboot, core replugged) starts again.
   function makeMeter(opts) {
     const minTicks = (opts && opts.minTicks) || 50, minMs = (opts && opts.minMs) || 800;
     const prev = new Map(), last = new Map();
@@ -143,7 +131,6 @@
   };
   const modeName = (g) => MODE[g] || String(g || '').replace(/_/g, ' ');
 
-  // ---- root scripts ---------------------------------------------------------------------------------------
   const policyDir = (cl) => {
     if (!cl || !isInt(cl.policy, 0, MAX_CPUS - 1)) throw new Error('bad cluster');
     return `${SYS}/cpufreq/policy${cl.policy}`;
@@ -169,7 +156,6 @@
     return [`f=${SYS}/cpu${id}/online`, `[ -w $f ] && echo ${v} > $f`, `read -r x < $f; [ "$x" = "${v}" ] && echo MATCHI_OK || echo MATCHI_FAIL`].join('\n');
   }
 
-  // The file that re-applies the chosen state after a restart: cores, then modes, then locked speeds (a policy only exists while one of its cores is on).
   function bootFile(probe) {
     const L = ['#!/system/bin/sh', '# MatchiTOOL CPU settings. Press "Remove from boot" in the CPU window to delete this file.'];
     for (const c of probe.cores) if (c.id !== 0) L.push(`[ -w ${SYS}/cpu${c.id}/online ] && echo ${c.online ? 1 : 0} > ${SYS}/cpu${c.id}/online`);

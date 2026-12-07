@@ -21,18 +21,14 @@ import (
 	"time"
 )
 
-// doctor holds the settings and what one check hands to the next (the CA pool for the TLS check).
 type doctor struct {
 	cfg  config
 	pool *x509.CertPool
 }
 
-// p puts the test prefix in front of a device path. On the device the prefix is empty.
 func (d *doctor) p(path string) string { return d.cfg.root + path }
 
 func errText(err error) string { return strings.TrimSpace(err.Error()) }
-
-// ---------- root, SELinux ----------
 
 func (d *doctor) checkRoot() Check {
 	c := Check{ID: "root", Title: "Root", Data: map[string]interface{}{"uid": d.cfg.uid}}
@@ -70,9 +66,6 @@ func (d *doctor) checkSELinux() Check {
 	return c
 }
 
-// ---------- memory, storage ----------
-
-// meminfoKB returns the number behind key ("MemTotal") in the text of /proc/meminfo, in kB.
 func meminfoKB(text, key string) (int64, bool) {
 	for _, line := range strings.Split(text, "\n") {
 		k, v, ok := strings.Cut(line, ":")
@@ -120,7 +113,6 @@ func (d *doctor) checkMemory() Check {
 	return c
 }
 
-// pctUsed is what df prints: used / (used + available), rounded up.
 func pctUsed(used, avail uint64) int {
 	total := used + avail
 	if total == 0 {
@@ -129,7 +121,6 @@ func pctUsed(used, avail uint64) int {
 	return int((used*100 + total - 1) / total)
 }
 
-// sub is a-b, or 0 when b is bigger (a file system that reports no inode count).
 func sub(a, b uint64) uint64 {
 	if b > a {
 		return 0
@@ -137,7 +128,6 @@ func sub(a, b uint64) uint64 {
 	return a - b
 }
 
-// dataMountOptions returns the mount options of /data from the text of /proc/mounts ("" when there is no such line).
 func dataMountOptions(mounts string) string {
 	for _, line := range strings.Split(mounts, "\n") {
 		f := strings.Fields(line)
@@ -190,9 +180,6 @@ func (d *doctor) checkStorage() Check {
 	return c
 }
 
-// ---------- CA certificates, TLS ----------
-
-// minCerts is the size below which the store looks cut down. The F50 has 125.
 const minCerts = 20
 
 func (d *doctor) checkCA() Check {
@@ -264,7 +251,6 @@ func (d *doctor) checkCA() Check {
 	return c
 }
 
-// verifyFailure is true when the handshake got as far as checking the certificate and rejected it (as opposed to no connection).
 func verifyFailure(err error) bool {
 	var ua x509.UnknownAuthorityError
 	var inv x509.CertificateInvalidError
@@ -307,11 +293,8 @@ func (d *doctor) checkTLS() Check {
 	return c
 }
 
-// ---------- router ----------
-
 var errNoHTTP = errors.New("the port is open but did not answer with HTTP")
 
-// httpStatus connects, asks for "/" and returns the status code of the first line of the answer.
 func httpStatus(addr, host string, timeout time.Duration) (int, error) {
 	conn, err := net.DialTimeout("tcp", addr, timeout)
 	if err != nil {
@@ -371,9 +354,6 @@ func (d *doctor) checkRouter() Check {
 	return c
 }
 
-// ---------- modem AT port ----------
-
-// readPin returns the port pinned for a slot in sendat.conf ("0=/dev/stty_nr6"), "" when there is none. Same format as tools/sendat.
 func readPin(confPath string, slot int) string {
 	b, err := os.ReadFile(confPath)
 	if err != nil {
@@ -395,9 +375,6 @@ func readPin(confPath string, slot int) string {
 	return ""
 }
 
-// knownHeld, findHolders and skipReason are the rules of tools/sendat (copied on purpose: two small programs, merged in Phase 8):
-// on the F50 urild (the RIL) holds stty_nr0..5, engpc holds stty_nr31 and one more process holds stty_nr28. Writing "AT" to a port the
-// RIL reads can drop mobile data, so a port someone else holds is reported and left alone.
 func knownHeld() map[string]string {
 	m := map[string]string{"/dev/stty_nr28": "cplog_svc", "/dev/stty_nr31": "engpc"}
 	for i := 0; i <= 5; i++ {
@@ -406,7 +383,6 @@ func knownHeld() map[string]string {
 	return m
 }
 
-// findHolders maps a /dev path to "name (pid N)" for every other process that has it open. Needs root to see other users' processes.
 func findHolders(procDir string, self int) map[string]string {
 	m := map[string]string{}
 	ents, err := os.ReadDir(procDir)
@@ -453,7 +429,6 @@ func skipReason(path string, holders, known map[string]string) string {
 	return ""
 }
 
-// execSendat runs sendat and returns what it printed, its exit code, and an error only when it could not be run or did not finish.
 func execSendat(path string, args []string, timeout time.Duration) (string, int, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout+2*time.Second)
 	defer cancel()
@@ -474,7 +449,6 @@ func execSendat(path string, args []string, timeout time.Duration) (string, int,
 	return strings.TrimSpace(string(out)), 0, nil
 }
 
-// finalOK is true when the last non-empty line of an AT answer is OK.
 func finalOK(out string) bool {
 	lines := strings.Split(strings.TrimSpace(out), "\n")
 	return strings.TrimSpace(lines[len(lines)-1]) == "OK"
@@ -529,9 +503,6 @@ func (d *doctor) checkAT() Check {
 	return c
 }
 
-// ---------- bundled binaries ----------
-
-// elfKind says what the first bytes of a file are: an arm64 ELF, another ELF, or not an ELF file.
 func elfKind(head []byte) string {
 	if len(head) < 20 || !bytes.Equal(head[:4], []byte{0x7f, 'E', 'L', 'F'}) {
 		return "not an ELF file"

@@ -36,7 +36,6 @@ class BinaryGuardTest {
 
     @Test fun anotherHashIsAMismatch() {
         assertEquals(BinaryGuard.Verdict.MISMATCH, BinaryGuard.verdict("tool", "00".repeat(32), table))
-        // a copy that came back as zeros (the nobarrier case) has a hash too, and it is not the build's
         assertEquals(BinaryGuard.Verdict.MISMATCH, BinaryGuard.verdict("tool", BinaryGuard.hashStream(ByteArray(2048).inputStream()), table))
     }
 
@@ -85,7 +84,6 @@ class BinaryGuardTest {
     @Test fun writeAccessForOthersIsTheProblem() {
         val ownerOnly = setOf(OWNER_READ, OWNER_WRITE, OWNER_EXECUTE)
         assertFalse(BinaryGuard.othersCanWrite(ownerOnly))
-        // world-executable is how the app has always set its files; it does not let anyone replace them
         assertFalse(BinaryGuard.othersCanWrite(ownerOnly + setOf(GROUP_EXECUTE, OTHERS_EXECUTE, OTHERS_READ)))
         assertTrue(BinaryGuard.othersCanWrite(ownerOnly + GROUP_WRITE))
         assertTrue(BinaryGuard.othersCanWrite(ownerOnly + OTHERS_WRITE))
@@ -93,7 +91,6 @@ class BinaryGuardTest {
     }
 
     @Test fun appFolderWithGroupWriteIsNotAWarning() {
-        // drwxrwx--x is what Android gives every app's files folder (the group is the app's own uid)
         val androidFolder = setOf(OWNER_READ, OWNER_WRITE, OWNER_EXECUTE, GROUP_READ, GROUP_WRITE, GROUP_EXECUTE, OTHERS_EXECUTE)
         assertFalse(BinaryGuard.folderOpenToOthers(androidFolder))
         assertTrue(BinaryGuard.folderOpenToOthers(androidFolder + OTHERS_WRITE))

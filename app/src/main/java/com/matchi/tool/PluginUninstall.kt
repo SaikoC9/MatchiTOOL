@@ -1,34 +1,13 @@
 package com.matchi.tool
 
-/*
- * Plugin uninstall. Plain Kotlin with NO Android, JSON-library or web-server-library imports, so
- * scripts/kotlin_pure_tests.sh compiles it and its unit tests run without the Android SDK. WebRoutesPlugins.kt only calls into this
- * file; every rule that can be tested without a device (header limits, the stop plan and its hash, the sandbox and integrity
- * checks, the same-folder guard) is meant to live here.
- *
- * This file may use sha256Hex (PluginIntegrity.kt) and the sandbox constants (PluginSandbox.kt).
- * shellDanger (PluginGuard.kt) is passed in as a parameter, like sandboxNeeds does, so this file needs no other file for it.
- */
-
-/** The whole stop (every uninstall command together) may take at most 60 seconds; each command gets what is left. */
 internal const val STOP_TOTAL_MS = 60_000L
 
-/**
- * May the stop run at all, given the plugin file's integrity state (integrityState in PluginIntegrity.kt)? null = yes.
- * "ok" (the approved file) and "untracked" (installed before records existed; these are allowed) may stop; "changed" may not
- * until the person approves the file again; an unknown value is refused.
- */
 internal fun stopBlockedReason(integrity: String): String? = when (integrity) {
     "ok", "untracked" -> null
     "changed" -> "the plugin file is not the one you approved; approve it again first"
     else -> "the plugin file's state is unknown; approve it again first"
 }
 
-/**
- * Why one uninstall (or check) command may not run, or null when it may. [shellProblem] is shellDanger(command, true) from the caller.
- * A sandboxed plugin may run it only when it EXACTLY equals one of its approved "shell:" grants ([grant] is sandboxGrant(...), which is
- * empty while the file differs from the approved one).
- */
 internal fun refuseUninstallCommand(command: String, sandboxed: Boolean, grant: List<String>, shellProblem: (String) -> String?): String? {
     shellProblem(command)?.let { return "refused by the command filter ($it)" }
     if (sandboxed && (SBX_SHELL + command) !in grant)
@@ -36,10 +15,8 @@ internal fun refuseUninstallCommand(command: String, sandboxed: Boolean, grant: 
     return null
 }
 
-/** The commands that may run ([run], in order), the check command if it may run ([check]), and every refused command with its reason. */
 internal class StopCommands(val run: List<String>, val check: String?, val refused: List<Pair<String, String>>)
 
-/** Sorts a plugin's declared commands into those that may run and those that are refused. Runs nothing. */
 internal fun checkUninstallCommands(decls: UninstallDecls, sandboxed: Boolean, grant: List<String>, shellProblem: (String) -> String?): StopCommands {
     val run = ArrayList<String>()
     val refused = ArrayList<Pair<String, String>>()
@@ -60,12 +37,6 @@ internal fun checkUninstallCommands(decls: UninstallDecls, sandboxed: Boolean, g
     return StopCommands(run, check, refused)
 }
 
-/**
- * What deleting one plugin with "Stop" would do. [commands] and [check] are the text that really runs (after [stopPlan]'s mapPath hook),
- * [refused] is every declared command that may not run with its reason, [bootFiles] are the boot files it declared (passed through the same hook),
- * [blocked] is the reason the whole stop is blocked (integrity) or null, and [shared] lists the OTHER installed plugins that declare one of the same
- * commands or boot files. [planHash] is "" when nothing would run; otherwise it covers exactly what runs, so the delete route can refuse a changed plan.
- */
 internal class StopPlan(
     val commands: List<String>,
     val check: String?,
@@ -75,11 +46,9 @@ internal class StopPlan(
     val shared: List<String>,
     val planHash: String,
 ) {
-    /** True when the stop has nothing to run: the plugin declares no commands, or none may run. */
     val isEmpty: Boolean get() = commands.isEmpty()
 }
 
-/** sha256 over the mapped commands, the mapped check command and the mapped boot files, each on its own line with a label, so moving text between them changes the hash. */
 internal fun stopPlanHash(commands: List<String>, check: String?, bootFiles: List<String>): String {
     if (commands.isEmpty()) return ""
     val sb = StringBuilder()
@@ -89,16 +58,6 @@ internal fun stopPlanHash(commands: List<String>, check: String?, bootFiles: Lis
     return sha256Hex(sb.toString().toByteArray(Charsets.UTF_8))
 }
 
-/**
- * Builds the stop plan for plugin [name] whose file text is [code]. Runs nothing.
- *  - [integrity] is integrityState(...) of the file; "changed" (or unknown) blocks the stop: nothing runs, every declared command is listed as refused.
- *  - [sandboxed] and [grant] are the sandbox mode and sandboxGrant(...) for it (the sandbox rules).
- *  - [shellProblem] is shellDanger(cmd, true); it is asked about the MAPPED text, because that is what runs.
- *  - [mapPath] rewrites a declared path or command into the text that really runs (the host passes the identity function). The sandbox grant is matched against the DECLARED text, as the person approved it.
- *  - [others] are (file name, file text) of every installed plugin; [name] itself is skipped (a plugin is never "shared with itself").
- * Same-folder guard: when another plugin declares the same command (after mapping) or the same boot file, its name is in [StopPlan.shared]
- * and the page skips the stop by default. This protects "install a new copy under a new name, then delete the old one".
- */
 internal fun stopPlan(
     name: String,
     code: String,
@@ -132,21 +91,11 @@ internal fun stopPlan(
     return StopPlan(commands, check, sorted.refused, bootFiles, null, sharedWith.toList(), stopPlanHash(commands, check, bootFiles))
 }
 
-// ---- running the stop ----
-
-/** RootShell.run raises any timeout below this to 1 s, so a command is not started with less than that left. */
 internal const val MIN_STOP_COMMAND_MS = 1_000L
 internal const val STOP_OUTPUT_MAX = 300
 
-/** What happened to one stop command. [status]: "ok", "failed", "timeout" (RootShell cut it) or "notRun" (the total time ran out or root was missing). */
 internal class CommandOutcome(val command: String, val status: String, val output: String)
 
-/**
- * Runs [commands] in order. All of them together may take [totalMs]: each command gets what is left, and a command is not
- * started when less than a second is left (it is reported "notRun"). A failed or timed-out command does not stop the rest, and nothing is
- * retried. [onRun] is called just before each command that really starts (the route writes one audit line there). [start] is when the 60 s began, so verifyStop can share the same clock. Pure: the clock
- * and the shell are passed in, so the tests use fakes.
- */
 internal fun runStopCommands(
     commands: List<String>,
     totalMs: Long,
@@ -171,64 +120,36 @@ internal fun runStopCommands(
     return out
 }
 
-/** What the request asks for: [NONE] = behave as before (no stop), [SKIP] = "Delete without stopping", [RUN] = run the stop. */
 internal enum class StopMode { NONE, SKIP, RUN }
 
-/**
- * Which of the three the delete request is. A request without "stop", and a plan with nothing declared (no command and nothing refused)
- * and no process found by the sweep ([sweepFound]) and nothing for the undo ([undoCount]), behave like a plain delete. A plan whose every command was refused is still RUN: it cannot succeed, so the plugin is kept.
- */
 internal fun stopMode(stop: Boolean, skipStop: Boolean, plan: StopPlan, sweepFound: Int = 0, undoCount: Int = 0): StopMode = when {
     !stop -> StopMode.NONE
     skipStop -> StopMode.SKIP
-    plan.isEmpty && plan.refused.isEmpty() && sweepFound == 0 && undoCount == 0 -> StopMode.NONE   // running processes found by the sweep also mean RUN, and so does something the undo would remove
+    plan.isEmpty && plan.refused.isEmpty() && sweepFound == 0 && undoCount == 0 -> StopMode.NONE
     else -> StopMode.RUN
 }
 
-/**
- * The audit line for the stop hook of a sandboxed plugin. The page runs the hook in the browser BEFORE the delete request and only tells
- * the host how it went ([ran], [status]). The host never believes it: this line goes to the audit log and nothing else reads it, so a hook can not make a
- * failed stop look successful (the re-scan decides). [status] is cut down to the five words the page uses, so nothing else can be written into the log.
- * [name] has passed the plugin name check before this is called.
- */
 internal val HOOK_STATUSES = setOf("ok", "failed", "timeout", "dead", "none")
 
 internal fun hookAuditLine(name: String, ran: Boolean, status: String): String =
     "hook " + name + " ran=" + ran + " status=" + (if (status in HOOK_STATUSES) status else "unknown")
 
-/** True when the plan the person reviewed ([sent]) is the plan the file gives now. A plan with nothing to run has the hash "". */
 internal fun stopHashMatches(sent: String, plan: StopPlan): Boolean = sent == plan.planHash
 
-/**
- * What the verification found. [checkRan]: at least one check (the check command or the boot file test) ran. [checkPassed]: every check ran
- * and passed, and none that the plugin declared was left out. [leftovers] is what is still there. [notes] says why a declared check did not run.
- * [NOT_RUN] = nothing was verified. [declared] is how many checks the plugin declared (0 = none): withSweepVerify needs it to tell "nothing declared"
- * from "declared but failed".
- */
 internal class StopVerify(val checkRan: Boolean, val checkPassed: Boolean, val leftovers: List<String>, val notes: List<String> = emptyList(), val declared: Int = 0) {
     companion object { val NOT_RUN = StopVerify(false, false, emptyList()) }
 }
 
 private val BOOT_PROBE_PATH = Regex("^/[A-Za-z0-9._/-]{1,199}$")
 
-/** A read-only script that prints "EXISTS <path>" for each path that exists (also a dangling symlink). Only plain paths are put in; the caller drops the others first. */
 internal fun bootProbeScript(paths: List<String>): String =
     "for p in " + paths.joinToString(" ") { "'$it'" } + "; do if [ -e \"\$p\" ] || [ -L \"\$p\" ]; then echo \"EXISTS \$p\"; fi; done; true"
 
-/** The paths from [asked] that the probe output reports as existing, in the order asked. */
 internal fun parseBootLeftovers(output: String, asked: List<String>): List<String> {
     val found = output.lineSequence().map { it.trim() }.filter { it.startsWith("EXISTS ") }.map { it.removePrefix("EXISTS ") }.toSet()
     return asked.filter { it in found }
 }
 
-/**
- * Verifies the stop after the commands ran. Two checks, both optional in the plugin:
- *  1. the plugin's check command (must exit 0);
- *  2. a read-only test that every declared boot file is gone.
- * They share the 60 s clock of the commands ([start], [totalMs]); a check is not started with under 1 s left. Nothing is retried. A check that
- * was declared but could not run is named in [StopVerify.notes] and blocks success: "never report stopped when a check did not run". [onRun] is
- * called before each check that starts (the route audits it).
- */
 internal fun verifyStop(
     plan: StopPlan,
     totalMs: Long,
@@ -274,12 +195,6 @@ internal fun verifyStop(
     return StopVerify(done > 0, done > 0 && done == declared && passed == done, leftovers, notes, declared)
 }
 
-/**
- * Folds the sweep step into the verification. When the first scan could run ([SweepStopResult.counts]) the re-scan is one more
- * required check, for processes only: success needs every check the plugin declared to pass (if it declared any) AND the re-scan to have run complete and
- * found nothing. A clean re-scan also counts as "a check ran" for a plugin that declared no check and no boot file. When the first scan could not
- * run, or there was no sweep step, [base] is returned unchanged (the reason is in [SweepStopResult.notChecked]).
- */
 internal fun withSweepVerify(base: StopVerify, sweep: SweepStopResult?): StopVerify {
     if (sweep == null || !sweep.counts) return base
     val baseOk = base.declared == 0 || base.checkPassed
@@ -292,10 +207,8 @@ internal fun withSweepVerify(base: StopVerify, sweep: SweepStopResult?): StopVer
     )
 }
 
-/** The result shown to the person. [success] never says "stopped" unless every command ran and exited 0 AND a check ran and passed. */
 internal class StopReport(val success: Boolean, val log: String, val leftovers: List<String>, val notChecked: List<String>, val outcomes: List<CommandOutcome>)
 
-/** Builds the report from the plan, what happened and the verification. [headline] goes first in the log (for example "Could not stop: root not available"). [sweep] adds its log lines and its "not checked" lines. */
 internal fun stopReport(plan: StopPlan, outcomes: List<CommandOutcome>, verify: StopVerify, headline: String? = null, sweep: SweepStopResult? = null): StopReport {
     val notChecked = ArrayList<String>()
     for ((c, why) in plan.refused) notChecked.add("refused: $c ($why)")
@@ -320,29 +233,15 @@ internal fun stopReport(plan: StopPlan, outcomes: List<CommandOutcome>, verify: 
     return StopReport(success, sb.toString().trimEnd().take(2000), verify.leftovers, notChecked, outcomes)
 }
 
-// ---- Test C finding: erasing a plugin's data must not take a folder another installed plugin uses ----
-
-/** True when [a] and [b] are the same path, or one is inside the other. Blank paths never overlap. */
 internal fun pathsOverlap(a: String, b: String): Boolean {
     val x = a.trimEnd('/'); val y = b.trimEnd('/')
     if (x.isEmpty() || y.isEmpty()) return false
     return x == y || x.startsWith("$y/") || y.startsWith("$x/")
 }
 
-/**
- * Names (sorted) of the OTHER installed plugins that use [path] or a folder inside or around it. [others] maps a plugin name to the paths it
- * declares with "@matchi-data" or recorded in its ledger. Deleting a plugin skips such a path, so deleting an old copy of a plugin does not
- * erase what a newer copy under another name still needs.
- */
 internal fun pluginsUsingPath(path: String, others: Map<String, List<String>>): List<String> =
     others.filter { (_, ps) -> ps.any { pathsOverlap(path, it) } }.keys.sorted()
 
-/**
- * Test C, second finding: a plugin that has not run its job yet has an empty ledger and may declare no "@matchi-data", yet its stop commands name the
- * folder it will use (for example "rm -rf /data/local/x" or "sh /data/local/x/run.sh stop"). Absolute paths found in the uninstall and check commands
- * count as "used by this plugin" for the shared-folder guard. Paths with fewer than 3 segments ("/data/local", "/dev") are ignored: they are
- * parents of everything or system paths, never a plugin's own folder. Boot files are not included (they live in the shared boot.d folder).
- */
 internal fun commandPaths(commands: List<String>, check: String?): List<String> {
     val re = Regex("(?<![A-Za-z0-9_./-])/[A-Za-z0-9_./-]+")
     val out = LinkedHashSet<String>()

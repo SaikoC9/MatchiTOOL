@@ -2,13 +2,6 @@ package com.matchi.tool
 
 import android.content.Context
 
-/**
- * AdGuard Home web page "door". The page (port 3000) has its own login and its own long-lived cookie, which a MatchiTOOL sign-out
- * cannot end. So the AdGuard Home plugin keeps port 3000 closed to the hotspot with an iptables chain AGH_UI (loopback RETURN, then DROP),
- * and this object adds an ACCEPT for ONE client address while that client holds a live console session. The door closes when the
- * session ends (sign-out, idle, 12 h, password change), after [DOOR_MS], and when the host starts. The plugin creates the chain; without it
- * [open] refuses, so nothing is ever opened by accident.
- */
 object AghDoor {
     const val CHAIN = "AGH_UI"
     const val DOOR_MS = 30L * 60 * 1000
@@ -18,7 +11,6 @@ object AghDoor {
     private val doors = LinkedHashMap<String, Door>()
     private var sweeper: Thread? = null
 
-    /** The address in iptables form, or null when it is not a plain IPv4 / IPv6 address. IPv4-mapped IPv6 becomes IPv4. */
     internal fun cleanIp(raw: String?): String? {
         val x = (raw ?: "").trim().substringBefore('%').lowercase().removePrefix("::ffff:")
         val m = Regex("^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$").matchEntire(x)
@@ -39,14 +31,12 @@ object AghDoor {
         return "i=0; while [ \$i -lt 5 ] && $t -w 5 -D $CHAIN -s $ip -j ACCEPT 2>/dev/null; do i=\$((i+1)); done; echo OK"
     }
 
-    /** Back to the base state: loopback RETURN, then DROP. Does nothing for a tool whose chain does not exist. */
     internal fun resetScript(): String = "for t in iptables ip6tables; do\n" +
         "  command -v \$t >/dev/null 2>&1 || continue\n" +
         "  \$t -w 5 -S $CHAIN >/dev/null 2>&1 || continue\n" +
         "  \$t -w 5 -F $CHAIN; \$t -w 5 -A $CHAIN -i lo -j RETURN; \$t -w 5 -A $CHAIN -j DROP\n" +
         "done\necho OK"
 
-    /** Opens the door for [rawIp] for the session [token]. Returns null on success, otherwise the reason. */
     fun open(ctx: Context, rawIp: String?, token: String?): String? {
         val ip = cleanIp(rawIp) ?: return "not a usable client address"
         if (token.isNullOrEmpty()) return "no session"
@@ -72,15 +62,13 @@ object AghDoor {
         dead.forEach { close(ctx, it) }
     }
 
-    /** After a sign-out or a password change: close at once, off the request thread. */
     fun sweepAsync(ctx: Context) {
-        WebGate.sweepAsync()   // every web gate ends its logins of dead console sessions too
+        WebGate.sweepAsync()
         if (synchronized(doors) { doors.isEmpty() }) return
         val c = ctx.applicationContext
         Thread { try { sweep(c) } catch (e: Exception) { Quiet.note("AghDoor.sweepAsync", e) } }.also { it.isDaemon = true }.start()
     }
 
-    /** Host start: nothing is open from an earlier run. Only touches an existing chain. */
     fun closeAll(ctx: Context) {
         WebGate.closeAll()
         synchronized(doors) { doors.clear() }

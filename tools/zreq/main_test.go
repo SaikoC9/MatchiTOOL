@@ -16,7 +16,6 @@ import (
 	"time"
 )
 
-// call runs zreq in-process and returns exit code, stdout and stderr.
 func call(args ...string) (int, string, string) {
 	var out, errw bytes.Buffer
 	code := run(args, &out, &errw)
@@ -287,7 +286,6 @@ func TestHelpAndVersion(t *testing.T) {
 }
 
 func TestLdSecret(t *testing.T) {
-	// SHA256("abc") = BA7816BF...; the login value is SHA256(upper(SHA256(pw)) + LD), upper-case hex.
 	if got := sha256Upper("abc"); got != "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD" {
 		t.Errorf("sha256Upper = %s", got)
 	}
@@ -297,7 +295,6 @@ func TestLdSecret(t *testing.T) {
 	}
 }
 
-// ldServer answers cmd=LD with ld (or no LD field when ld is "-") and accepts LOGIN only with the matching secret.
 func ldServer(ld, wantSecret string, logins *int, getsAfterLogin *int) *httptest.Server {
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.ParseForm()
@@ -396,7 +393,6 @@ func TestNoPortPicksTheAnsweringPort(t *testing.T) {
 	}
 }
 
-// rawServer answers every connection with the given bytes, word for word, and returns its host:port.
 func rawServer(t *testing.T, reply string) string {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -458,7 +454,6 @@ func TestCookieHeaderFromSetCookie(t *testing.T) {
 	}
 }
 
-// A line break or a space in the query must never reach the router (it would add a header or break the request line).
 func TestRequestLineInjectionRefused(t *testing.T) {
 	var hits int
 	var mu sync.Mutex

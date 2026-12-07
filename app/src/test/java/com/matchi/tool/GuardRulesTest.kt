@@ -19,11 +19,13 @@ class GuardRulesTest {
 
     @Test fun chunkedWithoutLengthIsRefused() {
         assertEquals(BodyRefusal.CHUNKED, bodyRefusal(null, "chunked", 10))
-        assertEquals(BodyRefusal.CHUNKED, bodyRefusal("5", "chunked", 10))   // a length beside Transfer-Encoding is still refused
+        assertEquals(BodyRefusal.CHUNKED, bodyRefusal("5", "chunked", 10))
     }
 
     @Test fun limitsPerPath() {
         assertEquals(4096L, bodyLimit("/api/login"))
+        assertEquals(4096L, bodyLimit("/api/terms"))
+        assertEquals(setOf("/api/terms"), GUARD_OPEN_PATHS)
         assertEquals(16L * 1024 * 1024, bodyLimit("/api/shell"))
         assertTrue("/api/update/stage" in GUARD_UPLOAD_PATHS)
     }

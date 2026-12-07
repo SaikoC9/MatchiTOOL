@@ -1,5 +1,3 @@
-// Browser test for the "Add plugin (.js)" upload: a non-ASCII file name and HTML saved as .js (both failed on a real F50).
-// usage: node test_plugin_upload_browser.js INDEX_HTML   (needs Playwright; not part of validate.sh)
 const { chromium } = require('playwright'); const fs = require('fs');
 const html = fs.readFileSync(process.argv[2], 'utf8');
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
@@ -21,7 +19,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   await page.goto('http://localhost/'); await page.waitForTimeout(1500);
   const jsCode = 'window.__x1 = 1;';
   const htmlCode = '<style>.a{color:red}</style>\n<script>window.__x2 = 2;</script>\n';
-  const confirmAll = async () => { for (let i = 0; i < 12; i++) { await page.waitForTimeout(250); try { const btn = await page.$('.modal-bg .cok'); if (btn) { await btn.click(); } } catch (_) { /* the page reloads itself after a successful upload */ } } };
+  const confirmAll = async () => { for (let i = 0; i < 12; i++) { await page.waitForTimeout(250); try { const btn = await page.$('.modal-bg .cok'); if (btn) { await btn.click(); } } catch (_) { } } };
   const up = page.setInputFiles('#plugfile', [
     { name: 'ADGuardHome插件2.4.js', mimeType: 'text/javascript', buffer: Buffer.from(jsCode) },
     { name: 'WiFi_v1.5.js', mimeType: 'text/javascript', buffer: Buffer.from(htmlCode) },

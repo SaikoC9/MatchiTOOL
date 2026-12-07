@@ -1,5 +1,4 @@
 'use strict';
-// The "Wipe on uninstall" card (web-src/reaper-ui.js): the status wording and that the page includes the card.
 const assert = require('assert'), fs = require('fs'), path = require('path');
 const ui = require('../app/src/main/web-src/reaper-ui.js');
 const t = (n, f) => { f(); };

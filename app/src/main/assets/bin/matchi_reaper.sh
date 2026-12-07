@@ -1,18 +1,5 @@
 #!/system/bin/sh
-# MATCHI_REAPER_VERSION=10
-# MatchiTOOL uninstall reaper. Runs as root, OUTSIDE the app sandbox (installed by the app to /data/local/matchitool/reaper/).
-# Android runs no code of an app when it is uninstalled, so this script watches for the app to be gone and then removes what the
-# app left on the device (docs/UNINSTALL_WIPE.md). It needs no app file, no jq, no curl and never talks to the router (D6).
-#
-# usage:  matchi_reaper.sh [watch]   watch loop (default): wait until the app is really gone, then wipe, then delete itself
-#         matchi_reaper.sh wipe      one confirmed wipe now (used by tests and retries)
-#
-# Constants below are checked against app/.../Footprint.kt by scripts/check_footprint.py. Change them there first.
-# Test hooks (never set on a phone): MR_ROOT (fake root prefix), MR_PROC, MR_OWNER_UID, MR_ONCE, MR_DEBUG, MR_*_S (delays).
-#
-# Processes: the command lines come from ONE bulk "ps -A -o PID,ARGS" and the plugin tags from ONE grep over the environ files, never from
-# /proc/PID/cmdline (on the F50 kernel a tr/cat/grep read of it never reaches end of file and tr stays at 100% CPU, docs/PLUGIN_RULES.md rule 2),
-# and the loops use shell built-ins only (a program per process took 19 s for 500 processes, see PluginSweep.kt).
+# MATCHI_REAPER_VERSION=12
 
 R=${MR_ROOT:-}
 PROC=${MR_PROC:-/proc}
@@ -26,7 +13,6 @@ STUB=/data/adb/service.d/matchi_reaper.sh
 LEGACY="/data/local/tmp/matchi_jobs /data/local/tmp/matchi_memory_clean /data/local/tmp/mt_isms.sh /data/local/tmp/matchi_update.log /data/local/tmp/.matchi_out_prev.apk"
 BYPASS="/data/local/matchi_ttl /data/local/matchi_dpi /data/local/matchi_lock /data/local/matchi_boot"
 PLUGDIRS="/data/local/adguardhome /data/local/matchi_owrt"
-# OpenWrt VM plugin. Its script makes this network inside itself, so the snapshot has no lines for it: the reaper knows it by name (Footprint.kt OWRT_*).
 OWRT=/data/local/matchi_owrt
 OW_FCH="OWRT_FWD OWRT_IN"
 OW_NCH="OWRT_NAT OWRT_PRE"
@@ -51,17 +37,15 @@ SELF=matchi_reaper
 
 say() { [ -z "${MR_DEBUG:-}" ] || echo "reaper: $*" >&2; return 0; }
 STAGEF=$R$LOGF.stage
-stage() { echo "$(date '+%F %T') $1" >> "$STAGEF" 2>/dev/null; sync 2>/dev/null; nap 1; }   # survives a reset: shows the last step that started
+stage() { echo "$(date '+%F %T') $1" >> "$STAGEF" 2>/dev/null; sync 2>/dev/null; nap 1; }
 nap() { sleep "$1" 2>/dev/null; return 0; }
 
-# ---------------------------------------------------------------- is the app really gone?
 boot_ready() {
   [ "$(getprop sys.boot_completed 2>/dev/null)" = 1 ] || return 1
   ce=$(getprop sys.user.0.ce_available 2>/dev/null)
   [ -z "$ce" ] || [ "$ce" = true ]
 }
 
-# An update or downgrade writes a timestamp first (pm uninstall -k keeps data, so a) and b) stay true anyway).
 updating_recent() {
   f=$R$B/updating
   [ -f "$f" ] || return 1
@@ -71,21 +55,19 @@ updating_recent() {
   [ "$d" -gt -600 ] && [ "$d" -lt 600 ]
 }
 
-# One look. Every test must say "gone"; anything unclear counts as "present".
 gone_once() {
-  # An app data folder alone does not mean "installed": Android can leave an orphan one behind. The package list decides (a), and the orphan is removed in step_files.
   for d in "$R"/data/app/*/$PKG-* "$R"/data/app/$PKG-*; do    # c) the installed APK
     [ -e "$d" ] && return 1
   done
   updating_recent && return 1
   boot_ready || return 1                                      # e) fully booted, user storage unlocked
-  out=$(pm path "$PKG" 2>&1); rc=$?                           # d) empty answer; any text (an error) means unknown
+  out=$(pm path "$PKG" 2>&1); rc=$?
   [ -z "$out" ] || return 1
   [ "$rc" -eq 0 ] || [ "$rc" -eq 1 ] || return 1
-  out=$(pm list packages -u 2>&1); rc=$?                      # a) not known at all, also not as "uninstalled, data kept" (pm uninstall -k)
+  out=$(pm list packages -u 2>&1); rc=$?
   [ "$rc" -eq 0 ] || return 1
   case $out in *"package:$PKG"[!A-Za-z0-9._]*|*"package:$PKG") return 1;; esac
-  case $out in *package:*) ;; *) return 1;; esac              # an empty or error list is unknown, not "gone"
+  case $out in *package:*) ;; *) return 1;; esac
   return 0
 }
 
@@ -111,7 +93,6 @@ wait_boot() {
   return 0
 }
 
-# ---------------------------------------------------------------- path safety (same rules as Footprint.classify / PluginPaths)
 ok_remove() {
   case $1 in ''|*..*|*//*) return 1;; /*) ;; *) return 1;; esac
   case $1 in
@@ -122,7 +103,6 @@ ok_remove() {
   return 1
 }
 
-# Ledger path of a plugin (plugins.snap "P"): /data/local/NAME or /data/local/tmp/NAME, never ours, never /sdcard.
 plugin_path_ok() {
   p=$1
   [ ${#p} -le 200 ] || return 1
@@ -142,7 +122,6 @@ plugin_path_ok() {
   else
     case $name in tmp|matchitool|matchi_ttl|matchi_dpi|matchi_boot|matchi_lock) return 1;; esac
   fi
-  # every parent below /data/local (including /data/local/tmp) must be a real folder
   rel=${p#/data/local/}
   oldifs=$IFS; IFS=/
   set -- $rel; count=$#
@@ -157,7 +136,6 @@ plugin_path_ok() {
   return 0
 }
 
-# Is anything mounted at or below this path? (rm -rf must never walk into a mount.)
 mount_inside() {
   [ -r "$PROC/mounts" ] || return 1
   while read -r dev mp rest; do
@@ -174,7 +152,6 @@ safe_rm() {
   return 0
 }
 
-# Same trust rules as HostService "trusted": not a symlink, owned by root, not group/other writable.
 trusted() {
   [ -L "$1" ] && return 1
   set -- "$1" $(stat -c '%u %A' "$1" 2>/dev/null)
@@ -183,13 +160,6 @@ trusted() {
   return 1
 }
 
-# ---------------------------------------------------------------- plugin snapshot (line based; written by the app, Phase 5)
-#   T tag                                  process tag (MATCHI_PLUGIN)
-#   P /data/local/...                      ledger path
-#   B /path                                boot file
-#   C table chain tool                     chain the plugin made
-#   R tool table chain rule...             rule the plugin put into a (built-in) chain
-#   X command                              approved stop command; runs only if its sha256 is in plugins.manifest
 snap_text() {
   [ -d "$R$RD" ] && ! [ -L "$R$RD" ] || return 0
   [ -f "$R$RD/plugins.snap" ] || return 0
@@ -210,10 +180,9 @@ valid_chain() {
 valid_rule_chain() { case $1 in INPUT|OUTPUT|FORWARD|PREROUTING|POSTROUTING) return 0;; esac; valid_chain "$1"; }
 valid_table() { case $1 in filter|nat|mangle|raw) return 0;; esac; return 1; }
 valid_tool() { case $1 in iptables|ip6tables) return 0;; esac; return 1; }
-valid_tag() { case $1 in ''|*[!A-Za-z0-9._-]*) return 1;; esac; [ ${#1} -le 90 ]; }   # plugin file names are up to 80 characters
-valid_spec() { case $1 in ''|*[!A-Za-z0-9_./:,=!+\ -]*) return 1;; esac; [ ${#1} -le 200 ]; }   # same characters as PluginTrace.kt RULE_SPEC
+valid_tag() { case $1 in ''|*[!A-Za-z0-9._-]*) return 1;; esac; [ ${#1} -le 90 ]; }
+valid_spec() { case $1 in ''|*[!A-Za-z0-9_./:,=!+\ -]*) return 1;; esac; [ ${#1} -le 200 ]; }
 
-# ---------------------------------------------------------------- firewall
 ipt() {
   t=$1; shift
   "$t" -w 5 "$@" 2>/dev/null || "$t" "$@" 2>/dev/null
@@ -225,7 +194,6 @@ is_lan_if() {
   return 1
 }
 
-# The first console-port ACCEPT rule on a hotspot-side interface, read from the rule list (an unplugged interface does not matter).
 console_rule_iface() {
   ipt "$1" -S INPUT | while read -r a b c d rest; do
     [ "$a" = -A ] && [ "$b" = INPUT ] && [ "$c" = -i ] || continue
@@ -246,7 +214,6 @@ rm_console() {
   done
 }
 
-# Jump rules to the chain (found in the rule list), then flush and delete the chain.
 chain_jump() {
   ipt "$1" -t "$2" -S | while read -r l; do
     case $l in *\"*|*\'*) continue;; esac
@@ -280,7 +247,6 @@ rm_rule() {   # tool table chain spec
 }
 rule_exists() { have "$1" || return 1; set -f; ipt "$1" -t "$2" -C "$3" $4 >/dev/null; r=$?; set +f; return $r; }
 
-# ---------------------------------------------------------------- traffic control (only our htb 1: setup and our priorities)
 our_prio() {
   case $1 in ''|*[!0-9]*) return 1;; esac
   [ "$1" -ge "$V4LO" ] && [ "$1" -le "$V4HI" ] && return 0
@@ -305,39 +271,35 @@ tc_left() {
   done
 }
 
-# ---------------------------------------------------------------- processes (exact names, never a pattern like "matchi")
 tags_wanted() {   # tags from the snapshot, one per line
   printf '%s\n' "$SNAP" | while read -r k v rest; do [ "$k" = T ] && valid_tag "$v" && echo "$v"; done
 }
-psl() {   # the process list: "PID ARGS" per line, one ps call, with a time limit where "timeout" exists
+psl() {
   T=$(command -v timeout 2>/dev/null) && T='timeout 6'
   $T ps -A -o PID,ARGS 2>/dev/null
 }
-args_of() {   # the command line of one pid ("" when it is not running)
+args_of() {
   psl | while read -r q a; do [ "$q" = "$1" ] && { echo "$a"; break; }; done
 }
-# A process that runs from a Bypass folder or a fixed plugin folder (OpenWrt VM): its program or first argument is a path below it.
-# Not tagged, not in PROCS. Left running, it puts the lock folder, rules or the VM back after the wipe.
 bypass_proc() {
   for x in "$1" "$2"; do
     for d in $BYPASS $PLUGDIRS; do case $x in "$R$d"/*) return 0;; esac; done
   done
   return 1
 }
-# Prints the pids of our processes: exact program names, the boot log capture loop, and processes carrying a wanted MATCHI_PLUGIN tag.
 find_ours() {
   C=$(psl)
   TT=$(command -v timeout 2>/dev/null) && TT='timeout 8'
-  E=$($TT grep -a -o -H -E '(^|[^A-Za-z0-9_])MATCHI_PLUGIN=[A-Za-z0-9._-]+' "$PROC"/[0-9]*/environ 2>/dev/null | $TT tr '\000' ' ')   # only processes that have the variable are listed
+  E=$($TT grep -a -o -H -E '(^|[^A-Za-z0-9_])MATCHI_PLUGIN=[A-Za-z0-9._-]+' "$PROC"/[0-9]*/environ 2>/dev/null | $TT tr '\000' ' ')
   printf '%s\n' "$C" | while read -r pid a0 a1 rest; do
     case $pid in ''|*[!0-9]*) continue;; esac
     [ "$pid" = "$$" ] && continue
     [ "$pid" = "${PPID:-0}" ] && continue
-    case " $a0 $a1 $rest " in *"$SELF"*) continue;; esac       # never the reaper itself (or a second reaper)
+    case " $a0 $a1 $rest " in *"$SELF"*) continue;; esac
     [ -n "$a0" ] || continue
     b0=${a0##*/}
     for n in $PROCS; do [ "$b0" = "$n" ] && { echo "$pid"; continue 2; }; done
-    bypass_proc "$a0" "$a1" && { echo "$pid"; continue; }       # Bypass script loop (ttl.sh watch and the like)
+    bypass_proc "$a0" "$a1" && { echo "$pid"; continue; }
     [ "$a1" = "$R$LOGD" ] && { echo "$pid"; continue; }         # boot log capture loop (and its forks)
     case $E in
       *"$PROC/$pid/environ:"*)
@@ -347,7 +309,6 @@ find_ours() {
     esac
   done
 }
-# A pid file of the capture loop: kill only when the process really is what the script started.
 kill_pidfile() {
   [ -f "$1" ] || return 0
   p=$(head -n 1 "$1" 2>/dev/null)
@@ -361,7 +322,7 @@ kill_pidfile() {
   [ "${2:-}" = "$R$LOGD" ] && kill "$p" 2>/dev/null
   return 0
 }
-kill_bypass() {   # Bypass loops and processes from a plugin folder (OpenWrt VM), first
+kill_bypass() {
   C=$(psl)
   printf '%s\n' "$C" | while read -r pid a0 a1 rest; do
     case $pid in ''|*[!0-9]*) continue;; esac
@@ -384,7 +345,6 @@ kill_all() {
   return 0
 }
 
-# ---------------------------------------------------------------- plugin stop actions (hash pinned, D3)
 run_limited() {
   sh -c "$1" >/dev/null 2>&1 &
   cp=$!; i=0
@@ -412,8 +372,7 @@ EOF
   return 0
 }
 
-# ---------------------------------------------------------------- the wipe steps
-snap_each() {   # print lines of kind $1 (rest of the line after the kind)
+snap_each() {
   printf '%s\n' "$SNAP" | while read -r k rest; do [ "$k" = "$1" ] && echo "$rest"; done
 }
 
@@ -426,8 +385,7 @@ step_boot_entries() {
     plugin_path_ok "$p" && [ ! -d "$R$p" ] && rm -f "$R$p" 2>/dev/null
   done
 }
-# ---------------------------------------------------------------- OpenWrt VM network (plugin owrt-vm.sh): undo by name, never by pattern
-owrt_prefs() {   # one line per policy rule of ours: "PREF from|to"  (pref 5000-5002 AND the VM's guest net in the rule text)
+owrt_prefs() {
   have ip || return 0
   ip rule show 2>/dev/null | while read -r pr rest; do
     case $pr in [0-9]*:) pn=${pr%:};; *) continue;; esac
@@ -457,7 +415,6 @@ step_owrt() {
     for c in $OW_FCH; do rm_chain "$tool" filter "$c"; done
     for c in $OW_NCH; do rm_chain "$tool" nat "$c"; done
   done
-  # Put back what the VM manager saved in run/ (digits only, trusted folder).
   rd=$R$OWRT/run
   if [ ! -L "$R$OWRT" ] && [ -d "$rd" ] && ! [ -L "$rd" ] && trusted "$rd"; then
     for what in ip_forward:/proc/sys/net/ipv4/ip_forward halt_poll_ns:/sys/module/kvm/parameters/halt_poll_ns; do
@@ -481,7 +438,6 @@ step_rules() {
     valid_tool "$tool" && valid_table "$tbl" && valid_rule_chain "$ch" && valid_spec "$spec" && rm_rule "$tool" "$tbl" "$ch" "$spec"
   done
 }
-# Orphan app data (the package is gone but Android left the folder). Only after a fresh "gone" look; never a symlink or a mount.
 orphan_rm() {
   gone_once || return 0
   for p in /data/data/$PKG /data/user_de/0/$PKG; do
@@ -490,9 +446,14 @@ orphan_rm() {
     mount_inside "$p" && continue
     rm -rf "$R$p" 2>/dev/null
   done
+  for p in "$R"/data/system/graphicsstats/*/$PKG; do
+    [ -L "$p" ] && { rm -f "$p" 2>/dev/null; continue; }
+    [ -d "$p" ] || continue
+    mount_inside "${p#$R}" && continue
+    rm -rf "$p" 2>/dev/null
+  done
 }
 step_files() {
-  # everything in the folder except reaper/ (needed for a retry); then the fixed outside names; then ledger paths
   if [ -L "$R$B" ]; then say "folder is a symlink: refused"; return 1; fi
   mount_inside "$B" && { say "mount inside $B: not deleting"; return 1; }
   for e in "$R$B"/* "$R$B"/.[!.]* "$R$B"/..?*; do
@@ -509,7 +470,6 @@ step_files() {
   return 0
 }
 
-# What is still there (empty output = clean). The reaper's own folder and stub do not count.
 leftover() {
   [ -n "$(find_ours)" ] && echo "process"
   for tool in iptables ip6tables; do
@@ -533,6 +493,7 @@ leftover() {
   for l in $OW_LINKS; do owrt_link_exists "$l" && echo "owrt-link"; done
   [ -e "$R$LOGD" ] && echo "logd-stub"
   for p in /data/data/$PKG /data/user_de/0/$PKG; do { [ -e "$R$p" ] || [ -L "$R$p" ]; } && echo "app-data"; done
+  for p in "$R"/data/system/graphicsstats/*/$PKG; do { [ -e "$p" ] || [ -L "$p" ]; } && echo "gfx-stats"; done
   for p in $LEGACY $BYPASS $PLUGDIRS; do [ -e "$R$p" ] || [ -L "$R$p" ] && echo "tmp-file"; done
   for e in "$R$B"/* "$R$B"/.[!.]* "$R$B"/..?*; do
     { [ -e "$e" ] || [ -L "$e" ]; } || continue
@@ -552,10 +513,9 @@ tries_done() {
   echo "$t"
 }
 
-# Returns 0 = finished (clean, or gave up), 1 = incomplete, try again later, 2 = the app is back, nothing more to do.
 run_wipe() {
-  tries=$(tries_done)   # not "n": the helpers below use n as their own loop counter (all variables are global in sh), which reset the count and the limit never came
-  last=; [ "$tries" -ge "$MAX_TRIES" ] && last=1   # last pass: run every step once more, then stop for good
+  tries=$(tries_done)
+  last=; [ "$tries" -ge "$MAX_TRIES" ] && last=1
   confirmed_gone || return 2
   SNAP=$(snap_text)
   TAGS=$(tags_wanted)
@@ -571,7 +531,8 @@ run_wipe() {
   stage actions; run_actions
   gone_once || return 2
   stage files; step_files
-  stage kill_all2; kill_all                                       # anything a stop command or a late plugin start left
+  stage kill_all2; kill_all
+  orphan_rm
   stage leftover; left=$(leftover | sort -u | tr '\n' ' ')
   if [ -n "$left" ] && [ -z "$last" ]; then
     echo "$(date '+%F %T') retry=$((tries + 1)) left=$left" > "$R$LOGF" 2>/dev/null
@@ -579,14 +540,12 @@ run_wipe() {
     return 1
   fi
   if [ -n "$left" ]; then
-    # Last try: remove the files anyway. Only the one-line log stays (no "retry=", so it is not counted).
     echo "$(date '+%F %T') gave-up left=$left" > "$R$LOGF" 2>/dev/null
     say "gave up, left: $left"
     if [ ! -L "$R$B" ] && ! mount_inside "$B"; then rm -rf "$R$RD" 2>/dev/null; rmdir "$R$B" 2>/dev/null; fi
     safe_rm "$STUB"
     return 0
   fi
-  # clean: delete the reaper itself, the stub (last), and the log
   rm -rf "$R$RD" 2>/dev/null
   rmdir "$R$B" 2>/dev/null
   safe_rm "$STUB"
@@ -594,7 +553,6 @@ run_wipe() {
   return 0
 }
 
-# ---------------------------------------------------------------- watch loop
 single() {
   [ -d "$R$RD" ] || return 0
   f=$R$RD/watch.pid
@@ -614,7 +572,7 @@ watch_loop() {
   single || return 0
   wait_boot || return 0
   while :; do
-    run_wipe; rc=$?                       # cheap while the app is installed: the first look (APK folder) already says "present"
+    run_wipe; rc=$?
     case $rc in
       0) return 0;;
       1) [ -n "${MR_ONCE:-}" ] && return 1; nap "$RETRY_S"; continue;;

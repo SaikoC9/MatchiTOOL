@@ -9,8 +9,6 @@ import (
 	"time"
 )
 
-// dirSize is `du -skx`: it counts disk blocks, never follows symlinks, never crosses into another filesystem (so a plugin folder with
-// proc, sys, dev or tmp mounted inside is not walked), counts a hard-linked file once, and stops at a deadline or an entry cap.
 func dirSize(root string, deadline time.Time, maxEntries int) (kb int64, complete bool) {
 	var st syscall.Stat_t
 	if err := syscall.Lstat(root, &st); err != nil {

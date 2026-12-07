@@ -1,10 +1,8 @@
-// at-console.js (AT & Radio window logic). No device: the real file is run on sample modem text.
 const fs = require('fs'), assert = require('assert');
 const src = fs.readFileSync(__dirname + '/../app/src/main/web-src/at-console.js', 'utf8');
 const win = {}; new Function('window', src)(win);
 const A = win.MatchiAtConsole; assert(A, 'window.MatchiAtConsole is not defined');
 
-// cleanReply: the closing word goes on its own line, blank lines and CR go away
 assert.strictEqual(A.cleanReply('+CSQ: 99,99OK'), '+CSQ: 99,99\nOK');
 assert.strictEqual(A.cleanReply('\r\n+COPS: 0,2,"51502"\r\n\r\nOK\r\n'), '+COPS: 0,2,"51502"\nOK');
 assert.strictEqual(A.cleanReply('+CME ERROR: 3'), '+CME ERROR: 3');
@@ -48,7 +46,6 @@ assert.strictEqual(A.describeReg('+CEREG: 2,1,"1A2B","3C4D",7'), 'registered (ho
 assert.strictEqual(A.describeReg('+C5GREG: 0,5'), 'registered (roaming)');
 assert.strictEqual(A.describeReg('nothing'), '');
 
-// every quick read is a plain AT command, a "|" list of them, or one of the window's two own reads
 for (const g of A.groups) for (const [label, c] of g.items) {
   assert(label && c);
   for (const part of c.split('|')) assert(/^AT/.test(part) || part === '@signal' || part === '@nrbands', 'bad quick read ' + c);

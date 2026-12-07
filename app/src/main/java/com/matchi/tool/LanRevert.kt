@@ -3,24 +3,27 @@ package com.matchi.tool
 import android.content.Context
 import java.util.concurrent.atomic.AtomicBoolean
 
-/**
- * Glue for a router IP change: make sure the console still points at an address that answers, and put the old values
- * back when the router came up with something else. The decision itself is [LanPending.decide] (unit tested); this file only reads the
- * note (root shell), probes the two addresses, reads the router and writes. Runs at boot (HostService) and, for a restart that does not
- * restart the app, started by the page's /api/net/lan-applied call. One check at a time; the note is deleted when the check is over.
- */
 object LanRevert {
     private const val TAG = "LanRevert"
     private const val WAIT_MS = 120_000L
     private const val STEP_MS = 5_000L
     private val running = AtomicBoolean(false)
 
-    /** null = root did not answer (try again); Pair(true, null) = root answered and there is no (valid) note. `; true` keeps a missing file from looking like a root failure. */
-    private fun readNote(ctx: Context): Pair<Boolean, LanPending.Note?> =
-        try { val r = RootShell.run(ctx, "cat ${LanPending.PATH} 2>/dev/null; true", 10_000); if (r.success) true to LanPending.parse(r.content) else false to null } catch (_: Exception) { false to null }
+    private fun readNote(ctx: Context): Pair<Boolean, LanPending.Note?> {
+        val direct = try { LanPending.file(ctx.filesDir).takeIf { it.isFile }?.readText() } catch (_: Exception) { null }
+        LanPending.parse(direct)?.let { return true to it }
+        if (RootShell.inMatchiUserMode()) return true to null
+        val new = LanPending.file(ctx.filesDir).path
+        return try {
+            val r = RootShell.run(ctx, "cat $new 2>/dev/null || cat ${LanPending.OLD_PATH} 2>/dev/null; true", 10_000)
+            if (r.success) true to LanPending.parse(r.content) else if (RootShell.matchiUserMode(r)) true to null else false to null
+        } catch (_: Exception) { false to null }
+    }
 
     private fun deleteNote(ctx: Context) {
-        try { RootShell.run(ctx, "rm -f ${LanPending.PATH}", 10_000) } catch (e: Exception) { LogCatcher.log("WARNING", TAG, "Could not delete the pending note: ${e.message}") }
+        try { LanPending.file(ctx.filesDir).delete() } catch (e: Exception) { LogCatcher.log("WARNING", TAG, "Could not delete the pending note: ${e.message}") }
+        if (RootShell.inMatchiUserMode()) return
+        try { RootShell.run(ctx, "rm -f ${LanPending.file(ctx.filesDir).path} ${LanPending.OLD_PATH}", 10_000) } catch (e: Exception) { LogCatcher.log("WARNING", TAG, "Could not delete the pending note: ${e.message}") }
     }
 
     private fun pointAt(ctx: Context, ip: String) {
@@ -29,7 +32,6 @@ object LanRevert {
         ZteClient.reset()
     }
 
-    /** Called by POST /api/net/lan-applied (root-gated): only the new address named in the pending note is accepted. */
     fun applied(ctx: Context, ip: String): Boolean {
         if (!LanPending.appliedOk(readNote(ctx).second, ip)) return false
         pointAt(ctx, ip)
@@ -37,7 +39,6 @@ object LanRevert {
         return true
     }
 
-    /** Runs the check on its own thread (it can wait up to two minutes); does nothing when no note exists or a check is already running. */
     fun start(ctx: Context, delayMs: Long) {
         val app = ctx.applicationContext
         Thread {
@@ -57,8 +58,6 @@ object LanRevert {
             LogCatcher.log("INFO", TAG, "Pending router IP change ${note.old.ip} -> ${note.new.ip}: checking")
             val deadline = System.currentTimeMillis() + WAIT_MS
             while (true) {
-                // A stale note (older than LanPending.MAX_AGE_MS) is dropped BEFORE anything is probed: probing at the new address used to point the saved
-                // router address at it first, so "nothing changed" in the log was wrong when it did answer.
                 if (LanPending.decide(note, System.currentTimeMillis(), false, null, false, false) == LanPending.Verdict.EXPIRED) {
                     LogCatcher.log("INFO", TAG, "The pending note is stale: deleted, nothing changed"); deleteNote(ctx); return
                 }

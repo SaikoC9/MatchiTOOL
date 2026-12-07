@@ -1,13 +1,6 @@
-/* reaper-ui.js: the "Wipe on uninstall" button in the home tool row and its popup (a .card.pop, like Terminal): the switch "Wipe everything when MatchiTOOL is uninstalled",
-   a status line with what is really installed and running, and the read-only list of what the wipe removes and what it leaves.
-   The host (WebRoutesReaper.kt) sends the texts and the list (built from Footprint.kt); this file only shows them and never builds markup from text.
-   GET /api/reaper (saved switch, texts, list) needs no sign-in beyond the session; GET /api/reaper/status and POST /api/reaper need the fresh sign-in (root).
-   Pure helper (statusView) is tested by scripts/test_reaper_ui.js. */
 (function () {
   'use strict';
 
-  /* What the status line says. [st] = answer of GET /api/reaper/status, [enabled] = the saved switch, [err] = a message when the state could not be read.
-     Returns {text, level}: level is good (all in order), warn (needs attention), bad (cannot work) or mut (neutral). Nothing is claimed that the host did not report. */
   function statusView(st, enabled, err) {
     if (err) return { text: 'Can\'t read state: ' + String(err), level: 'warn' };
     if (!st) return { text: 'Checking…', level: 'mut' };
@@ -31,11 +24,9 @@
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const css = document.createElement('style');
   css.textContent = 'header .hd-tool{height:22px;min-height:0!important;padding:0 9px!important;font-size:10.5px!important;line-height:1!important;font-weight:600!important;border-radius:999px!important;color:var(--fg)!important;background:transparent!important;border:1px solid rgba(255,255,255,.22)!important;box-shadow:none!important;transform:none!important;flex:none;margin:0!important;width:auto!important;white-space:nowrap}header #hdTools{display:flex;flex:none;gap:6px;align-items:center;margin-right:6px}header .hd-tool:hover{background:rgba(255,255,255,.08)!important}' +
-    /* Popup look: only the page's own tokens (--panel2, --bd, --fg, --mut, --acc, --acc2, --good, --danger), so it matches the rest of the web page. */
     '#reaperpop .rp-hd{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 6px}' +
     '#reaperpop h3.rp-title{margin:0!important;flex:1 1 auto;min-width:0;font-size:17px!important;line-height:1.25;font-weight:750;color:var(--fg);overflow-wrap:anywhere}' +
     '#reaperpop .rp-sw{flex:none;display:flex}' +
-    /* One button: green "On", red "Off". The page's popup-button rule (html body .card.pop.open:not(#pluginmgr)... button) sets size and padding on every popup button; this one outranks it. */
     '#reaperpop .rp-tog{min-width:64px;font-weight:750;letter-spacing:.02em;box-shadow:none!important;transform:none!important;transition:background-color .2s,border-color .2s,color .2s}' +
     'html body #reaperpop.card.pop.open:not(#_):not(#__):not(#___):not(#____) .rp-tog{box-sizing:border-box!important;min-height:30px!important;height:30px!important;padding:0 16px!important;border-radius:999px!important;font-size:12.5px!important}' +
     '#reaperpop .rp-tog[aria-checked=true]{background:#28d99a24!important;border:1px solid #28d99a!important;color:var(--good)!important}' +
@@ -66,7 +57,6 @@
 
   let info = null, st = null, stErr = '', busy = false, full = false, ui = null;
 
-  /* One short line per group for the compact list. The full text from the host shows under "Show full list"; an unknown group falls back to its first line. */
   const SHORT = {
     'Start-up entries': 'Boot scripts and boot entries of MatchiTOOL and plugins',
     'Firewall': 'Port 2334 rules, AdGuard, plugin rules, OpenWrt VM network',
@@ -77,7 +67,6 @@
   const ICON = { 'Start-up entries': 'BT', 'Firewall': 'FW', 'Speed limits': 'SP', 'Running programs': 'RUN', 'Files': 'FS' };
   const LEVEL_ICON = { good: '✓', warn: '!', bad: '✕', mut: '…' };
 
-  /* "Watching (version 8). Boot script in place." -> head "Watching", detail "Version 8 · boot script in place". Other texts keep their whole sentence as the detail under a short head. */
   function splitStatus(v, on, s) {
     if (v.level === 'mut') return { head: 'Checking…', detail: '' };
     if (v.level === 'good' && on && s && s.ok !== false) {
@@ -132,7 +121,7 @@
     busy = true; paint();
     try {
       const r = await api('/api/reaper', { method: 'POST', body: JSON.stringify({ enabled: want }) });
-      void r;   // the switch and the list are read again below, so the page shows the saved state, not a guess
+      void r;
       try { createToast(want ? 'Wipe on uninstall: on' : 'Wipe on uninstall: off', want ? 'green' : 'blue'); } catch (_) { /* not fatal */ }
     } catch (e) {
       try { createToast('Not changed: ' + e.message, 'red', 6000); } catch (_) { /* not fatal */ }

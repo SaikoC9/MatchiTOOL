@@ -1,0 +1,27 @@
+Non-root update
+===============
+
+Goal: update the app without root and without scrcpy.
+
+Files touched
+- AdbInstall.kt, LocalPort.kt   new
+- ApkUpdater.kt                 ADB route before the confirm-dialog route
+- MainActivity.kt, Prefs.kt     first-open asks
+- UserPrompts.kt                InstallRoute.ADB, UnknownSourcesAsk, AdbWarmup
+- app/build.gradle.kts          dev.mobile:dadb:1.2.10
+- proguard-rules.pro, scripts/kotlin_pure_tests.sh
+
+Status (merged with the Samba hook branch: order is hook, ADB, system installer)
+[x] 1  first-open ask for Install unknown apps (no root, max 2)
+[x] 2  first-open ADB authorization prompt (max 3 tries)
+[x] 3  ADB install route, falls back to the confirm dialog
+[ ] 4  F50: adbd listens on TCP 5555? (getprop service.adb.tcp.port)
+[ ] 5  F50: Allow prompt appears on first open
+[ ] 6  F50: update installs with no tap
+
+Results
+- scripts/check_sources.py   passed
+- scripts/check_repo.py      passed
+- scripts/check_footprint.py passed
+- gradle build, unit tests   not run (no Gradle in the sandbox)
+- dadb calls and version     not checked against the library

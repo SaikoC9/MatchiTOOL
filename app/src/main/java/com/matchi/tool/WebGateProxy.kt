@@ -14,29 +14,15 @@ import java.util.concurrent.ThreadFactory
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
-/** What one gate needs to know about its target. [tabClose] adds the page ping + close beacon (logout when the last page of the tab closes). */
 class WebGateConfig(
     val listenPort: Int,
     val upstreamPort: Int,
     val logoutPath: String? = null,
     val idleMs: Long = 3_600_000L,
     val tabClose: Boolean = false,
-    /** Name of the browser cookie. Browsers do not separate cookies by port, so two gates on one host need two names (WebGate uses matchi_gate_PORT). */
     val cookieName: String = WebGateProxy.COOKIE,
 )
 
-/**
- * Front door for ONE local web page (listens on cfg.listenPort, talks to 127.0.0.1:cfg.upstreamPort). No Android classes, so it runs in plain JVM tests.
- *
- * Why: a local web page (AdGuard Home, router panels) sets its own login cookie, often for 30 days, which MatchiTOOL cannot end. This proxy keeps ALL
- * cookies of the target on the router side only. The browser gets a session cookie (matchi_gate) that is worth something only while the MatchiTOOL console
- * session lives. The target's login is ended (cfg.logoutPath, when given) and its cookies dropped when the console session ends, after cfg.idleMs without
- * a request and, with cfg.tabClose, when the last page of the tab closes (pagehide beacon + 6 s grace, so a page change does not count) or no page has
- * pinged for 150 s. The next visit shows the target's own login again.
- *
- * Entry: the console asks for a one-time ticket ([newTicket], bound to the caller's address, 60 s), the browser opens /__matchi/enter?t=TICKET,
- * the proxy sets matchi_gate and redirects to /. Everything else without a valid gate for the same address gets 403.
- */
 class WebGateProxy(
     private val cfg: WebGateConfig,
     private val consoleValid: (String) -> Boolean,
@@ -52,11 +38,11 @@ class WebGateProxy(
         const val MAX_RESP = 4 * 1024 * 1024
         private const val MAX_HEAD = 16 * 1024
         private const val WORKERS = 12
-        private const val QUEUE = 64                 // connections waiting for a worker; more than this are closed at once, never piled up
-        private const val MAX_PER_IP = 10            // one address may use at most this many connections (workers + waiting) at the same time; a browser opens 6 per page origin, so 10 leaves room for a second tab but stops one address taking all 12 workers
+        private const val QUEUE = 64
+        private const val MAX_PER_IP = 10
         private const val IDLE_READ_MS = 20_000      // longest silence between two reads
         private const val ACCEPT_ERROR_PAUSE_MS = 100L
-        const val REQUEST_READ_MS = 30_000L          // the WHOLE request (head + body) must arrive within this time, however slowly it is sent
+        const val REQUEST_READ_MS = 30_000L
         private const val MAX_GATES = 16
         private const val MAX_TICKETS = 16
         private const val MAX_JAR = 20
@@ -75,7 +61,7 @@ class WebGateProxy(
     }
 
     private class Gate(val ip: String, val consoleToken: String, now: Long) {
-        val jar = LinkedHashMap<String, String>()   // cookie name -> "name=value" of the target, never sent to the browser
+        val jar = LinkedHashMap<String, String>()
         val tabs = HashMap<String, Long>()
         var lastActivity = now
         var emptySince = 0L
@@ -97,7 +83,6 @@ class WebGateProxy(
 
     private fun token(): String { val b = ByteArray(32); rng.nextBytes(b); return b.joinToString("") { "%02x".format(it) } }
 
-    /** Starts listening. Returns null on success (also when already running), otherwise the reason. */
     fun start(): String? = synchronized(lock) {
         if (running) return null
         try {
@@ -108,7 +93,6 @@ class WebGateProxy(
         } catch (e: Exception) { return "port ${cfg.listenPort} could not be opened (${e.message})" }
         running = true
         val tf = ThreadFactory { r -> Thread(r, "web-gate").also { it.isDaemon = true } }
-        // A bounded queue + AbortPolicy: when every worker is busy and the queue is full the new connection is refused (closed), not kept waiting forever.
         pool = ThreadPoolExecutor(WORKERS, WORKERS, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue(QUEUE), tf, ThreadPoolExecutor.AbortPolicy())
         val ss = server!!
         Thread {
@@ -118,7 +102,6 @@ class WebGateProxy(
                     admit(c)
                 } catch (_: Exception) {
                     if (!running) break
-                    // accept() failing again and again (for example "too many open files") must not spin the CPU.
                     try { Thread.sleep(ACCEPT_ERROR_PAUSE_MS) } catch (_: InterruptedException) { break }
                 }
             }
@@ -132,12 +115,11 @@ class WebGateProxy(
         null
     }
 
-    /** Hands an accepted connection to a worker, or closes it when this address already has [MAX_PER_IP] open or no worker / queue slot is free. */
     private fun admit(c: Socket) {
         val ip = normIp((c.remoteSocketAddress as? InetSocketAddress)?.address?.hostAddress)
         val ok = try { allow(ip) } catch (e: Exception) { Quiet.note("WebGateProxy.allow", e); false }
         if (!ok) { closeQuietly(c); return }
-        val n = perIp.merge(ip, 1) { a, b -> a + b }!!   // atomic: a counter is never removed while another thread is about to use it
+        val n = perIp.merge(ip, 1) { a, b -> a + b }!!
         if (n > MAX_PER_IP) { release(ip); closeQuietly(c); return }
         try {
             val p = pool ?: throw RejectedExecutionException("stopped")
@@ -145,7 +127,7 @@ class WebGateProxy(
                 try { handle(c) } catch (e: Exception) { Quiet.note("WebGateProxy.handle", e) }
                 finally { closeQuietly(c); release(ip) }
             }
-        } catch (_: RejectedExecutionException) { release(ip); closeQuietly(c) }   // full or stopping: the socket must not leak
+        } catch (_: RejectedExecutionException) { release(ip); closeQuietly(c) }
     }
 
     private fun release(ip: String) { perIp.computeIfPresent(ip) { _, v -> if (v <= 1) null else v - 1 } }
@@ -166,10 +148,8 @@ class WebGateProxy(
     }
 
     val isRunning: Boolean get() = running
-    /** The port really bound (useful when the config asks for port 0). */
     val port: Int get() = server?.localPort ?: -1
 
-    /** One-time entry ticket for [rawIp], valid while [consoleToken] is a live console session. */
     fun newTicket(rawIp: String?, consoleToken: String): String? {
         val ip = normIp(rawIp)
         if (ip.isEmpty() || consoleToken.isEmpty()) return null
@@ -183,7 +163,6 @@ class WebGateProxy(
         return t
     }
 
-    /** Logs every gate out of AdGuard Home and forgets it (host start, plugin switched off). */
     fun closeAll() {
         val cookies = synchronized(lock) {
             val c = gates.values.mapNotNull { cookieHeader(it) }
@@ -194,7 +173,6 @@ class WebGateProxy(
 
     private fun cookieHeader(g: Gate): String? = if (g.jar.isEmpty()) null else g.jar.values.joinToString("; ")
 
-    /** Ends gates whose console session is gone or that were idle too long, and (tabClose) logs out pages that were closed or went silent. */
     fun sweep() {
         val now = clock()
         val logouts = ArrayList<String>()
@@ -217,9 +195,7 @@ class WebGateProxy(
         logouts.forEach { logoutUpstream(it) }
     }
 
-    /** Test helper: how many gates exist and whether the first one still holds an AdGuard Home cookie. */
     fun gateCount(): Int = synchronized(lock) { gates.size }
-    /** True when nobody is logged in and no entry ticket is waiting: the listener can be stopped without harming anyone. */
     fun isIdle(): Boolean = synchronized(lock) { gates.isEmpty() && tickets.isEmpty() }
     fun anyCookie(): Boolean = synchronized(lock) { gates.values.any { it.jar.isNotEmpty() } }
 
@@ -235,15 +211,12 @@ class WebGateProxy(
         } catch (e: Exception) { Quiet.note("WebGateProxy.logout", e) }
     }
 
-    // ---------- one connection ----------
-
     private class Req(val method: String, val target: String, val headers: List<Pair<String, String>>, val body: ByteArray) {
         fun header(n: String): String? = headers.firstOrNull { it.first == n }?.second
         val path: String get() = target.substringBefore('?')
         val query: String get() = if (target.contains('?')) target.substringAfter('?') else ""
     }
 
-    /** Before each blocking read: gives up when the whole-request time is used, and never waits longer than that time for the next bytes. */
     private fun arm(sock: Socket, deadlineNs: Long) {
         val left = (deadlineNs - System.nanoTime()) / 1_000_000L
         if (left <= 0L) throw java.net.SocketTimeoutException("request took too long to arrive")
@@ -273,7 +246,6 @@ class WebGateProxy(
         val head = readHead(inp, sock, deadlineNs) ?: return null
         val lines = head.split("\r\n").filter { it.isNotEmpty() }
         if (lines.isEmpty()) return null
-        // The head is split on CRLF only. A bare CR or LF left in any line (request line, header name or value) would split the upstream request.
         if (lines.any { it.indexOf('\n') >= 0 || it.indexOf('\r') >= 0 }) return null
         val rl = lines[0].split(" ")
         if (rl.size < 3 || !rl[1].startsWith("/")) return null
@@ -312,7 +284,6 @@ class WebGateProxy(
         return tok to g
     }
 
-    /** Short reason for the 403 page, so a failed Open can be diagnosed from the browser. Same checks as [gateOf], in the same order. */
     private fun whyNoGate(req: Req, ip: String): String {
         val cookie = req.header("cookie") ?: return "no cookie sent"
         val tok = cookie.split(";").map { it.trim() }.firstOrNull { it.startsWith("${cfg.cookieName}=") }?.substringAfter('=')

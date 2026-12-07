@@ -1,4 +1,3 @@
-// memclean-core.js (Memory Cleaner logic). No device: the real file is run on sample output of the scan script.
 const fs = require('fs'), assert = require('assert');
 const src = fs.readFileSync(__dirname + '/../app/src/main/web-src/memclean-core.js', 'utf8');
 const win = {}; new Function('window', src)(win);
@@ -29,15 +28,12 @@ assert.strictEqual(s.running.get('com.example.chat'), 135000);
 assert(!s.running.has('[kworker/0:1]') && !s.running.has('system_server'), 'only package-shaped names');
 assert.strictEqual(s.user.filter((p) => p === 'com.example.game').length, 1, 'no duplicates');
 
-// What may be offered: user-installed AND running AND not protected; biggest first.
 assert.deepStrictEqual(M.candidates(s), [
   { pkg: 'com.example.chat', kb: 135000 },
   { pkg: 'com.example.game', kb: 50000 },
   { pkg: 'com.example.small', kb: 4000 },
 ]);
-// Never: the app on screen, this app, tunnel apps, a system package that is not user-installed, an app that is not running.
 for (const p of ['com.example.browser', 'com.matchi.tool', 'org.easytier.app', 'com.android.settings', 'com.example.idle']) assert(!M.candidates(s).some((c) => c.pkg === p), p);
-// The keyboard and launcher are skipped even when user-installed (a third-party launcher / keyboard).
 const s2 = M.parseScan(sample + '\nUSR|com.android.launcher3\nPS|1000|com.android.launcher3\nUSR|com.google.android.inputmethod.latin\nPS|1000|com.google.android.inputmethod.latin');
 assert(!M.candidates(s2).some((c) => /launcher3|inputmethod/.test(c.pkg)));
 assert(M.isProtected('com.matchi.tool', s) && M.isProtected('com.wireguard.android', s) && M.isProtected('x', s), 'bad names count as protected');
@@ -49,12 +45,10 @@ assert.strictEqual(M.topPkg('', ''), '');
 assert.strictEqual(M.pkgOf('null'), ''); assert.strictEqual(M.pkgOf(''), '');
 assert.strictEqual(M.pkgOf('ComponentInfo{com.a.b/com.a.b.X}'), 'com.a.b');
 
-// Broken or empty output: no memory numbers -> parseScan gives mem null (the tool shows an error, stops nothing).
 assert.strictEqual(M.parseScan('').mem, null);
 assert.strictEqual(M.parseScan('MEM|0|0|0|0').mem, null);
 assert.strictEqual(M.parseScan('Permission denied').mem, null);
 
-// stopScript: only valid package names, quoted; an injection attempt is dropped; this app is never in it.
 const bad = ["com.x.y'; reboot; '", 'com.x y', '$(reboot)', 'nodots', '', 'com.matchi.tool'];
 const sc = M.stopScript(['com.example.chat', 'com.example.chat', ...bad], { release: true });
 assert.strictEqual((sc.match(/am force-stop/g) || []).length, 1);

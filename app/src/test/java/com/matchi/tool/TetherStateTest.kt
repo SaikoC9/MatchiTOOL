@@ -71,7 +71,6 @@ class TetherStateTest {
         assertEquals(TetherLink.UNKNOWN, TetherState.fromOutput("carrier=1\n"))
     }
 
-    // The peer reading (a PC that is gone although the UDC and the carrier still look connected: the half-pulled cable seen on the F50).
     @Test fun peerZeroTurnsAnActiveLinkIdle() {
         assertEquals(TetherLink.IDLE, TetherState.decide(listOf("configured", "not attached"), "1", "0"))
         assertEquals(TetherLink.IDLE, TetherState.fromOutput("udc=configured\nudc=not attached\ncarrier=1\npeer=0\n"))

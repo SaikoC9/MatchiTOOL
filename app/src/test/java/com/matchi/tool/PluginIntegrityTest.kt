@@ -21,6 +21,7 @@ class PluginIntegrityTest {
 
     @Test fun rootRoutesCount() {
         assertEquals(listOf("root"), pluginCaps("api('/api/shell')", emptyList()))
+        assertEquals(listOf("root"), pluginCaps("api('/api/matchi_shell')", emptyList()))
         // the app-user shell is not root
         assertTrue(pluginCaps("api('/api/user_shell')", emptyList()).isEmpty())
     }

@@ -2,7 +2,6 @@ package com.matchi.tool
 
 import android.content.Context
 
-/** The guard's view of the app: settings, sessions, hotspot check, log. One instance per web host; [login] is the lockout state and must live as long as the host. */
 internal class KtorGuardEnv(private val ctx: Context, override val login: LoginGuard = LoginGuard()) : GuardEnv {
     override val tlsActive: Boolean get() = Tls.active
     override fun isHotspotClient(ip: String): Boolean = HostControl.isHotspotClient(ctx, ip)

@@ -12,7 +12,6 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
-/** The choice between the shell loop and matchi-sampler: the command line, the rules for using the program, and the way back to the loop. */
 class LiveEngineTest {
     private val goodLine = "@L1|c:;cpu 1 0 1 8 0 0 0 0|f:;0 1 614400 2002000|z:;soc-thmzone=59963|s:"
 
@@ -23,8 +22,6 @@ class LiveEngineTest {
         override fun close() { queue.add(END) }
         companion object { val END = String() }
     }
-
-    // ---- command line ----
 
     @Test fun commandIsOneFixedLineWithTheQuotedPath() {
         assertEquals(
@@ -54,8 +51,6 @@ class LiveEngineTest {
         assertTrue(LiveEngine.pathIsSafe("/data/user/0/com.matchi.tool/files/matchi-sampler"))
     }
 
-    // ---- when the program is used ----
-
     @Test fun theProgramNeedsTheSettingAndAGoodFile() {
         assertTrue(LiveEngine.useBinary(true, null))
         assertFalse(LiveEngine.useBinary(false, null))
@@ -76,8 +71,6 @@ class LiveEngineTest {
         }
         assertNotNull("assets/bin/${LiveEngine.BINARY} not found", found)
     }
-
-    // ---- the way back to the shell loop ----
 
     @Test fun aProgramThatNeverPrintsIsReplacedByTheShellLoop() {
         val binary = AtomicInteger(); val shell = AtomicInteger()

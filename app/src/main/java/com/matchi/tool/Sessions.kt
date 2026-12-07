@@ -2,7 +2,6 @@ package com.matchi.tool
 
 import android.content.Context
 
-/** App-wide web console sessions, backed by [SessionStore] and saved (as hashes only) in the app's private preferences. */
 object Sessions {
     private const val KEY = "web_sessions"
     @Volatile private var instance: SessionStore? = null
@@ -12,7 +11,7 @@ object Sessions {
         synchronized(this) {
             instance?.let { return it }
             val sp = c.applicationContext.getSharedPreferences("matchi", Context.MODE_PRIVATE)
-            sp.edit().remove("token").apply()   // the old permanent access token is gone for good
+            sp.edit().remove("token").apply()
             val s = SessionStore(persist = { sp.edit().putString(KEY, it).apply() })
             s.load(sp.getString(KEY, null))
             instance = s

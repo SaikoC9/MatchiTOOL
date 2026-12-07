@@ -19,24 +19,16 @@ import java.util.concurrent.locks.ReentrantLock
 import java.util.zip.CRC32
 import kotlin.concurrent.withLock
 
-/**
- * Smooth screen streaming. While at least one browser is watching, a background thread keeps capturing the screen
- * and always holds the newest JPEG, so a request is answered the moment a new frame exists instead of starting a
- * capture. Capture is fast: one long-lived root `sh` is asked for `screencap` (raw pixels, no PNG), the frame is
- * read straight from its pipe, shrunk and JPEG-encoded. A screen that did not change is not re-encoded or re-sent.
- * If the raw path is unavailable or fails, it falls back to the slower PNG capture in [ScreenCapture].
- * The thread stops by itself a few seconds after the last viewer goes away.
- */
 object ScreenStreamer {
     class Shot(val seq: Long, val frame: ScreenCapture.Frame)
 
     private const val VIEWER_TTL_MS = 6_000L
     private const val MIN_FRAME_MS = 50L      // at most ~20 captures per second
-    private const val IDLE_FRAME_MS = 250L    // screen unchanged: look 4 times a second, send nothing
-    private const val PNG_MIN_FRAME_MS = 300L // PNG fallback: every capture goes through root + PNG decode, so at most ~3 per second
+    private const val IDLE_FRAME_MS = 250L
+    private const val PNG_MIN_FRAME_MS = 300L
     private const val PNG_IDLE_FRAME_MS = 500L
     private const val ERROR_RETRY_MS = 700L
-    private const val BURST_MS = 1_800L       // after a tap / swipe / key: keep capturing at full speed so the result shows at once
+    private const val BURST_MS = 1_800L
     private const val RAW_TIMEOUT_S = 8L
 
     private const val RAW_UNKNOWN = 0
@@ -60,28 +52,18 @@ object ScreenStreamer {
     @Volatile private var rawMode = RAW_UNKNOWN
     @Volatile private var hdrSize = 0
 
-    /**
-     * Called right after an input event: wakes the capture thread and keeps it at full speed for a moment, so the
-     * reaction on screen (a scroll, a menu opening) is sent immediately instead of up to 250 ms later.
-     */
     fun kick() {
         burstUntil = System.currentTimeMillis() + BURST_MS
         try { lock.withLock { wakeCond.signalAll() } } catch (e: Exception) { Quiet.note("ScreenStreamer.kick", e) }
     }
 
-    /** Scale in percent that frames are currently encoded at (may differ from what a second viewer asked for). */
     fun currentScale(): Int = scale
 
     fun modeName(): String = if (rawMode == RAW_OK) "raw" else "png"
 
-    /**
-     * The next frame newer than [since], waiting up to [waitMs] for it. null = nothing new (screen unchanged).
-     * Throws with a readable message when the capture is failing (display off, root missing, ...).
-     */
     fun next(ctx: Context, since: Long, scalePct: Int, q: Int, waitMs: Long, viewer: String = "?"): Shot? {
         val s = scalePct.coerceIn(15, 100)
         val qq = q.coerceIn(20, 90)
-        // Only the viewer that owns the settings may change them (see ViewerLock); others receive what the owner chose.
         if (viewers.mayChange(viewer, System.currentTimeMillis()) && (s != scale || qq != quality)) { scale = s; quality = qq; dirty = true }
         lastViewer = System.currentTimeMillis()
         ensureRunning(ctx.applicationContext)
@@ -139,7 +121,6 @@ object ScreenStreamer {
         }
     }
 
-    /** All per-thread state (process, buffers) lives here, so a stopping thread can never touch a new thread's data. */
     private class Worker(val ctx: Context) {
         private var proc: Proc? = null
         private var buf: ByteArray? = null
@@ -153,7 +134,7 @@ object ScreenStreamer {
         private var lastW = 0
         private var lastH = 0
         private var rawFailures = 0
-        private var rawRetryAt = 0L   // after 3 raw failures (e.g. display off) raw capture is tried again from this time on
+        private var rawRetryAt = 0L
         private val exec = Executors.newSingleThreadExecutor { r -> Thread(r, "MatchiScreenRead").apply { isDaemon = true } }
 
         fun loop() {
@@ -167,7 +148,6 @@ object ScreenStreamer {
                     var pause = MIN_FRAME_MS
                     try {
                         val g = grab()
-                        // The PNG fallback is much heavier than the raw path (root + PNG decode per capture): slower pace.
                         val raw = rawMode == RAW_OK
                         val busyMs = if (raw) MIN_FRAME_MS else PNG_MIN_FRAME_MS
                         pause = busyMs
@@ -177,7 +157,7 @@ object ScreenStreamer {
                             lock.withLock { latest = g.frame; error = null; seq++; cond.signalAll() }
                         }
                     } catch (e: Exception) {
-                        dirty = true   // after an error the next good frame must be sent even if it looks like the old one
+                        dirty = true
                         lock.withLock { error = e.message ?: "screen capture failed"; seq++; cond.signalAll() }
                         pause = ERROR_RETRY_MS
                     }
@@ -198,21 +178,17 @@ object ScreenStreamer {
 
         private fun grab(): Grabbed {
             if (rawMode == RAW_UNKNOWN) return calibrate()
-            // Do not latch: raw capture that worked once (hdrSize known) is retried after a pause, so one screen-off period
-            // does not leave the stream on the slow PNG path until the app restarts. Only a failed first calibration stays off.
-            if (rawMode == RAW_OFF && hdrSize > 0 && System.currentTimeMillis() >= rawRetryAt && !RootShell.isDenied()) { rawMode = RAW_OK; rawFailures = 2 }
+            if (rawMode == RAW_OFF && hdrSize > 0 && System.currentTimeMillis() >= rawRetryAt && !RootShell.inMatchiUserMode()) { rawMode = RAW_OK; rawFailures = 2 }
             if (rawMode == RAW_OK) {
                 try { val g = rawGrab(); rawFailures = 0; return g } catch (e: Exception) {
                     closeProc()
                     rawFailures++
                     if (rawFailures >= 3) { rawMode = RAW_OFF; rawRetryAt = System.currentTimeMillis() + 30_000L }
-                    // this frame comes from the slower PNG path; if that fails too its error is what the page shows
                 }
             }
             return pngGrab()
         }
 
-        /** PNG capture with change detection: an identical screenshot is not decoded, re-encoded or sent again. */
         private fun pngGrab(): Grabbed {
             val wasDirty = dirty
             dirty = false
@@ -222,7 +198,6 @@ object ScreenStreamer {
             return Grabbed(f, false)
         }
 
-        /** First frame: take it the slow, certain way (gives the screen size) and measure the raw header size. */
         private fun calibrate(): Grabbed {
             val png = ScreenCapture.frame(ctx, scale, quality)
             lastPngHash = png.srcHash
@@ -241,10 +216,9 @@ object ScreenStreamer {
         }
 
         private fun rawGrab(): Grabbed {
-            // Same guard rail as RootShell.run(): no new su while root is in its refused cool-down (it would show the root manager prompt again).
-            if (proc == null && RootShell.isDenied()) throw IllegalStateException("root was denied; not asking again yet")
+            if (proc == null && RootShell.inMatchiUserMode()) throw IllegalStateException("root was denied; not asking again yet")
             val pr = proc ?: Proc(try { ProcessBuilder("su", "-c", "sh").redirectErrorStream(false).start() }
-                catch (e: java.io.IOException) { RootShell.noteDenied(); throw e }).also { proc = it }
+                catch (e: java.io.IOException) { RootShell.noteMatchiUserMode(); throw e }).also { proc = it }
             val hs = hdrSize
             val call = Callable<IntArray> {
                 pr.out.write("screencap\n".toByteArray())
@@ -277,8 +251,6 @@ object ScreenStreamer {
             val h = wh[1]
             val b = buf ?: throw IllegalStateException("capture buffer missing")
 
-            // Every byte is hashed (CRC32 runs at memory speed, a few ms for 1-3 MB): sampling every 61st byte missed
-            // a blinking cursor, a clock digit or a small icon.
             val crc = CRC32()
             crc.update(b, 0, w * h * 4)
             val hash = crc.value
@@ -296,7 +268,6 @@ object ScreenStreamer {
             val s = scale
             val tw = (w * s / 100).coerceAtLeast(1)
             val th = (h * s / 100).coerceAtLeast(1)
-            // The shrunk copy reuses one bitmap (no new allocation and no garbage collection per frame).
             val shown: Bitmap = if (tw == w && th == h) bm else {
                 val c = sbmp
                 val sb = if (c != null && c.width == tw && c.height == th) c else {

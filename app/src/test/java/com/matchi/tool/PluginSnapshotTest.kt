@@ -10,10 +10,6 @@ import org.junit.Test
 
 class PluginSnapshotTest {
     companion object {
-        /**
-         * One path per line, written as "path" to true|false. scripts/test_reaper_snapshot.sh reads THIS table (by regex) and runs the reaper's
-         * plugin_path_ok on every path, so the Kotlin check and the shell check cannot drift apart. Keep the one-per-line shape.
-         */
         val PATH_CASES: List<Pair<String, Boolean>> = listOf(
             "/data/local/myplugin" to true,
             "/data/local/myplugin/data/x.db" to true,
@@ -80,7 +76,7 @@ class PluginSnapshotTest {
         assertFalse(snapTagOk("a".repeat(SNAP_TAG_MAX + 1)))
         assertFalse(snapTagOk("bad name.js"))
         assertTrue(snapCommandOk("kill 123"))
-        assertFalse(snapCommandOk(" kill 123"))        // the reaper's read would trim it and the hash would not match
+        assertFalse(snapCommandOk(" kill 123"))
         assertFalse(snapCommandOk("kill 123 "))
         assertFalse(snapCommandOk(""))
         assertFalse(snapCommandOk("echo \u00e9"))        // not plain ASCII
@@ -89,8 +85,6 @@ class PluginSnapshotTest {
         assertFalse(snapCommandOk("x".repeat(SNAP_COMMAND_MAX + 1)))
         assertTrue(snapCommandOk("x".repeat(SNAP_COMMAND_MAX)))
     }
-
-    // ---- ledger "R" entries -------------------------------------------------------------------------------------------------
 
     private val dns = "iptables nat PREROUTING -i br0 -p udp --dport 53 -j REDIRECT --to-ports 5353"
 
@@ -118,14 +112,14 @@ class PluginSnapshotTest {
     }
 
     @Test fun thingsThatAreNotARemovableRuleAreNotRecorded() {
-        assertTrue(pluginRules("iptables -A INPUT -j ACCEPT").isEmpty())                                   // no match: could take a system rule with it
+        assertTrue(pluginRules("iptables -A INPUT -j ACCEPT").isEmpty())
         assertTrue(pluginRules("iptables -t nat -N MYCH").isEmpty())                                       // a chain is a \"C\" entry
-        assertTrue(pluginRules("iptables -A MYCH -p tcp -j ACCEPT").isEmpty())                             // not a built-in chain: goes with its chain
+        assertTrue(pluginRules("iptables -A MYCH -p tcp -j ACCEPT").isEmpty())
         assertTrue(pluginRules("iptables -A tetherctrl_FORWARD -p tcp -j ACCEPT").isEmpty())               // a system chain
         assertTrue(pluginRules("iptables -t security -A INPUT -p tcp -j ACCEPT").isEmpty())                // the reaper knows four tables
         assertTrue(pluginRules("iptables -D INPUT -p tcp --dport 80 -j ACCEPT").isEmpty())                 // a delete adds nothing
         assertTrue(pluginRules("\$IPT -t nat -A PREROUTING -p tcp --dport 80 -j DNAT --to \$X").isEmpty())  // tool through a variable
-        assertTrue(pluginRules("iptables -A INPUT -p tcp -m comment --comment \"a b\" -j ACCEPT").isEmpty()) // a quoted word cannot be taken back by text
+        assertTrue(pluginRules("iptables -A INPUT -p tcp -m comment --comment \"a b\" -j ACCEPT").isEmpty())
         assertTrue(pluginRules("iptables -A INPUT -p tcp --dport 80 -j ACCEPT; rm -rf /x").size == 1)       // only the iptables part counts
         assertTrue(pluginRules("iptables -A INPUT -p tcp --dport \$PORT -j ACCEPT").isEmpty())             // an unresolved variable
         assertTrue(pluginRules("echo iptables -A INPUT -p tcp --dport 80 -j ACCEPT").isEmpty())            // only the command word counts
@@ -194,8 +188,6 @@ class PluginSnapshotTest {
         } finally { dir.deleteRecursively() }
     }
 
-    // ---- the snapshot text --------------------------------------------------------------------------------------------------
-
     private fun plugin(
         name: String = "Dns_Plugin.js",
         paths: List<String> = emptyList(), data: List<String> = emptyList(), chains: List<String> = emptyList(),
@@ -238,8 +230,8 @@ class PluginSnapshotTest {
         assertFalse(b.snap.contains("Other_Plugin"))
         assertFalse(b.snap.contains("matchi_x"))
         assertTrue(b.snap.contains("P /data/local/protectedcase"))
-        assertTrue(b.skipped.any { it.contains("matchi_x") })                  // a refused path outside our folder is noted
-        assertTrue(b.skipped.none { it.contains("Other_Plugin") })             // paths inside our own folder are just not needed
+        assertTrue(b.skipped.any { it.contains("matchi_x") })
+        assertTrue(b.skipped.none { it.contains("Other_Plugin") })
     }
 
     @Test fun badChainsAndRulesAreLeftOutAndNoted() {
@@ -249,7 +241,7 @@ class PluginSnapshotTest {
         )))
         assertEquals(listOf("C nat OK_CH ip6tables"), b.snap.lines().filter { it.startsWith("C ") })
         assertEquals(listOf("R $dns"), b.snap.lines().filter { it.startsWith("R ") })
-        assertEquals(4 + 2, b.skipped.size)    // four chains (the dash, security, garbage, INPUT) and two rules
+        assertEquals(4 + 2, b.skipped.size)
     }
 
     @Test fun theManifestHoldsOneHashPerCommandAndNothingElse() {
@@ -265,8 +257,8 @@ class PluginSnapshotTest {
     @Test fun commandsThatTheReaperWouldNotRunAreNotWritten() {
         val b = buildPluginSnapshot(listOf(plugin(cmds = listOf("echo \u00e9", "echo @@x", "echo ok", "a\tb", ""))))
         assertEquals(listOf("X echo ok"), b.snap.lines().filter { it.startsWith("X ") })
-        assertEquals(4, b.skipped.size)       // every refused command is noted (the empty one too), but never with its text
-        assertTrue(b.skipped.none { it.contains("echo") })   // the text of a command is never copied into a note
+        assertEquals(4, b.skipped.size)
+        assertTrue(b.skipped.none { it.contains("echo") })
     }
 
     @Test fun theSameStateGivesTheSameTextWhateverTheOrder() {

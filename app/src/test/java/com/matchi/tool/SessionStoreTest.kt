@@ -47,8 +47,8 @@ class SessionStoreTest {
     @Test fun backgroundPollsDoNotKeepASessionAlive() {
         val s = store(); val t = s.issue()
         now += idle / 2; assertTrue(s.validate(t, touch = false))    // 500 ms: still inside the idle time
-        now += idle / 2; assertTrue(s.validate(t, touch = false))    // 1000 ms: exactly the idle time, not over it yet
-        now += 1;        assertFalse(s.validate(t, touch = false))   // 1001 ms: the polls did not restart the timer, so it is gone
+        now += idle / 2; assertTrue(s.validate(t, touch = false))
+        now += 1;        assertFalse(s.validate(t, touch = false))
         assertEquals(0, s.count())
     }
 
@@ -56,7 +56,7 @@ class SessionStoreTest {
         val s = store(); val t = s.issue()
         now += idle - 1; assertTrue(s.validate(t, touch = true))    // person clicked: timer restarts
         now += idle - 1; assertTrue(s.validate(t, touch = false))   // a poll, still inside the new idle window
-        now += 2;        assertFalse(s.validate(t, touch = true))   // no real request for longer than idle: expired
+        now += 2;        assertFalse(s.validate(t, touch = true))
     }
 
     @Test fun revokeEndsOnlyThatSession() {
@@ -133,8 +133,6 @@ class SessionStoreTest {
     }
 
     @Test fun everySavedSnapshotMatchesTheStateAtThatMoment() {
-        // persist runs under the store's lock, so the LAST saved snapshot is always the final state (a signed-out session
-        // can never come back after a restart because an older snapshot was written later).
         val saved = mutableListOf<String>()
         val s = store(saved = saved)
         val a = s.issue(); val b = s.issue()

@@ -3,15 +3,8 @@ package com.matchi.tool
 import org.json.JSONObject
 import java.io.File
 
-/*
- * Routes of the plugin guard (matchi-guard, tools/guard).
- *   GET  /api/guard/report  open, cheap: reads one small file the program wrote; no root call, no process scan.
- *   POST /api/guard/state   {"on":true|false, "interval"?, "action"?:"throttle|freeze|kill", "runaway"?:true|false}  behind rootGate: starts or stops the program and remembers the choice.
- */
-
 private fun WebServer.guardReportFile(): File = File(File(ctx.filesDir, GuardHost.REPORT_DIR), GuardHost.REPORT_NAME)
 
-/** What GET /api/guard/report answers: the setting, whether the program is installed and intact, whether it is alive, and the last report. */
 internal fun WebServer.guardState(): JSONObject {
     val out = JSONObject().put("on", Prefs.guardOn(ctx)).put("interval", Prefs.guardInterval(ctx)).put("action", Prefs.guardAction(ctx)).put("runaway", Prefs.guardRunaway(ctx)).put("available", BinaryCheck.problem(ctx, GuardHost.BINARY) == null)
     val f = guardReportFile()
@@ -27,7 +20,6 @@ internal fun WebServer.guardState(): JSONObject {
     return out
 }
 
-/** Starts or stops the program as root. Returns null on success, otherwise the reason. */
 internal fun WebServer.guardApply(on: Boolean): String? {
     val dir = ctx.filesDir.absolutePath
     if (on) {
@@ -39,7 +31,6 @@ internal fun WebServer.guardApply(on: Boolean): String? {
     return if (r.success) null else r.content.ifBlank { "root command failed" }.take(240)
 }
 
-/** POST /api/guard/state {"on":true|false, "interval":1|5|10 (optional)}. The caller has passed rootGate. A new interval is saved and, when the guard is on, applied at once. */
 internal fun WebServer.guardSet(s: Req): Reply {
     val req = body(s)
     if (!req.has("on") || req.opt("on") !is Boolean)
@@ -79,11 +70,6 @@ internal fun WebServer.guardSet(s: Req): Reply {
     return json(St.OK, guardState().put("ok", true))
 }
 
-/**
- * Called once from the WebServer constructor's worker thread: bring the program back after a host restart or a reboot when the owner
- * switched it on. Right after a boot root may not be ready yet (the root manager is still starting), so a failed start is tried again
- * after 20, 60 and 120 s instead of leaving the guard off until the person switches it off and on.
- */
 internal fun WebServer.guardAutostart() {
     for ((i, wait) in longArrayOf(0, 20_000, 60_000, 120_000).withIndex()) {
         if (wait > 0) try { Thread.sleep(wait) } catch (_: InterruptedException) { return }

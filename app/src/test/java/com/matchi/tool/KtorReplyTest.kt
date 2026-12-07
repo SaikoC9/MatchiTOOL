@@ -19,7 +19,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 
-/** The Req / Reply layer the WebRoutes*.kt groups use (KtorReply.kt), behind the real guard and a fake app environment. */
 private class ReplyEnv : GuardEnv {
     override val login = LoginGuard()
     override val tlsActive = false

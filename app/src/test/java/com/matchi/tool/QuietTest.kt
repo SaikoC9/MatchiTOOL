@@ -53,7 +53,6 @@ class QuietTest {
     }
 
     @Test fun errorsAreNotSwallowed() {
-        // Only Exception is caught: an Error such as OutOfMemoryError still propagates, as before.
         var thrown = false
         try { Quiet.attempt("T.err") { throw OutOfMemoryError("x") } } catch (_: OutOfMemoryError) { thrown = true }
         assertTrue(thrown)

@@ -1,26 +1,5 @@
 package com.matchi.tool
 
-/*
- * Sandboxed plugins. Plain Kotlin, no Android classes, so it is unit tested.
- *
- * A plugin switched to "sandbox" does not run in the console page. The page puts it in an iframe without allow-same-origin, so it has no
- * session, no page DOM and no /api access, and talks to the page only through a message bridge (web-src/plugin-sandbox.js). The bridge
- * offers a few helpers; the ones that reach the device are granted only when the plugin DECLARED them in its first lines:
- *
- *     // @matchi-needs at.read                 read-only AT queries (AT+CSQ, AT+COPS? ...)
- *     // @matchi-needs router: lan_ipaddr,signalbar   read these router fields
- *     // @matchi-needs shell: cat /proc/uptime        this exact root command, nothing else
- *     // @matchi-needs net: api.example.com           browser requests to this host
- *
- * and the person approved them (switching the mode asks for the password). The approved list is stored with the plugin's SHA-256
- * (PluginRecord.caps, entries start with "sbx:"). If the file later differs from the approved bytes the plugin still runs, with none of these.
- *
- * Limits, stated plainly: the page's bridge makes the first check and the host repeats it for every call (sandboxCallError);
- * the frame's own policy only allows the approved https hosts, and the page's policy keeps the frame from navigating to another site (frame-src
- * falls back to default-src 'self'; seen in Chromium, other browsers may differ), but it can still load a page of this host, which gets no bridge;
- * a permitted host (net:) is a place data can go; the permission lines are read from the source text and an unknown or refused line grants nothing.
- */
-
 internal const val SBX_PREFIX = "sbx:"
 internal const val SBX_AT = "sbx:at.read"
 internal const val SBX_ROUTER = "sbx:router:"
@@ -32,18 +11,12 @@ internal const val SBX_MAX_SHELL = 10
 internal const val SBX_MAX_NET = 10
 internal const val SBX_SHELL_MAX_LEN = 300
 
-/** What a plugin's header asks for: [caps] are the valid requests ("sbx:..."), [problems] the lines that were refused (they grant nothing). */
 internal class SandboxNeeds(val caps: List<String>, val problems: List<String>)
 
 private val NEEDS_DECL = Regex("^\\s*(?://+|/?\\*+|#)?\\s*@matchi-needs\\s+(\\S.*?)\\s*$")
 private val ROUTER_FIELD = Regex("^[A-Za-z0-9_]{1,60}$")
 private val NET_HOST = Regex("^[a-z0-9](?:[a-z0-9.-]{0,98}[a-z0-9])?$")
 
-/**
- * Reads the `@matchi-needs` lines from the first 80 lines of [code]. [shellProblem] is asked about every declared shell command and returns
- * a reason to refuse it (the caller passes shellDanger; it is a parameter so this file needs no other file). A shell command is matched
- * EXACTLY at run time: no arguments can be added to it.
- */
 internal fun sandboxNeeds(code: String, shellProblem: (String) -> String? = { null }): SandboxNeeds {
     var at = false
     val router = java.util.TreeSet<String>()
@@ -93,15 +66,12 @@ internal fun sandboxNeeds(code: String, shellProblem: (String) -> String? = { nu
     return SandboxNeeds(caps, problems)
 }
 
-/** The capability list stored with a plugin and compared on update: the sandbox permissions when it runs sandboxed, otherwise the text-search list. Both end with the plugin's uninstall commands ("unin:"); sandboxGrant ignores them, only "sbx:" entries grant anything. */
 internal fun effectiveCaps(code: String, hosts: List<String>, sandboxed: Boolean, shellProblem: (String) -> String? = { null }): List<String> =
     if (sandboxed) sandboxNeeds(code, shellProblem).caps + uninstallCaps(code) else pluginCaps(code, hosts)
 
-/** What the bridge may grant right now: the approved "sbx:" entries, and only while the file is exactly the approved one. */
 internal fun sandboxGrant(approvedCaps: List<String>?, integrity: String): List<String> =
     if (integrity == "ok") (approvedCaps ?: emptyList()).filter { it.startsWith(SBX_PREFIX) } else emptyList()
 
-/** One plain line for a sandbox permission, for the confirm dialog. */
 internal fun describeSandboxCap(cap: String): String = when {
     cap == SBX_AT -> "in the sandbox: reads the modem with read-only AT commands"
     cap.startsWith(SBX_ROUTER) -> "in the sandbox: reads router field " + cap.removePrefix(SBX_ROUTER)
@@ -110,13 +80,6 @@ internal fun describeSandboxCap(cap: String): String = when {
     else -> cap
 }
 
-/**
- * The host's own decision about one call a sandboxed plugin made through the page's bridge (POST /api/plugins/call). [grant] is
- * sandboxGrant(...) computed from the stored record AT THE TIME OF THE CALL, so a file that changed after the page loaded gets nothing.
- * Returns null when the call may run, otherwise the reason. [args] are the call's string arguments (at: one command, router.get: field
- * names, shell: one command). The page makes the same check first (plugin-sandbox.js, sbxAuthorize) so a refusal usually comes back early;
- * this one is the authority.
- */
 internal fun sandboxCallError(grant: List<String>, op: String, args: List<String>): String? = when (op) {
     "at" -> when {
         SBX_AT !in grant -> "Denied: \"at.read\" not declared."

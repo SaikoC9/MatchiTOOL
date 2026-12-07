@@ -7,6 +7,8 @@ import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.PowerManager
+import android.provider.Settings
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -19,12 +21,11 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 
-/** Home screen: quick links and the three access & security switches. */
 class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private var busy = false
     private var visible = false
-    private var blocked = false   // not a ZTE F50: only the "not supported" screen is shown
+    private var blocked = false
 
     private lateinit var hostPill: StatusPill
     private lateinit var webSub: TextView
@@ -33,7 +34,6 @@ class MainActivity : Activity() {
     private lateinit var rootSub: TextView
     private lateinit var rootBadge: TextView
 
-    // While the web host is still starting its scheme (https / http) is not final: keep the address line fresh until it is.
     private val staticTick = object : Runnable {
         override fun run() {
             refreshStatic()
@@ -63,7 +63,7 @@ class MainActivity : Activity() {
                 textSize = 16f; setTextColor(Color.WHITE); setPadding(dp(24), dp(48), dp(24), dp(24))
             }
             setContentView(ScrollView(this).apply { setBackgroundColor(Color.parseColor("#0B1220")); addView(msg) })
-            handler.postDelayed({ if (!isFinishing) finish() }, 5000)   // long enough to read the message, then the app closes
+            handler.postDelayed({ if (!isFinishing) finish() }, 5000)
             return
         }
 
@@ -106,6 +106,50 @@ class MainActivity : Activity() {
         handler.post(tick)
         handler.removeCallbacks(staticTick)
         handler.post(staticTick)
+        askPrompts()
+    }
+
+    private fun askPrompts() {
+        try {
+            InstallPending.takeConfirm()?.let { startActivity(it); return }
+            if (InstallPending.wantUnknown) {
+                InstallPending.wantUnknown = false
+                if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls())
+                    startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+                return
+            }
+            val exempt = (getSystemService(POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(packageName)
+            if (exempt) Prefs.setBatteryNeeded(this, false)
+            val req = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))
+            val list = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+            val step = BatteryAsk.step(exempt, Prefs.batteryNeeded(this), Prefs.batteryAsks(this), req.resolveActivity(packageManager) != null, list.resolveActivity(packageManager) != null)
+            if (step != BatteryAsk.Step.NONE) {
+                Prefs.bumpBatteryAsks(this)
+                startActivity(if (step == BatteryAsk.Step.REQUEST) req else list)
+                return
+            }
+            askUserModeSetup()
+        } catch (e: Exception) { Quiet.note("MainActivity.askPrompts", e) }
+    }
+
+    private fun askUserModeSetup() {
+        val userMode = Prefs.userMode(this)
+        val can = Build.VERSION.SDK_INT < 26 || packageManager.canRequestPackageInstalls()
+        val settings = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+        if (UnknownSourcesAsk.due(userMode, can, Prefs.unknownAsks(this), settings.resolveActivity(packageManager) != null)) {
+            Prefs.bumpUnknownAsks(this)
+            startActivity(settings)
+            return
+        }
+        if (!AdbWarmup.due(userMode, Prefs.adbAuthorized(this), Prefs.adbWarmups(this))) return
+        val app = applicationContext
+        Thread {
+            when (AdbInstall.probe(app.filesDir, AdbInstall.AUTH_WAIT_MS)) {
+                AdbInstall.State.READY -> Prefs.setAdbAuthorized(app, true)
+                AdbInstall.State.WAITING -> Prefs.bumpAdbWarmups(app)
+                AdbInstall.State.OFF -> {}
+            }
+        }.apply { name = "matchi-adb-warmup"; isDaemon = true; start() }
     }
 
     override fun onPause() {
@@ -115,8 +159,6 @@ class MainActivity : Activity() {
         handler.removeCallbacks(tick)
         handler.removeCallbacks(staticTick)
     }
-
-    // ---- building blocks -------------------------------------------------------------------------------
 
     private fun buildHeader(): View {
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -146,7 +188,7 @@ class MainActivity : Activity() {
                 intArrayOf(Color.parseColor("#1B86FF"), Color.parseColor("#0B63DB"))).apply { cornerRadius = Ui.dpf(this@MainActivity, 18f) }
             background = g
             elevation = Ui.dpf(this@MainActivity, 6f)
-        }   // information only: the F50 has no browser, so nothing here opens a page (the console is reached from another device)
+        }
         btn.addView(Ui.icon(this, R.drawable.ic_globe, Color.WHITE, 26))
         val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         t.addView(Ui.label(this, "Web console", 16f, Color.WHITE, true))
@@ -191,7 +233,7 @@ class MainActivity : Activity() {
         })
         group.addView(divider())
 
-        lanSub = Ui.label(this, "Trusted hotspot only · HTTP is unencrypted", 12.5f, Ui.muted)   // text is corrected by refreshStatic() once TLS state is known
+        lanSub = Ui.label(this, "Trusted hotspot only · HTTP is unencrypted", 12.5f, Ui.muted)
         val lanBadge = Ui.pill(this, "On", Ui.ok, Color.parseColor("#141E31"), Ui.innerStroke)
         setBadge(lanBadge, Ui.ok)
         group.addView(row(R.drawable.ic_network, Color.parseColor("#7DB4F2"), Color.parseColor("#14233D"), "LAN access", lanSub, lanBadge) {})
@@ -222,8 +264,6 @@ class MainActivity : Activity() {
         layoutParams = LinearLayout.LayoutParams(-1, dp(1)).apply { leftMargin = dp(66) }
     }
 
-    // ---- state -----------------------------------------------------------------------------------------
-
     /** Values that come from preferences, not from the modem. */
     private fun refreshStatic() {
         webSub.text = if (!Tls.ready) "Starting the web console…"
@@ -244,8 +284,6 @@ class MainActivity : Activity() {
         if (busy) return
         busy = true
         Thread {
-            // A tap on "Root access" is an explicit retry (e.g. root was just granted in the root manager): forget the
-            // 45 s denial cool-down first. The 60 s background tick never does, so it cannot make the manager prompt again.
             if (manual) RootShell.resetDenial()
             val up = HostControl.isHostUp()
             val root = try { RootShell.status(this) } catch (e: Exception) {
@@ -255,6 +293,7 @@ class MainActivity : Activity() {
                 busy = false
                 if (!visible || isFinishing) return@runOnUiThread
                 hostPill.set(if (up) "Host running" else "Host stopped", if (up) Ui.ok else Ui.bad)
+                Prefs.setUserMode(this, !root.granted)
                 rootBadge.text = if (root.granted) "Granted" else "Not granted"
                 setBadge(rootBadge, if (root.granted) Ui.ok else Ui.bad)
                 rootSub.text = if (root.granted) {
@@ -262,6 +301,7 @@ class MainActivity : Activity() {
                 } else {
                     root.detail.take(100) + " · Tap to retry"
                 }
+                if (!root.granted) askPrompts()
             }
         }.start()
     }

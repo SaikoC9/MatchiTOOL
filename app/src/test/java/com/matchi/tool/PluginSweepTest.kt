@@ -12,7 +12,7 @@ class PluginSweepTest {
         assertEquals(2_000L, SWEEP_TERM_WAIT_MS)          // wait 2 s between SIGTERM and SIGKILL
         assertEquals(50, SWEEP_MAX_CANDIDATES)            // cap
         assertEquals(15_000L, SWEEP_PROBE_TIMEOUT_MS)     // probe limit
-        assertTrue(SWEEP_PROBE_TIMEOUT_MS < STOP_TOTAL_MS) // the probe is separate from, and shorter than, the 60 s stop clock
+        assertTrue(SWEEP_PROBE_TIMEOUT_MS < STOP_TOTAL_MS)
         assertTrue(SWEEP_TERM_WAIT_MS < STOP_TOTAL_MS)
     }
 
@@ -34,7 +34,6 @@ class PluginSweepTest {
         assertEquals(1234, c.pid); assertEquals("tag", c.how)
     }
 
-    // ---- the tag ----
     @Test fun goodNamesGetTheTagPrefix() {
         assertEquals("export MATCHI_PLUGIN='Bypass_v65_17.js'; ", tagPrefix("Bypass_v65_17.js"))
         assertEquals("export MATCHI_PLUGIN='my-plugin.v2.html'; ", tagPrefix("  my-plugin.v2.html "))   // tracePluginName trims
@@ -63,32 +62,28 @@ class PluginSweepTest {
         assertEquals(cmd, tagCommand("bad name", cmd))
     }
 
-    // ---- the probe and its parser ----
     private fun probeOut(vararg lines: String) = lines.joinToString("\n") + "\n"
 
     @Test fun theProbeScriptOnlyReads() {
         val sc = sweepProbeScript()
         for (bad in listOf("kill", "rm ", "rm\n", "mv ", "chmod", "mkdir", "touch", ">>", "tee ", "reboot", "svc "))
             assertFalse("probe must not contain: $bad", sc.contains(bad))
-        // the only ">" allowed is the 2>/dev/null of a read; every other redirect is an input
         assertFalse(sc.replace("2>/dev/null", "").contains(">"))
         assertTrue(sc.contains("/proc/[0-9]*") && sc.contains("MATCHI_PLUGIN") && sc.contains("cut -c1-260"))
         assertTrue(sc.startsWith("echo \"MTSWEEP-SELF ") && sc.trimEnd().endsWith("\"MTSWEEP-END \$n\""))
     }
 
     @Test fun theProbeStartsNoProgramPerProcess() {
-        // device test (F50, 496 processes): the first version took 19 s (over the 15 s limit) because it started ~8 programs per process
         val sc = sweepProbeScript()
-        assertTrue(sc.contains("ps -A -o PID,ARGS"))                                       // one bulk read of every command line, from ps
-        assertFalse(sc.contains("grep -a -H '' /proc"))                                    // never a direct read of cmdline files (it hung tr on the MU300)
+        assertTrue(sc.contains("ps -A -o PID,ARGS"))
+        assertFalse(sc.contains("grep -a -H '' /proc"))
         assertFalse(sc.contains("\$T grep -a -H ''"))                                      // and no grep over cmdline files
         assertTrue(sc.contains("grep -a -o -H -E") && sc.contains("/proc/[0-9]*/environ")) // one bulk read of every environ (the tag)
-        // device test 2026-11-13: a per-process search in one big string (the owner list) made the loop take 28 s; it must not come back
         assertFalse(sc.contains("stat -c")); assertFalse(sc.contains("\${U#")); assertFalse(sc.contains("\${x%%"))
         for (perProcess in listOf("cat \$d", "stat -c %u \$d", "<\$d/cmdline", "<\$d/environ"))
             assertFalse("per-process program: $perProcess", sc.contains(perProcess))
-        assertTrue(sc.contains("<<${SWEEP_LINE_PREFIX}_EOF"))                              // the loop runs in the main shell, so the count survives
-        assertTrue(sc.contains("_EOF\nflush\n"))                                          // the last process is written before the pidfile lines and END
+        assertTrue(sc.contains("<<${SWEEP_LINE_PREFIX}_EOF"))
+        assertTrue(sc.contains("_EOF\nflush\n"))
     }
 
     @Test fun parserCutsLongArgsAtTheLimit() {
@@ -154,11 +149,9 @@ class PluginSweepTest {
         assertTrue(r.complete); assertEquals("a.js", r.procs[0].tagged); assertEquals("sh x", r.procs[0].args)
     }
 
-    // ---- candidate rules ----
     private fun pr(pid: Int, ppid: Int, args: String, tag: String? = null, start: String = "100") = SweepProc(pid, ppid, start, 0, args, tag)
     private fun probeOf(vararg ps: SweepProc, self: Int? = 900, complete: Boolean = true) = SweepProbe(ps.toList(), self, complete, 0)
 
-    /** init, the app (500), its root session (600 -> su), the sweep's own chain (700 su -> 900 sh), a kernel thread and the sweep's child. */
     private fun base(): Array<SweepProc> = arrayOf(
         pr(1, 0, "/init"), pr(2, 0, ""), pr(3, 2, ""), pr(500, 1, "com.matchi.tool"),
         pr(600, 500, "su"), pr(700, 600, "su -c sh"), pr(900, 700, "sh"), pr(901, 900, "cat /proc/1/stat"),
@@ -214,7 +207,7 @@ class PluginSweepTest {
     @Test fun neverKillCoversSelfParentsChildrenInitKernelAndApp() {
         val never = sweepNeverKill(base().toList() + listOf(pr(950, 500, "sh"), pr(951, 500, "sh /data/local/x/beat.sh"), pr(952, 500, "su")), 900)
         for (pid in listOf(900, 700, 600, 500, 901, 1, 2, 3, 950, 952)) assertTrue("never: $pid", pid in never)
-        assertFalse(951 in never)                        // a plugin's own job below the app is NOT protected
+        assertFalse(951 in never)
     }
 
     @Test fun neverKillSurvivesALoopAndAMissingParent() {
@@ -227,7 +220,7 @@ class PluginSweepTest {
     @Test fun tagIsFoundAndStrongest() {
         val r = run(listOf(pr(1234, 1, "sh /data/local/x/beat.sh", PL, "88123"), pr(1300, 1, "sleep 99", PL)), pidfiles = mapOf("/data/local/x/beat.pid" to 1234))
         assertEquals(listOf(1234, 1300), pids(r))
-        assertEquals(listOf(SWEEP_HOW_TAG, SWEEP_HOW_TAG), r.candidates.map { it.how })   // a process matching several ways gets the strongest only
+        assertEquals(listOf(SWEEP_HOW_TAG, SWEEP_HOW_TAG), r.candidates.map { it.how })
         assertEquals("88123", r.candidates[0].start); assertEquals("sh /data/local/x/beat.sh", r.candidates[0].args)
         assertTrue(r.complete); assertFalse(r.overCap); assertEquals(2, r.found); assertTrue(r.notes.isEmpty()); assertTrue(r.notStopped.isEmpty())
     }
@@ -236,10 +229,10 @@ class PluginSweepTest {
         val pf = mapOf("/data/local/x/beat.pid" to 2000)
         val ok = run(listOf(pr(2000, 1, "sh /data/local/x/beat.sh")), pidfiles = pf)
         assertEquals(listOf(SWEEP_HOW_PIDFILE), ok.candidates.map { it.how })
-        val reused = run(listOf(pr(2000, 1, "/system/bin/logcat -b all")), pidfiles = pf)    // PID reuse: the stale PID is another program
+        val reused = run(listOf(pr(2000, 1, "/system/bin/logcat -b all")), pidfiles = pf)
         assertTrue(reused.candidates.isEmpty())
         val notLedger = run(listOf(pr(2000, 1, "sh /data/local/x/beat.sh")), pidfiles = mapOf("/data/local/other.pid" to 2000))
-        assertEquals(listOf(SWEEP_HOW_CMDLINE), notLedger.candidates.map { it.how })     // the pidfile is not the plugin's, so only the command line fits
+        assertEquals(listOf(SWEEP_HOW_CMDLINE), notLedger.candidates.map { it.how })
         val one = run(listOf(pr(1, 0, "/init")), pidfiles = mapOf("/data/local/x/beat.pid" to 1))
         assertTrue(one.candidates.isEmpty())
     }
@@ -260,7 +253,6 @@ class PluginSweepTest {
     }
 
     @Test fun childrenOfAListedProcessAreCoveredByIt() {
-        // the F50 loop job: a shell that starts a new "sleep 30" every 30 s; only the shell is listed, and the hash does not change with the child
         val a = run(listOf(pr(3100, 1, "sh -c while :; do date > /data/local/x/beat.txt; sleep 30; done", PL), pr(3101, 3100, "sleep 30", PL)))
         val b = run(listOf(pr(3100, 1, "sh -c while :; do date > /data/local/x/beat.txt; sleep 30; done", PL), pr(3150, 3100, "sleep 30", PL)))
         assertEquals(listOf(3100), pids(a)); assertEquals(1, a.found)
@@ -315,19 +307,16 @@ class PluginSweepTest {
         assertEquals(listOf(1234), pids(r)); assertTrue(r.notStopped.isEmpty())
     }
 
-    // ---- F1: what a guarded process started is covered by the guard (device test D, F50, 2026-11-13) ----
     private val SHARED = mapOf("new.js" to listOf("/data/local/x/beat.sh"))                 // the NEW copy uses the same script
     private val GUARDED_LEDGER = listOf("/data/local/x/beat.sh")
 
     @Test fun aChildOfAGuardedProcessIsNotACandidate() {
-        // the loop is left running on purpose; its tagged "sleep 5" child must not be listed or ended (the loop would start a new one)
         val r = run(listOf(pr(1234, 1, "sh /data/local/x/beat.sh", PL), pr(1235, 1234, "sleep 5", PL)), ledger = GUARDED_LEDGER, others = SHARED)
         assertTrue(pids(r).toString(), r.candidates.isEmpty()); assertEquals(0, r.found)
         assertEquals(1, r.notStopped.size); assertTrue(r.notStopped[0], r.notStopped[0].contains("1234") && r.notStopped[0].contains("also used by new.js"))
     }
 
     @Test fun aRespawnedChildUnderAGuardedParentChangesNothing() {
-        // the re-scan after the stop sees a NEW child (other PID, other start time): the result must be the same as before the stop
         val first = run(listOf(pr(1234, 1, "sh /data/local/x/beat.sh", PL), pr(1235, 1234, "sleep 5", PL, "200")), ledger = GUARDED_LEDGER, others = SHARED)
         val again = run(listOf(pr(1234, 1, "sh /data/local/x/beat.sh", PL), pr(1399, 1234, "sleep 5", PL, "950")), ledger = GUARDED_LEDGER, others = SHARED)
         assertTrue(again.candidates.isEmpty()); assertEquals(first.found, again.found); assertEquals(first.notStopped, again.notStopped)
@@ -342,7 +331,6 @@ class PluginSweepTest {
     }
 
     @Test fun aGuardedChildIsListedOnceUnderItsGuardedParent() {
-        // the child names the shared script too: it would be a second notStopped line, but the parent's line already covers it
         val r = run(listOf(pr(1234, 1, "sh /data/local/x/beat.sh", PL), pr(1235, 1234, "sh /data/local/x/beat.sh again", PL)),
             ledger = GUARDED_LEDGER, others = SHARED)
         assertTrue(r.candidates.isEmpty()); assertEquals(1, r.notStopped.size); assertTrue(r.notStopped[0].contains("1234"))
@@ -360,26 +348,22 @@ class PluginSweepTest {
     }
 
     @Test fun aParentThatBelongsToAnotherPluginCoversNothing() {
-        // the parent is tagged with another plugin, so this plugin does not claim it and it is not "guarded" here; the child is this plugin's
         val r = run(listOf(pr(1234, 1, "sh /data/local/x/beat.sh", "other.js"), pr(1235, 1234, "sleep 5", PL)), ledger = GUARDED_LEDGER, others = SHARED)
         assertEquals(listOf(1235), pids(r)); assertTrue(r.notStopped.isEmpty())
     }
 
     @Test fun aParentThePluginDoesNotClaimCoversNothing() {
-        // a shell that names the shared script but has no tag and no ledger match for this plugin is nobody's here: its tagged child stays listed
         val r = run(listOf(pr(1234, 1, "sh /data/local/zzz/other.sh /data/local/x/beat.sh"), pr(1235, 1234, "sleep 5", PL)),
             ledger = listOf("/data/local/y/none.sh"), others = SHARED)
         assertEquals(listOf(1235), pids(r)); assertTrue(r.notStopped.isEmpty())
     }
 
     @Test fun initIsNeverAGuardedAncestor() {
-        // every orphan has PID 1 as parent; a guarded process whose parent is 1 must not make 1 "guarded"
         val r = run(listOf(pr(1234, 1, "sh /data/local/x/beat.sh", PL), pr(1500, 1, "sleep 9", PL)), ledger = GUARDED_LEDGER, others = SHARED)
         assertEquals(listOf(1500), pids(r))
     }
 
     @Test fun aLoopInTheParentChainEndsTheWalk() {
-        // a cyclic PPID chain (bad probe data, cannot happen on a real system) must not hang the walk; the guarded parent still gets its line
         val r = run(listOf(pr(1234, 1, "sh /data/local/x/beat.sh", PL), pr(1600, 1601, "sleep 1", PL), pr(1601, 1600, "sleep 2", PL)),
             ledger = GUARDED_LEDGER, others = SHARED)
         assertEquals(1, r.notStopped.size); assertTrue(r.notStopped[0].contains("1234"))
@@ -416,7 +400,6 @@ class PluginSweepTest {
         assertTrue(r.candidates.isEmpty()); assertTrue(r.complete); assertEquals(0, r.found); assertTrue(r.notes.isEmpty())
     }
 
-    // ---- the data for the dialog ----
     @Test fun probeWithoutPidfilesIsUnchanged() {
         assertEquals(sweepProbeScript(), sweepProbeScript(emptyList()))
         assertFalse(sweepProbeScript().contains("MTSWEEP-PID"))
@@ -499,7 +482,7 @@ class PluginSweepTest {
         val again = buildSweepView(PL, true, ShellResult(true, pidfileOut), LEDGER, emptyMap())
         assertEquals(v.hash, again.hash)                                                      // same run, same hash
         val moved = buildSweepView(PL, true, ShellResult(true, pidfileOut.replace("|500|", "|777|")), LEDGER, emptyMap())
-        assertFalse(v.hash == moved.hash)                                                     // a new start time (reused PID) is a different plan
+        assertFalse(v.hash == moved.hash)
     }
 
     @Test fun viewCleanRunWithNothingFoundHasNoHash() {
@@ -517,7 +500,7 @@ class PluginSweepTest {
     @Test fun viewSharedGuardAndCutOutput() {
         val others = mapOf("new.js" to listOf("/data/local/x/beat.sh"))
         val v = buildSweepView(PL, true, ShellResult(true, pidfileOut), LEDGER, others)
-        assertEquals(listOf(2001), v.result.candidates.map { it.pid })   // 2000 is only matched by a path the other plugin uses: left alone
+        assertEquals(listOf(2001), v.result.candidates.map { it.pid })
         val tagged = pidfileOut.replace("MTSWEEP|2001|1|501|0|beat.js|sleep 99", "MTSWEEP|2001|1|501|0|beat.js|sh /data/local/x/beat.sh")
         val g = buildSweepView(PL, true, ShellResult(true, tagged), LEDGER, others)
         assertTrue(g.result.candidates.isEmpty()); assertEquals(1, g.result.notStopped.size); assertEquals("", g.hash)   // a tagged one is listed as not stopped

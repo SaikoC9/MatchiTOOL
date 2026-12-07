@@ -73,7 +73,7 @@ class SessionCookieTest {
         assertTrue(c.contains("; SameSite=Strict"))
         assertTrue(c.contains("; Path=/api"))
         assertFalse(c.contains("Secure"))
-        assertFalse(c.contains("Max-Age"))   // a session cookie; the host ends the session
+        assertFalse(c.contains("Max-Age"))
         assertFalse(c.contains("Domain"))
     }
 

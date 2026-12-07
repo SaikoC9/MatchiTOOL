@@ -6,14 +6,12 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The kill script, the sweep step of a stop (runSweepStop), and how it folds into verify and the report. Pure; the shell is faked. */
 private const val SR_PL = "beat.js"
 private val SR_LEDGER = listOf("/data/local/x", "/data/local/x/beat.sh", "/data/local/x/beat.pid")
 
 private fun srCand(pid: Int, start: String = "501", how: String = "tag", args: String = "sleep 99") = SweepCandidate(pid, start, how, args)
 private fun srOut(vararg lines: String) = lines.joinToString("\n") + "\n"
 private fun srProc(pid: Int, start: String, tag: String, args: String) = "MTSWEEP|$pid|1|$start|0|$tag|$args"
-/** A probe output: the sweep's own shell (PID 900) plus [procs]. */
 private fun srProbe(vararg procs: String) = srOut("MTSWEEP-SELF 900", "MTSWEEP|900|1|9|0||sh", *procs, "MTSWEEP-END ${procs.size + 1}")
 private fun srView(output: String, others: Map<String, List<String>> = emptyMap()) = buildSweepView(SR_PL, true, ShellResult(true, output), SR_LEDGER, others)
 private val SR_ONE = srProc(2001, "501", SR_PL, "sleep 99")
@@ -21,7 +19,6 @@ private val SR_CLEAN = ShellResult(true, srProbe())
 
 private class SrClock(var t: Long = 0L) { fun now() = t }
 
-/** A fake root shell: the kill script (it contains "kill -STOP") and the probe (everything else) are told apart by their text. */
 private class SrFake(val clock: SrClock, val kill: ShellResult = ShellResult(true, ""), val probes: List<ShellResult> = listOf(SR_CLEAN), val killCost: Long = 0L, val probeCost: Long = 0L, val boom: Boolean = false) {
     val calls = ArrayList<Pair<String, Long>>()
     var probeIdx = 0
@@ -42,7 +39,7 @@ class PluginSweepKillScriptTest {
     @Test fun fixedNumbers() {
         assertEquals(6_000L, SWEEP_MIN_MS)
         assertEquals(20_000L, SWEEP_KILL_TIMEOUT_MS)
-        assertTrue(SWEEP_MIN_MS > SWEEP_TERM_WAIT_MS)            // the wait must fit in the time the step needs
+        assertTrue(SWEEP_MIN_MS > SWEEP_TERM_WAIT_MS)
         assertTrue(SWEEP_KILL_TIMEOUT_MS <= 30_000L)             // stays out of the \"long\" root slots
     }
 
@@ -74,7 +71,7 @@ class PluginSweepKillScriptTest {
         val stop1 = s.indexOf("kill -STOP"); val term = s.indexOf("kill -TERM"); val cont = s.indexOf("kill -CONT")
         val wait = s.indexOf("sleep 2"); val stop2 = s.lastIndexOf("kill -STOP"); val kill = s.indexOf("kill -KILL")
         assertTrue(stop1 in 0 until term)                        // frozen before anything is told to end
-        assertTrue(term < cont)                                  // a stopped process never acts on SIGTERM, so it is continued after it
+        assertTrue(term < cont)
         assertTrue(cont < wait)
         assertTrue(wait < stop2)                                 // a respawned child is frozen again ...
         assertTrue(stop2 < kill)                                 // ... before SIGKILL
@@ -82,13 +79,12 @@ class PluginSweepKillScriptTest {
     }
 
     @Test fun itStartsNoProgramPerProcess() {
-        // device test (F50, 490 entries in /proc): "$(cat $d/stat)" for every process, three times over, ran into the 20 s limit
         val s = sweepKillScript(listOf(srCand(2001)))!!
         assertTrue(s.contains("cat /proc/[0-9]*/stat"))                  // ONE cat for every stat file
         assertEquals(1, Regex("cat /proc/\\[0-9\\]\\*/stat").findAll(s).count())
         for (perProcess in listOf("for d in /proc", "cat \$d", "\$d/stat"))
             assertFalse("per-process program: $perProcess", s.contains(perProcess))
-        assertTrue(s.contains("<<MTKILL_EOF"))                           // the walk runs in the main shell, so its result survives
+        assertTrue(s.contains("<<MTKILL_EOF"))
     }
 
     @Test fun itNeverTakesItselfItsParentsInitKernelOrTheApp() {
@@ -101,7 +97,7 @@ class PluginSweepKillScriptTest {
 
     @Test fun itChecksPidStartTimeAndStateAgainRightBeforeActing() {
         val s = sweepKillScript(listOf(srCand(2001)))!!
-        assertTrue(s.contains("[ \"\${20}\" != \"\$st\" ]"))      // field 22 of /proc/PID/stat, the same one the probe printed
+        assertTrue(s.contains("[ \"\${20}\" != \"\$st\" ]"))
         assertTrue(s.contains("MTKILL|\$p|changed")); assertTrue(s.contains("MTKILL|\$p|gone"))
         assertTrue(s.contains("Z*|X*"))                          // a zombie is not alive
     }
@@ -124,8 +120,8 @@ class PluginSweepKillScriptTest {
         val v = srView(srProbe(SR_ONE))
         assertEquals(64, v.hash.length)
         assertTrue(sweepHashMatches(v.hash, v))
-        assertFalse(sweepHashMatches("", v))                                       // the page saw nothing, the scan finds something: refuse
-        assertFalse(sweepHashMatches(v.hash, srView(srProbe())))                     // it ended meanwhile: the person saw a different list
+        assertFalse(sweepHashMatches("", v))
+        assertFalse(sweepHashMatches(v.hash, srView(srProbe())))
         assertFalse(sweepHashMatches(v.hash, srView(srProbe(srProc(2001, "502", SR_PL, "sleep 99")))))   // same PID, new start time = a reused PID
         val unchecked = buildSweepView(SR_PL, false, null, SR_LEDGER, emptyMap())
         assertTrue(sweepHashMatches("", unchecked)); assertFalse(sweepHashMatches(v.hash, unchecked))
@@ -217,13 +213,13 @@ class PluginSweepRunTest {
     }
 
     @Test fun theTotalRunningOutBeforeTheKillKeepsEverythingAndSaysSo() {
-        val clock = SrClock(55_000L)                                 // 5 s left, the step needs SWEEP_MIN_MS = 6 s
+        val clock = SrClock(55_000L)
         val f = SrFake(clock, probes = listOf(ShellResult(true, srProbe(SR_ONE))))
         val r = srGo(srView(srProbe(SR_ONE)), f)
-        assertTrue(f.killCalls().isEmpty())                        // nothing is started that could be cut off while processes are frozen
+        assertTrue(f.killCalls().isEmpty())
         assertTrue(r.killLog.single().startsWith("NOT RUN: end PID 2001"))
         assertTrue(r.notChecked.any { it.startsWith("sweep did not run") && it.contains("60 s") })
-        assertEquals(listOf("process not stopped: PID 2001 sleep 99 (found by tag)"), r.leftovers)   // listed once, the rescan does not repeat it
+        assertEquals(listOf("process not stopped: PID 2001 sleep 99 (found by tag)"), r.leftovers)
         assertTrue(r.rescanRan); assertFalse(r.clean)
     }
 
@@ -267,7 +263,7 @@ class PluginSweepRunTest {
         val r = runSweepStop(SR_PL, view, 60_000L, 0L, f.clock::now,
             { s, ms -> if (s.contains("kill -STOP") && seen.killsBeforeExec < 0) seen.killsBeforeExec = order.size; f.exec(s, ms) },
             SR_LEDGER, emptyMap(), { order.add("kill:$it") }, { order.add("probe:$it") })
-        assertEquals(2, seen.killsBeforeExec)                      // both audit lines were written before the script started
+        assertEquals(2, seen.killsBeforeExec)
         assertEquals(listOf("kill:sweep end PID 2001 (tag) sleep 99", "kill:sweep end PID 2002 (tag) sleep 98"), order.take(2))
         assertEquals(3, order.size); assertTrue(order[2].startsWith("probe:")); assertTrue(r.clean)
     }
@@ -293,7 +289,7 @@ class PluginSweepRunTest {
         val r = srGo(srView(srProbe(SR_ONE, shared), others), f, others)
         assertTrue(f.killCalls()[0].first.contains("'2001:501'")); assertFalse(f.killCalls()[0].first.contains("2002"))   // the shared one is never in the script
         assertTrue(r.notChecked.any { it.startsWith("not stopped: PID 2002") && it.contains("also used by new.js") })
-        assertTrue(r.clean)                                        // the rescan also leaves it alone: it is not this plugin's to stop
+        assertTrue(r.clean)
     }
 
     @Test fun aCutFirstScanIsNamedButStillLists() {
@@ -315,7 +311,7 @@ class PluginSweepVerifyAndReportTest {
 
     @Test fun stopModeRunsForAFoundProcessEvenWithoutHeaders() {
         val p = plan()
-        assertEquals(StopMode.NONE, stopMode(true, false, p))                  // nothing declared, nothing found: as before
+        assertEquals(StopMode.NONE, stopMode(true, false, p))
         assertEquals(StopMode.NONE, stopMode(true, false, p, 0))
         assertEquals(StopMode.RUN, stopMode(true, false, p, 1))                // found processes make it a stop
         assertEquals(StopMode.NONE, stopMode(false, false, p, 3))              // no "stop" flag: never
@@ -333,7 +329,6 @@ class PluginSweepVerifyAndReportTest {
     @Test fun aCleanRescanIsTheCheckForAPluginThatDeclaredNone() {
         val p = plan(withCmd); val v = withSweepVerify(base(p), sweep())
         assertTrue(v.checkRan); assertTrue(v.checkPassed); assertTrue(v.leftovers.isEmpty()); assertEquals(1, v.declared)
-        // without the sweep the rule is unchanged: nothing verified = never success
         assertFalse(base(p).checkRan); assertFalse(base(p).checkPassed)
     }
 
@@ -412,7 +407,7 @@ class PluginSweepVerifyAndReportTest {
         val r = stopReport(p, ok(p), base(p))
         assertTrue(r.success); assertEquals("ok: echo one", r.log)
         val noCheck = plan(withCmd)
-        assertFalse(stopReport(noCheck, ok(noCheck), base(noCheck)).success)        // commands but nothing verified is never success
+        assertFalse(stopReport(noCheck, ok(noCheck), base(noCheck)).success)
     }
 
     @Test fun rootMissingReportKeepsTheShownProcessesAsNotStopped() {
@@ -422,5 +417,36 @@ class PluginSweepVerifyAndReportTest {
         val r = stopReport(p, off, StopVerify.NOT_RUN, "Could not stop: root not available", s)
         assertFalse(r.success); assertTrue(r.log.startsWith("Could not stop: root not available"))
         assertTrue(r.notChecked.contains("not stopped (root not available): PID 2001 sleep 99"))
+    }
+}
+
+class PluginSweepUserTest {
+    private fun user(output: String) = buildSweepView(SR_PL, true, ShellResult(true, output), SR_LEDGER, emptyMap(), user = true)
+
+    @Test fun rootViewIsNotMarkedUser() {
+        assertFalse(srView(srProbe()).user)
+    }
+
+    @Test fun userViewIsCheckedAndMarked() {
+        val v = user(srProbe(SR_ONE))
+        assertTrue(v.checked); assertTrue(v.user); assertEquals(1, v.result.found)
+        assertEquals(srView(srProbe(SR_ONE)).hash, v.hash)
+    }
+
+    @Test fun stopNotesTheUserScope() {
+        val f = SrFake(SrClock(), kill = ShellResult(true, srOut("MTKILL|2001|ended", "MTKILL-END")))
+        val r = srGo(user(srProbe(SR_ONE)), f)
+        assertTrue(r.clean)
+        assertTrue(r.notChecked.contains("processes: $SWEEP_USER_NOTE"))
+    }
+
+    @Test fun rootStopHasNoUserNote() {
+        val r = srGo(srView(srProbe()), SrFake(SrClock()))
+        assertFalse(r.notChecked.any { it.contains(SWEEP_USER_NOTE) })
+    }
+
+    @Test fun userTimeoutIsNamedAsTimeout() {
+        val v = buildSweepView(SR_PL, true, ShellResult(false, "[timed out after 15s]"), SR_LEDGER, emptyMap(), user = true)
+        assertFalse(v.checked); assertTrue(v.result.notes[0].contains("in time"))
     }
 }

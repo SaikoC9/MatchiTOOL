@@ -1,18 +1,3 @@
-// sendat: send one AT command to the modem and print the reply.
-//
-// Drop-in for the UFI-TOOLS binary as MatchiTOOL calls it:
-//
-//	sendat -n <0|1> -c '<AT command>'
-//
-// Source is in this repository, stdlib only, built by .github/workflows/build-sendat.yml.
-//
-// The modem device is NOT guessed silently. Order of lookup for a slot:
-//  1. -d /dev/xxx
-//  2. env SENDAT_DEV0 / SENDAT_DEV1
-//  3. /data/local/matchitool/sendat.conf  (lines like "0=/dev/stty_lte0")
-//  4. first existing path of defaultDevices (a guess list, see README)
-//
-// Run `sendat -probe` as root on the device to see which port answers "AT".
 package main
 
 import (
@@ -34,10 +19,6 @@ const (
 	confPath = "/data/local/matchitool/sendat.conf"
 )
 
-// Guess list, per SIM slot. Verify with -probe on the real device, then pin the answer in sendat.conf.
-// Slot 0 starts with /dev/stty_nr6 on purpose: on the F50 stty_nr0..5 belong to urild (the RIL, see knownHeld), nr6 is free, so a plain
-// "sendat -n 0 -c AT" works without a sendat.conf and without touching a port the RIL reads. The held nr0 stays last, only as a fallback
-// for a device that has no nr6. Slot 1 has no stty_nr1 on purpose: the F50 has one SIM slot, and stty_nr1 is held by urild (the RIL), so "-n 1" must say "no modem AT device found for slot 1" instead of writing to the RIL.
 var defaultDevices = map[int][]string{
 	0: {"/dev/stty_nr6", "/dev/stty_lte0", "/dev/smd11", "/dev/smd7", "/dev/ttyUSB2", "/dev/stty_nr0"},
 	1: {"/dev/stty_lte1", "/dev/smd8", "/dev/ttyUSB3"},
@@ -93,8 +74,6 @@ func run(args []string, out, errw *os.File) int {
 	}
 }
 
-// ---------- device lookup ----------
-
 func readConf() map[int]string {
 	m := map[int]string{}
 	b, err := os.ReadFile(confPath)
@@ -136,10 +115,6 @@ func resolve(slot int, override string) (string, error) {
 	return "", fmt.Errorf("no modem AT device found for slot %d (run: sendat -probe, then set %s)", slot, confPath)
 }
 
-// Ports that other processes own on the F50 (read from /proc on the device, 16 Nov 2026): urild (the RIL) holds stty_nr0..5,
-// cplog_svc holds stty_nr28 and engpc holds stty_nr31. Writing "AT" to a port the RIL is reading can confuse it; after a probe
-// plus a radio restart the F50 lost mobile data (sipa_eth0 stayed down). The probe therefore skips them unless -all is given.
-// This fixed list is only the fallback: findHolders asks /proc who really has a port open right now.
 func knownHeld() map[string]string {
 	m := map[string]string{"/dev/stty_nr28": "cplog_svc", "/dev/stty_nr31": "engpc"}
 	for i := 0; i <= 5; i++ {
@@ -148,9 +123,6 @@ func knownHeld() map[string]string {
 	return m
 }
 
-// findHolders maps a /dev path to "name (pid N)" for every other process that has it open. It reads procDir/<pid>/fd, which needs
-// root for other users' processes; without it the map is just smaller and knownHeld still applies. self is skipped, and so is
-// another sendat (our own tool, which takes the flock on the port, is not a reason to leave a port alone).
 func findHolders(procDir string, self int) map[string]string {
 	m := map[string]string{}
 	ents, err := os.ReadDir(procDir)
@@ -187,7 +159,6 @@ func findHolders(procDir string, self int) map[string]string {
 	return m
 }
 
-// skipReason says why a port must not be probed; "" means it is fine to probe.
 func skipReason(path string, holders, known map[string]string) string {
 	if h, ok := holders[path]; ok {
 		return "held by " + h
@@ -200,8 +171,6 @@ func skipReason(path string, holders, known map[string]string) string {
 
 type sendFn func(path, cmd string, timeout time.Duration) (string, status, error)
 
-// probeList tries "AT" on every existing port in paths that is not held by another process (all=true tries those too).
-// It returns how many answered OK and how many were skipped.
 func probeList(out io.Writer, paths []string, holders, known map[string]string, all bool, send sendFn) (found, skipped int) {
 	for _, p := range paths {
 		if _, err := os.Stat(p); err != nil {
@@ -235,7 +204,6 @@ func runProbe(out io.Writer, all bool) int {
 			paths = append(paths, p)
 		}
 	}
-	// Only likely AT ports are touched: writing to unrelated smd ports (diag, gps...) is not something to do blindly.
 	g, _ := filepath.Glob("/dev/stty_*")
 	sort.Strings(g)
 	for _, p := range g {
@@ -258,9 +226,6 @@ func runProbe(out io.Writer, all bool) int {
 	return 0
 }
 
-// ---------- AT exchange ----------
-
-// stageErr says which step of the exchange failed, so "open", "write" and "read" are no longer one message.
 type stageErr struct {
 	stage string
 	err   error
@@ -269,8 +234,6 @@ type stageErr struct {
 func (e *stageErr) Error() string { return e.stage + " failed: " + e.err.Error() }
 func (e *stageErr) Unwrap() error { return e.err }
 
-// wouldBlock: a non-blocking read with nothing to read. Unisoc sipc ports (/dev/stty_nr*) report this as ENODATA
-// instead of EAGAIN; treating it as a fatal error made every port look dead on the F50 (probe, 16 Nov 2026).
 func wouldBlock(err error) bool {
 	return err == syscall.EAGAIN || err == syscall.EINTR || err == syscall.ENODATA
 }
@@ -283,12 +246,11 @@ const (
 	statusError
 )
 
-// finalLine reports whether a trimmed line ends an AT reply, and how.
 func finalLine(t string) (bool, status) {
 	switch {
 	case t == "OK":
 		return true, statusOK
-	case t == ">": // prompt of AT+CMGS and friends: the caller sends the body next
+	case t == ">":
 		return true, statusOK
 	case t == "ERROR", t == "NO CARRIER", t == "NO DIALTONE", t == "BUSY", t == "NO ANSWER", t == "ABORTED",
 		strings.HasPrefix(t, "+CME ERROR"), strings.HasPrefix(t, "+CMS ERROR"):
@@ -297,7 +259,6 @@ func finalLine(t string) (bool, status) {
 	return false, statusTimeout
 }
 
-// complete scans a reply received so far for a final result code.
 func complete(resp string) (bool, status) {
 	resp = strings.ReplaceAll(resp, "\r", "\n")
 	for _, l := range strings.Split(resp, "\n") {
@@ -312,7 +273,6 @@ func complete(resp string) (bool, status) {
 	return false, statusTimeout
 }
 
-// clean drops the echoed command and blank lines and normalises line endings to \n.
 func clean(resp, cmd string) string {
 	resp = strings.ReplaceAll(resp, "\r\n", "\n")
 	resp = strings.ReplaceAll(resp, "\r", "\n")
@@ -335,7 +295,7 @@ func clean(resp, cmd string) string {
 func setRaw(fd int) {
 	var t syscall.Termios
 	if _, _, e := syscall.Syscall(syscall.SYS_IOCTL, uintptr(fd), uintptr(syscall.TCGETS), uintptr(unsafe.Pointer(&t))); e != 0 {
-		return // not a tty (smd and some stty nodes): nothing to configure
+		return
 	}
 	t.Iflag &^= syscall.IGNBRK | syscall.BRKINT | syscall.PARMRK | syscall.ISTRIP | syscall.INLCR | syscall.IGNCR | syscall.ICRNL | syscall.IXON
 	t.Oflag &^= syscall.OPOST
@@ -347,8 +307,6 @@ func setRaw(fd int) {
 	syscall.Syscall(syscall.SYS_IOCTL, uintptr(fd), uintptr(syscall.TCSETS), uintptr(unsafe.Pointer(&t)))
 }
 
-// sendOn writes cmd+CR to path and reads until a final result code or the timeout. It holds an exclusive flock so two
-// sendat processes (live signal poller, a plugin, the IMEI keeper) do not interleave on the same port.
 func sendOn(path, cmd string, timeout time.Duration) (string, status, error) {
 	fd, err := syscall.Open(path, syscall.O_RDWR|syscall.O_NOCTTY|syscall.O_NONBLOCK, 0)
 	if err != nil {
@@ -364,7 +322,7 @@ func sendOn(path, cmd string, timeout time.Duration) (string, status, error) {
 			break
 		}
 		if err != syscall.EWOULDBLOCK && err != syscall.EAGAIN {
-			break // flock unsupported on this node: carry on unlocked
+			break
 		}
 		if time.Now().After(deadline) {
 			return "", statusTimeout, fmt.Errorf("port %s is busy", path)
@@ -374,7 +332,7 @@ func sendOn(path, cmd string, timeout time.Duration) (string, status, error) {
 	defer syscall.Flock(fd, syscall.LOCK_UN)
 
 	buf := make([]byte, 4096)
-	for { // drop stale bytes (unsolicited codes) so they are not mistaken for this reply
+	for {
 		n, err := syscall.Read(fd, buf)
 		if n <= 0 || err != nil {
 			break

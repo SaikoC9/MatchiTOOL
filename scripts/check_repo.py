@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Repository consistency checks that are about facts, not code shape:
-  1. The version lives in version.properties only. Gradle reads it, the page's PAGE_VERSION matches it, the README and the top
-     CHANGELOG entry name it, and the release workflow reads it from there.
-  2. The README's count and list of built-in tools equals the tools embedded in the page.
-  3. Every bundled executable (assets/bin) has its SHA-256 written in NOTICE.md, so a changed binary cannot slip in unnoticed.
-  4. A doc that says "Current for X" in its first lines names the version in version.properties."""
+"""Repository consistency checks that are about facts, not code shape:"""
 import hashlib, re, sys
 from pathlib import Path
 
@@ -13,7 +8,6 @@ errors = []
 def need(cond, msg):
     if not cond: errors.append(msg)
 
-# ---- 1. version ----
 props = (root / 'version.properties').read_text()
 name = re.search(r'^VERSION_NAME=(\S+)$', props, re.M); code = re.search(r'^VERSION_CODE=(\d+)$', props, re.M)
 need(name and code, 'version.properties needs VERSION_NAME=... and VERSION_CODE=...')
@@ -33,7 +27,6 @@ if name and code:
     if rel.is_file():
         need('version.properties' in rel.read_text(), 'release.yml must read the version from version.properties')
 
-# ---- 2. built-in tools ----
 html = (root / 'app/src/main/assets/web/index.html').read_text()
 embedded = [n for n in re.findall(r'<script type="text/plain" class="webtool" data-name="([^"]+)">', html)]
 norm = lambda s: re.sub(r'[^a-z0-9]', '', re.sub(r'\.js$', '', s.lower()))
@@ -51,14 +44,12 @@ if lm:
 else:
     errors.append('README.md must list the built-in tools in the form "built-in tools (A, B, and C)"')
 
-# ---- 3. bundled executables ----
 notice = (root / 'NOTICE.md').read_text()
 for f in sorted((root / 'app/src/main/assets/bin').iterdir()):
-    if f.name.endswith('.sh'): continue    # shell scripts (matchi_logd.sh) are source, versioned by their own header
+    if f.name.endswith('.sh') and f.name not in ('hook.sh', 'matchi_samba.sh'): continue
     h = hashlib.sha256(f.read_bytes()).hexdigest()
     need(h in notice, f'assets/bin/{f.name} has sha256 {h}, which is not written in NOTICE.md - review the file, then update NOTICE.md (and docs/BINARIES.md)')
 
-# ---- 4. docs that say which version they are current for ----
 for d in sorted((root / 'docs').glob('*.md')):
     m = re.search(r'Current for (?:MatchiTOOL )?(\d+\.\d+\.\d+)', d.read_text()[:600])
     if m: need(m.group(1) == name, f'docs/{d.name} says "Current for {m.group(1)}" but the version is {name}: review it, then update that line')

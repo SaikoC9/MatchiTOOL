@@ -17,19 +17,22 @@ class HostService : Service() {
     private val initialized = AtomicBoolean(false)
     private val bootTasksRunning = AtomicBoolean(false)
     @Volatile private var destroyed = false
-    private val seenLanIfs = HashSet<String>()   // only touched by the single fixed-delay watcher task
+    private val seenLanIfs = HashSet<String>()
     private var lanTicks = 0                      // same: only that task
-    private val workers: ScheduledExecutorService by lazy { Executors.newScheduledThreadPool(4) }   // boot scripts + IMEI keeper hold two threads for up to ~3 min; the firewall check, router detection and retries must not queue behind them
+    private val workers: ScheduledExecutorService by lazy { Executors.newScheduledThreadPool(4) }
 
     override fun onStartCommand(i: Intent?, f: Int, id: Int): Int {
         LogCatcher.initialize(applicationContext)
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel("matchi") == null) nm.createNotificationChannel(NotificationChannel("matchi", "MatchiTOOL", NotificationManager.IMPORTANCE_MIN))
-        val n = (if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "matchi") else Notification.Builder(this))
+        if (Build.VERSION.SDK_INT >= 26) {
+            if (nm.getNotificationChannel(NotifyChannel.ID) == null) nm.createNotificationChannel(NotificationChannel(NotifyChannel.ID, "MatchiTOOL", NotificationManager.IMPORTANCE_MIN))
+            if (nm.getNotificationChannel(NotifyChannel.OLD_ID) != null) nm.deleteNotificationChannel(NotifyChannel.OLD_ID)
+        }
+        val n = (if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, NotifyChannel.ID) else Notification.Builder(this))
             .setContentTitle("MatchiTOOL running").setContentText("LAN · port ${Prefs.PORT}")
             .setSmallIcon(R.drawable.ic_stat_matchi).build()
         startForeground(1, n)
-        if (!DeviceGate.supported) {   // ZTE F50 only: nothing may start on another device
+        if (!DeviceGate.supported) {
             LogCatcher.log("WARNING", "HostService", "Device not supported (ZTE F50 only): ${DeviceGate.describe().replace('\n', ' ')}")
             stopForeground(Service.STOP_FOREGROUND_REMOVE); stopSelf()
             return START_NOT_STICKY
@@ -37,20 +40,13 @@ class HostService : Service() {
 
         if (initialized.compareAndSet(false, true)) {
             workers.execute { startWebHost() }
-            // Hide the "MatchiTOOL running" notification. Android needs a notification for a foreground service, so the service keeps
-            // running; the root manager is asked to stop showing this app's notifications (the same switch as Settings > Apps >
-            // MatchiTOOL > Notifications). Needs root; without it nothing changes and the silent notification stays.
-            // Root is often not ready right after boot, so it is tried a few times and stops after the first success.
             val notificationHidden = AtomicBoolean(false)
             for (delay in longArrayOf(6, 45, 120)) {
                 workers.schedule(Runnable {
                     try {
                         if (!notificationHidden.get()) {
-                            // Set it, then read it back: "yes" only when Android really reports the switch as ignore (an unknown
-                            // operation name on this ROM must not count as success and stop the retries).
                             val r = RootShell.run(applicationContext, "cmd appops set $packageName POST_NOTIFICATION ignore; cmd appops get $packageName POST_NOTIFICATION", 10_000)
                             val done = r.success && r.content.contains("ignore", ignoreCase = true)
-                            // Root answered but this ROM ignores the switch ("No operations"): retrying cannot help, so stop and say so once.
                             val unsupported = !done && r.success && r.content.contains("No operations", ignoreCase = true)
                             if (done || unsupported) notificationHidden.set(true)
                             LogCatcher.log("INFO", "HostService", "Notification hidden: ${if (done) "yes" else if (unsupported) "not supported on this ROM (hide it in Android app settings)" else "no (root not available): ${r.content.take(120)}"}")
@@ -58,46 +54,45 @@ class HostService : Service() {
                     } catch (e: Exception) { LogCatcher.log("WARNING", "HostService", "Hide notification failed: ${e.message}") }
                 }, delay, TimeUnit.SECONDS)
             }
-            // Exclude this app from Android battery optimization (the fix the Full diagnose names for "Host is slow"). Needs root; tried at 20 s and 120 s,
-            // stops after the first success. Nothing else changes: no wake lock is held.
             val idleWhitelisted = AtomicBoolean(false)
             for (delay in longArrayOf(20, 120)) {
                 workers.schedule(Runnable {
                     try {
                         if (!idleWhitelisted.get()) {
+                            val pm = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+                            if (pm.isIgnoringBatteryOptimizations(packageName)) {
+                                idleWhitelisted.set(true)
+                                Prefs.setBatteryNeeded(applicationContext, false)
+                                LogCatcher.log("INFO", "HostService", "Battery optimization exemption: already on")
+                                return@Runnable
+                            }
                             val r = RootShell.run(applicationContext, "cmd deviceidle whitelist +$packageName; cmd deviceidle whitelist | grep -c $packageName", 10_000)
                             val done = r.success && (r.content.trim().lastOrNull() ?: '0') != '0'
                             if (done) idleWhitelisted.set(true)
+                            if (!done && delay == 120L) Prefs.setBatteryNeeded(applicationContext, true)
                             LogCatcher.log("INFO", "HostService", "Battery optimization exemption: ${if (done) "yes" else "no: " + r.content.take(100)}")
                         }
                     } catch (e: Exception) { LogCatcher.log("WARNING", "HostService", "Battery exemption failed: ${e.message}") }
                 }, delay, TimeUnit.SECONDS)
             }
-            // The router web API (and root) are often not ready 4 s after boot, so the password search is retried a few times;
-            // each call returns at once when the password is already known or the search has ended.
             for (delay in longArrayOf(4, 30, 90, 180)) {
                 workers.schedule({
                     try { ZteClient.autoDetect(applicationContext) }
                     catch (e: Exception) { LogCatcher.log("WARNING", "HostService", "Router auto-detect failed: ${e.message}") }
                 }, delay, TimeUnit.SECONDS)
             }
-            // Recheck the firewall after boot/network bring-up without spawning duplicate thread sets.
             for (delay in longArrayOf(3, 30, 90)) {
                 workers.schedule({
                     try { HostControl.openLanFirewall(applicationContext) }
                     catch (e: Exception) { LogCatcher.log("WARNING", "HostService", "LAN firewall check failed: ${e.message}") }
                 }, delay, TimeUnit.SECONDS)
             }
-            // A hotspot or USB tether switched on AFTER the checks above never got its rule. Every 45 s the interface list is read
-            // (no root needed) and the firewall is opened again when a new interface name shows up. As a safety net (Android may
-            // hide an interface from the app) the script also runs about every 5 minutes anyway; it checks with "iptables -C"
-            // first, so a repeat is harmless. workers.shutdownNow() in onDestroy() stops this timer.
             workers.scheduleWithFixedDelay({
                 try {
                     lanTicks++
                     val names = HostControl.lanInterfaceNames().split(',').filter { it.isNotEmpty() }
                     val fresh = names.filter { it !in seenLanIfs }
-                    seenLanIfs.retainAll(names.toSet())   // a vanished interface is forgotten, so it is opened again when it returns
+                    seenLanIfs.retainAll(names.toSet())
                     val periodic = lanTicks % 7 == 0
                     if (fresh.isNotEmpty() || periodic) {
                         seenLanIfs.addAll(names)
@@ -106,17 +101,11 @@ class HostService : Service() {
                     }
                 } catch (e: Exception) { LogCatcher.log("WARNING", "HostService", "LAN interface watch failed: ${e.message}") }
             }, 45, 45, TimeUnit.SECONDS)
-            // "Turn Wi-Fi off while USB tethering is on": starts its own loop when the switch is on (and, with the switch off, looks once for a
-            // state file left by a killed app, so Wi-Fi is never left off). See WifiAutoLoop.
             try { WifiAutoLoop.sync(applicationContext) } catch (e: Exception) { LogCatcher.log("WARNING", "HostService", "Wi-Fi auto switch start failed: ${e.message}") }
-            // Saved per-device speed limits: the loop applies them once the hotspot is up and again after a hotspot restart. See SpeedLimitLoop.
             try { SpeedLimitLoop.sync(applicationContext) } catch (e: Exception) { LogCatcher.log("WARNING", "HostService", "Speed limit loop start failed: ${e.message}") }
             workers.scheduleWithFixedDelay({
                 try { DailyUsage.poll(applicationContext) } catch (e: Exception) { Quiet.note("HostService.dailyUsage", e) }
             }, 40, 60, TimeUnit.SECONDS)
-            // Uninstall reaper: a small root watcher outside the app sandbox that wipes the root-side leftovers after Android removed the app
-            // (see Reaper, docs/UNINSTALL_WIPE.md). Installed and started when the switch is ON (default); asks for no root when it is OFF.
-            // Root is often not ready right after boot, so it is tried again later and stops after the first success.
             val reaperReady = AtomicBoolean(false)
             for (delay in longArrayOf(20, 150)) {
                 workers.schedule(Runnable {
@@ -124,12 +113,9 @@ class HostService : Service() {
                     catch (e: Exception) { LogCatcher.log("WARNING", "HostService", "Reaper check failed: ${e.message}") }
                 }, delay, TimeUnit.SECONDS)
             }
-            // One-time: delete the root temp files older versions left in /data/local/tmp (they are no longer used).
-            if (!Prefs.oldTmpCleaned(applicationContext)) workers.schedule({ cleanOldTmpFiles() }, 200, TimeUnit.SECONDS)   // after the boot tasks, when root slots are free
+            if (!Prefs.oldTmpCleaned(applicationContext)) workers.schedule({ cleanOldTmpFiles() }, 200, TimeUnit.SECONDS)
         }
         if (i?.action == ACTION_RUN_BOOT_TASKS) runBootTasks()
-        // After an app update only the boot-capture script and the uninstall reaper are refreshed (both ask for no root when switched off).
-        // The reaper kept watching during the update (it skips while the "updating" marker is fresh); a newer shipped version replaces it here.
         if (i?.action == ACTION_AFTER_UPDATE) workers.execute {
             try { BootLogd.ensureCurrent(this) } catch (e: Exception) { LogCatcher.log("ERROR", "HostService", "Boot capture check failed: ${e.message}") }
             try { Reaper.ensureCurrent(this) } catch (e: Exception) { LogCatcher.log("ERROR", "HostService", "Reaper check failed: ${e.message}") }
@@ -137,12 +123,6 @@ class HostService : Service() {
         return START_STICKY
     }
 
-    /**
-     * Starts the console (Ktor + Netty, see KtorHost): HTTPS with the software key (TLS 1.3 + 1.2, then 1.2), plain HTTP only as the last resort.
-     * KtorHost sets [Tls.active] before it listens and checks every HTTPS try with a real handshake. [destroyed] is checked between steps,
-     * so a host that was still starting when onDestroy() ran stops again instead of keeping the port bound with no service.
-     * The shared state (WebServer) is made once and lives as long as the service, so the login lockout survives a host restart.
-     */
     private fun startWebHost() {
         if (destroyed || host != null) return
         val w = web ?: try { WebServer(applicationContext).also { web = it } } catch (e: Exception) {
@@ -158,7 +138,7 @@ class HostService : Service() {
             false
         }
         if (destroyed) { stopQuietly(h); if (host === h) host = null; return }
-        if (ok) return   // KtorHost logged the address and set Tls.ready
+        if (ok) return
         stopQuietly(h)
         if (host === h) host = null
         Tls.active = false
@@ -173,19 +153,22 @@ class HostService : Service() {
         if (!destroyed && !workers.isShutdown) workers.schedule({ if (host == null) startWebHost() }, 15, TimeUnit.SECONDS)
     }
 
-    /** Exact names only. rm does not follow symlinks, so a planted link is removed, never its target. Retried at the next start if root was not available. */
     private fun cleanOldTmpFiles() {
         try {
+            when (OldTmpGate.step(Prefs.oldTmpCleaned(applicationContext), RootShell.inMatchiUserMode())) {
+                OldTmpGate.Step.DONE -> return
+                OldTmpGate.Step.SKIP_USER -> { LogCatcher.log("INFO", "HostService", "Old temp files: skipped (app user)"); return }
+                OldTmpGate.Step.RUN -> {}
+            }
             val r = RootShell.run(this, OLD_TMP_CLEANUP, 20_000)
             if (r.success) Prefs.setOldTmpCleaned(applicationContext)
-            LogCatcher.log("INFO", "HostService", "Old temp files: ${if (r.success) "removed" else "not removed (root not available?)"}")
+            val msg = if (r.success) "removed" else if (RootShell.matchiUserMode(r)) "skipped (app user)" else "not removed"
+            LogCatcher.log("INFO", "HostService", "Old temp files: $msg")
         } catch (e: Exception) { LogCatcher.log("WARNING", "HostService", "Old temp cleanup failed: ${e.message}") }
     }
 
     private fun runBootTasks() {
         if (!bootTasksRunning.compareAndSet(false, true)) return
-        // The boot scripts (up to 170 s) and the IMEI keeper run in separate workers, so the modem is not left on the
-        // factory IMEI for minutes while a slow boot script runs. The flag is released when both have finished.
         val pending = java.util.concurrent.atomic.AtomicInteger(3)
         fun finished() { if (pending.decrementAndGet() == 0) bootTasksRunning.set(false) }
         workers.execute {
@@ -197,29 +180,40 @@ class HostService : Service() {
             finally { finished() }
         }
         workers.execute {
-            // The console promises "Saved for every boot" for a chosen IMEI: write it again if the firmware put the old one
-            // back. Waits up to 60 s for the modem; does nothing when no IMEI was saved; at most 3 failed tries per slot.
             try {
                 val imei = ImeiGuard.apply(this, 20, false)
                 LogCatcher.log("INFO", "HostService", "IMEI keeper: ${imei.take(600)}")
             } catch (e: Exception) { LogCatcher.log("ERROR", "HostService", "IMEI keeper failed: ${e.message}") }
             finally { finished() }
         }
-        // A router IP change leaves a pending note; check that the router came back as wanted (own thread: it can wait up to 2 minutes).
         LanRevert.start(this, 0L)
-        workers.execute { try { AghDoor.closeAll(this) } catch (e: Exception) { Quiet.note("HostService.aghDoor", e) } }   // no AdGuard Home page door survives a host restart
+        workers.execute { try { AghDoor.closeAll(this) } catch (e: Exception) { Quiet.note("HostService.aghDoor", e) } }
         workers.execute {
-            // Why did the app process die last time (crash, ANR, memory kill, update)? Android 11+ only.
             try { ExitReasons.logNew(this) } catch (e: Exception) { LogCatcher.log("ERROR", "HostService", "Exit reasons failed: ${e.message}") }
         }
         workers.execute {
-            // Boot-time log capture: re-install the Magisk script after an app update, or start it if it is not running.
+            try { sambaBoot() } catch (e: Exception) { LogCatcher.log("ERROR", "HostService", "Samba boot failed: ${e.message}") }
+        }
+        workers.execute {
             try { BootLogd.ensureCurrent(this) } catch (e: Exception) { LogCatcher.log("ERROR", "HostService", "Boot capture check failed: ${e.message}") }
             finally { finished() }
         }
     }
 
-    /** After a boot run that did not finish: name the script that was running (boot.current) in events.log, then remove the marker. */
+    private fun sambaBoot() {
+        if (Prefs.hookOn(this)) {
+            val h = SambaHook.reapply(true, HookAsset.body(this), HookAsset.loopBody(this)) { RootShell.run(this, it, 60_000L) }
+            LogCatcher.log("INFO", "HostService", "Hook boot: ${if (h?.ok == true) "ok" else h?.error}")
+        }
+        if (!Prefs.sambaOn(this)) return
+        repeat(SAMBA_TRIES) { i ->
+            val r = SambaShares.reapply(true, Prefs.sambaRo(this), Prefs.hookOn(this)) { RootShell.run(this, it, 60_000L) }
+            LogCatcher.log("INFO", "HostService", "Samba boot: ${if (r?.ok == true) "ok" else r?.error}")
+            if (r == null || r.ok || !SambaShares.waitable(r.error)) return
+            if (i < SAMBA_TRIES - 1) Thread.sleep(SAMBA_WAIT_MS)
+        }
+    }
+
     private fun logHungBootScript() {
         try {
             val r = RootShell.run(this, HUNG_RUN_NOTE.replace('\u00a7', '$'), 10_000)
@@ -228,18 +222,15 @@ class HostService : Service() {
     }
 
     override fun onDestroy() {
-        destroyed = true   // first: a host that is still starting sees this and stops itself again
+        destroyed = true
         Tls.ready = false
         try { workers.shutdownNow() } catch (e: Exception) { Quiet.note("HostService.onDestroy", e) }
-        try { WifiAutoLoop.shutdown() } catch (e: Exception) { Quiet.note("HostService.onDestroy", e) }   // the state file stays; the next start carries on
-        try { SpeedLimitLoop.stop() } catch (e: Exception) { Quiet.note("HostService.onDestroy", e) }   // the rules stay on the phone; the next start carries on
-        // Netty's stop waits up to ~1.5 s: never on the main thread. Not joined; a new host retries its port (KtorHost.listen).
+        try { WifiAutoLoop.shutdown() } catch (e: Exception) { Quiet.note("HostService.onDestroy", e) }
+        try { SpeedLimitLoop.stop() } catch (e: Exception) { Quiet.note("HostService.onDestroy", e) }
         val h = host
         host = null
         if (h != null) Thread({ stopQuietly(h) }, "host-stop").apply { isDaemon = true }.start()
-        try { stopLiveHub() } catch (e: Exception) { Quiet.note("HostService.liveHub", e) }   // no root reader left behind when the service stops
-        // Close the hotspot-side port again. Run off the main thread and wait at most 3 s, so stopping the service can never hang.
-        // (If the process is killed without onDestroy the rule stays; the next start finds it with "iptables -C" and reuses it.)
+        try { stopLiveHub() } catch (e: Exception) { Quiet.note("HostService.liveHub", e) }
         try {
             val closer = Thread { try { HostControl.closeLanFirewall(applicationContext) } catch (e: Exception) { Quiet.note("HostService.closeFirewall", e) } }
             closer.isDaemon = true; closer.start(); closer.join(3000)
@@ -258,22 +249,14 @@ class HostService : Service() {
     companion object {
         const val ACTION_RUN_BOOT_TASKS = "com.matchi.tool.RUN_BOOT_TASKS"
         const val ACTION_AFTER_UPDATE = "com.matchi.tool.AFTER_UPDATE"
+        private const val SAMBA_TRIES = 6
+        private const val SAMBA_WAIT_MS = 20_000L
 
-        /** Files that versions before the root-only temp folder left behind (names are fixed, nothing is matched by pattern). */
         private const val OLD_TMP_CLEANUP = "rm -rf /data/local/tmp/matchi_jobs /data/local/tmp/matchi_memory_clean\n" +
             "rm -f /data/local/tmp/mt_isms.sh /data/local/tmp/matchi_update.log /data/local/tmp/.matchi_out_prev.apk\n" +
-            "rm -f /data/local/matchitool/sms_delete_debug.txt\n" +   // written by 1.2.27 builds before patched14; it lists SMS text
+            "rm -f /data/local/matchitool/sms_delete_debug.txt\n" +
             "exit 0"
 
-        /**
-         * Boot tasks run as root, so they only run from files nobody else can change: the folder, boot.sh and every
-         * boot.d script must be a real file/folder (no symlink) owned by root. If group/other can write to a root-owned
-         * entry, that permission is removed first. Anything else is skipped and written to events.log. Each script runs
-         * with its own 25 s limit (`timeout`); a timeout or a non-zero exit is written to events.log and the next script
-         * still runs. The whole call may take up to 170 s (it used to be one 60 s limit for ALL scripts together, so one
-         * slow script silently cancelled the rest).
-         * (\u00a7 stands for the dollar sign so this block stays readable; it is replaced before the script runs.)
-         */
         private const val HUNG_RUN_NOTE = """
 D=/data/local/matchitool
 [ ! -L §D ] && [ "§(stat -c %u §D 2>/dev/null)" = 0 ] || exit 0

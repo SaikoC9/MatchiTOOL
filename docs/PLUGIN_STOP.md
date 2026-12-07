@@ -54,6 +54,8 @@ Installing a file under the **same name** never runs the stop. Only Delete does.
 
 On delete, MatchiTOOL looks for processes the plugin started and offers to end them. It needs the root gate and password and ends only what the dialog showed. The process list is read only when the root gate allows (sign-in under 4 h, HTTP rules). On an older session the dialog still shows the plan and undo list and says the process part "could not be checked"; nothing is guessed.
 
+With root denied, the scan and the sweep run as the app user. They see and end only the app user's processes (`/proc` is hidden for others). A plugin with stop commands, a check, boot files or undo items is kept: those need root.
+
 ### How a process is found (strongest first; the dialog says which)
 
 | By | Meaning |

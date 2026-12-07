@@ -47,7 +47,7 @@ class LanPendingTest {
         assertEquals(Verdict.REVERT, LanPending.decide(note, t0, true, seen(start = "192.168.1.50"), false, false))
         assertEquals(Verdict.REVERT, LanPending.decide(note, t0, true, seen(on = false), false, false))
         assertEquals(Verdict.WAIT, LanPending.decide(note, t0, true, null, false, false))
-        assertEquals(Verdict.KEEP_NEW, LanPending.decide(note, t0, true, null, false, true))          // answers but unreadable at the end: never revert blind
+        assertEquals(Verdict.KEEP_NEW, LanPending.decide(note, t0, true, null, false, true))
         assertEquals(Verdict.USE_OLD, LanPending.decide(note, t0, false, null, true, false))
         assertEquals(Verdict.WAIT, LanPending.decide(note, t0, false, null, false, false))
         assertEquals(Verdict.GIVE_UP, LanPending.decide(note, t0, false, null, false, true))
@@ -79,5 +79,10 @@ class LanPendingTest {
         assertFalse(LanPending.appliedOk(null, "192.168.1.1"))
         assertFalse(LanPending.appliedOk(note, "8.8.8.8"))
         assertNotNull(note)
+    }
+
+    @Test fun theNoteLivesInTheAppFilesFolder() {
+        assertEquals("/data/user/0/com.matchi.tool/files/lan_pending.json", LanPending.file(java.io.File("/data/user/0/com.matchi.tool/files")).path)
+        assertEquals("/data/local/matchitool/lan_pending.json", LanPending.OLD_PATH)
     }
 }

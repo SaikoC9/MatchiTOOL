@@ -1,20 +1,9 @@
 #!/usr/bin/env python3
-"""Writes app/src/main/java/com/matchi/tool/BinaryHashes.kt: the SHA-256 of every bundled executable in app/src/main/assets/bin.
-
-Usage: gen_binary_hashes.py [repo root]           write the file
-       gen_binary_hashes.py --check [repo root]   exit 1 if the file is not what the assets would give
-
-The app compares the copies it puts in its files folder with these values (see BinaryGuard.kt), so a file that was changed after the
-copy is not run as root. The values come from the files that are in the APK, never from a second place that someone could forget to
-update: change a binary, run this script (update_binary_hashes.py does it for you), commit the result. scripts/validate.sh runs --check.
-"""
+"""Writes app/src/main/java/com/matchi/tool/BinaryHashes.kt: the SHA-256 of every bundled executable in app/src/main/assets/bin."""
 import hashlib, sys
 from pathlib import Path
 
-# The files the app copies out of assets/bin and runs. matchi_logd.sh and imei_apply.sh are read as text and handed to the root shell,
-# they are never copied to disk as programs, so they are not listed here.
 NAMES = ('curl', 'jq', 'matchi-doctor', 'matchi-guard', 'matchi-sampler', 'sendat', 'sha256', 'zreq', 'iperf3')
-# Listed only once the file is in assets/bin (the first release-tools run adds it); until then the app has no hash for it and does not run it.
 OPTIONAL = ('iperf3',)
 TARGET = 'app/src/main/java/com/matchi/tool/BinaryHashes.kt'
 

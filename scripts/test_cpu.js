@@ -1,10 +1,8 @@
-// cpu-core.js (CPU usage / speed / mode logic). No device: the real file is run on sample output of the probe script.
 const fs = require('fs'), assert = require('assert');
 const src = fs.readFileSync(__dirname + '/../app/src/main/web-src/cpu-core.js', 'utf8');
 const win = {}; new Function('window', src)(win);
 const C = win.MatchiCpu; assert(C, 'window.MatchiCpu is not defined');
 
-// 8 cores, two clusters, cores 4-7 offline (no /proc/stat line for them).
 const probe = (t) => [
   'N|0-7',
   ...[0, 1, 2, 3].map((i) => `O|${i}|1`), ...[4, 5, 6, 7].map((i) => `O|${i}|0`),
@@ -65,7 +63,6 @@ assert.match(C.coreScript(5, false), /cpu5\/online/);
 assert.throws(() => C.coreScript(0, false), /core 0/);
 assert.throws(() => C.coreScript(5.5, true), /bad core/);
 
-// boot file: cores, then modes, then locked speed (only for a cluster in the locked mode)
 const b = C.bootFile(p1);
 assert(b.startsWith('#!/system/bin/sh'));
 assert(b.indexOf('cpu5/online') < b.indexOf('scaling_governor'));

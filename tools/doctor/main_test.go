@@ -21,8 +21,6 @@ import (
 	"time"
 )
 
-// Values below were read on a ZTE F50 (MU300, Android 13) on 19 Nov 2026: 1.5 GB of RAM with about 680 MB free, f2fs on /data,
-// SELinux permissive, 125 CA certificates, urild holding /dev/stty_nr0..5, the pinned port /dev/stty_nr6.
 const f50Meminfo = "MemTotal:        1503044 kB\nMemFree:          301236 kB\nMemAvailable:     680000 kB\nBuffers:           20112 kB\nCached:           420980 kB\n"
 
 const f50Mounts = "/dev/block/by-name/userdata /data f2fs rw,lazytime,seclabel,nosuid,nodev,noatime,fsync_mode=nobarrier 0 0\n" +
@@ -48,7 +46,6 @@ func newDoctor(root string) *doctor {
 	}}
 }
 
-// tlsServer starts a TLS server and returns it with its certificate as PEM.
 func tlsServer(t *testing.T) (*httptest.Server, []byte) {
 	t.Helper()
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
@@ -87,8 +84,6 @@ func sumHex(b []byte) string {
 	return hex.EncodeToString(s[:])
 }
 
-// ---------- root, SELinux ----------
-
 func TestRoot(t *testing.T) {
 	d := newDoctor(t.TempDir())
 	if c := d.checkRoot(); c.Status != statusOK || !strings.Contains(c.Detail, "uid 0") {
@@ -119,8 +114,6 @@ func TestSELinux(t *testing.T) {
 		t.Fatalf("odd value: %+v", c)
 	}
 }
-
-// ---------- memory, storage ----------
 
 func TestMeminfoKB(t *testing.T) {
 	if n, ok := meminfoKB(f50Meminfo, "MemTotal"); !ok || n != 1503044 {
@@ -199,8 +192,6 @@ func TestStorage(t *testing.T) {
 		t.Fatalf("ro /data: %+v", c)
 	}
 }
-
-// ---------- CA certificates, TLS ----------
 
 func writeCerts(t *testing.T, root, dir string, n int, certPEM []byte) {
 	t.Helper()
@@ -288,8 +279,6 @@ func TestTLS(t *testing.T) {
 	}
 }
 
-// ---------- router ----------
-
 func TestRouter(t *testing.T) {
 	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusUnauthorized) }))
 	defer web.Close()
@@ -322,7 +311,7 @@ func TestRouter(t *testing.T) {
 			if err != nil {
 				return
 			}
-			_, _ = bufio.NewReader(conn).ReadString('\n') // wait for the request line, then answer with something that is not HTTP
+			_, _ = bufio.NewReader(conn).ReadString('\n')
 			_, _ = conn.Write([]byte("hello\n"))
 			conn.Close()
 		}
@@ -332,8 +321,6 @@ func TestRouter(t *testing.T) {
 		t.Fatalf("open port that is not HTTP: %+v", c)
 	}
 }
-
-// ---------- modem AT port ----------
 
 type fakeSendat struct {
 	calls  int
@@ -498,8 +485,6 @@ func TestReadPin(t *testing.T) {
 	}
 }
 
-// ---------- bundled binaries ----------
-
 func TestElfKind(t *testing.T) {
 	arm := make([]byte, 24)
 	copy(arm, []byte{0x7f, 'E', 'L', 'F', 2, 1, 1})
@@ -564,8 +549,6 @@ func TestHashFlag(t *testing.T) {
 	}
 }
 
-// ---------- the whole report ----------
-
 func TestCollectEverything(t *testing.T) {
 	srv, certPEM := tlsServer(t)
 	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
@@ -619,8 +602,6 @@ func TestCollectEverything(t *testing.T) {
 		}
 	}
 }
-
-// ---------- the command line ----------
 
 func TestRunUsage(t *testing.T) {
 	for _, args := range [][]string{

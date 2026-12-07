@@ -52,7 +52,7 @@ Set call captured from the stock page.
 | File | Written | Used by |
 |---|---|---|
 | `wifi_backup.json`, `lan_backup.json`, `mtu_backup.json` | before each risky write, read back before anything is sent | "Restore saved values". "Forget backup" deletes it |
-| `lan_pending.json` | before a router IP change: old and new IP, mask, pool, lease, time | host check after restart (`LanRevert`); deleted when done |
+| `files/lan_pending.json` (app files folder, mode 600) | before a router IP change: old and new IP, mask, pool, lease, time | host check after restart (`LanRevert`); deleted when done. Old path read as fallback with root |
 
 APN has no backup file; its way back is **Auto**. If a backup cannot be written and read back, nothing is sent. Passwords stay in these files and never reach the page log (redactors hide `Password`, `*_passwd`, `passphrase`).
 

@@ -51,7 +51,7 @@ class PluginSandboxTest {
             """.trimIndent(),
         )
         assertEquals(listOf("sbx:router:ok_one"), n.caps)
-        assertEquals(9, n.problems.size) // root, at.read value, router empty, "bad field", "a;b", 3 bad net hosts, shell empty
+        assertEquals(9, n.problems.size)
     }
 
     @Test fun aHttpsPrefixOnAHostIsDropped() {
@@ -128,7 +128,6 @@ class PluginSandboxTest {
 
     @Test fun hostRefusesWithoutAGrant() {
         for (op in listOf("at", "router.get", "shell")) assertTrue(op, sandboxCallError(emptyList(), op, listOf("AT+CSQ", "x").take(1)) != null)
-        // a file that changed gets an empty grant from sandboxGrant, so every call is refused
         val changed = sandboxGrant(full, "changed")
         assertTrue(sandboxCallError(changed, "shell", listOf("cat /proc/uptime")) != null)
     }

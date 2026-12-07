@@ -1,4 +1,3 @@
-// Network Diagnostics view model: the script's key=value lines -> verdict, tiles and lists (pure part of the Network_Diagnostics tool in index.html).
 const fs = require('fs'), assert = require('assert');
 const html = fs.readFileSync(__dirname + '/../app/src/main/assets/web/index.html', 'utf8');
 const a = html.indexOf('// ---- model:'), b = html.indexOf('// ---- view ----');
@@ -20,13 +19,11 @@ assert.deepStrictEqual(r.addrs.map((x) => x.fam + ' ' + x.tag + ' ' + x.val), ['
 assert.deepStrictEqual(r.routes.map((x) => x.fam + ' ' + x.tag + ' ' + x.val), ['v4 rmnet_data0 direct (no gateway)', 'v6 rmnet_data0 via fe80::1']);
 assert.deepStrictEqual(r.dnsList.map((x) => x.fam + ' ' + x.tag + ' ' + x.val), ['v4 rmnet_data0 8.8.8.8', 'v6 rmnet_data0 2001:4860:4860::8888']);
 
-// IPv4 only network: IPv6 ping fails with no global v6 address -> "No IPv6", not a fault; still Online
 r = m({ ipv6_addr: '', route6: '', public_ipv6: '2 packets transmitted, 0 received, 100% packet loss, time 1010ms' });
 assert.strictEqual(r.verdict.title, 'Online'); assert.strictEqual(r.tiles[2].state, 'na'); assert.strictEqual(r.tiles[2].value, 'No IPv6');
 // IPv6 ping tool missing the mode: not a fault
 r = m({ public_ipv6: "IPv6 ping is not supported by this device's ping tool (not a network fault)" });
 assert.strictEqual(r.tiles[2].state, 'na'); assert.strictEqual(r.tiles[2].value, 'Unsupported'); assert.strictEqual(r.verdict.title, 'Online');
-// packet loss or a slow answer is a warning, 100% loss on IPv4 is bad
 r = m({ public_ipv4: '4 packets transmitted, 3 received, 25% packet loss, time 3000ms rtt min/avg/max/mdev = 20/30/40/5 ms' });
 assert.strictEqual(r.tiles[1].state, 'warn'); assert(/25%/.test(r.tiles[1].sub));
 r = m({ public_ipv4: '2 packets transmitted, 2 received, 0% packet loss rtt min/avg/max/mdev = 200/250/300/5 ms' });

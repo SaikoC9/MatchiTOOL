@@ -1,22 +1,3 @@
-// zreq: a small HTTP client for the router's goform API (ZTE style), written for MatchiTOOL.
-//
-//	zreq [-ip 192.168.0.1] -params 'cmd=LD&multi_data=1'                  GET  /goform/goform_get_cmd_process
-//	zreq [-ip 192.168.0.1] -body 'goformId=X&isTest=false'                POST /goform/goform_set_cmd_process
-//
-// Add -pwd / -pwd-file / env ZREQ_PWD to sign in first (goformId=LOGIN), then send the request with the session cookie.
-// The password goes as SHA256(SHA256(pw)+LD) when the router gives an LD challenge (the F50), else as base64 (-enc auto).
-//
-// This is NOT a copy of the UFI-TOOLS binary and does not promise byte-identical output. It keeps the flag names
-// (-ip -method -params -body -pwd -json) and the usual calls. Differences, on purpose:
-//   - there is no built-in default password: without a password it sends the request unauthenticated;
-//   - only a private, loopback or link-local IPv4 address is accepted as the router, so a plugin cannot aim it elsewhere;
-//   - the password can come from a file or ZREQ_PWD, so it need not appear in the process list;
-//   - a wrong password is tried once and never retried (routers lock the login after a few failures);
-//   - -v prints only method, path and status: never a query, body, password or cookie.
-//
-// It speaks HTTP/1.1 itself (plain HTTP, one request per connection) instead of using net/http, which linked about 4 MB of TLS and
-// HTTP/2 code that a request to a private address never uses.
-// Source is in this repository, stdlib only, built by .github/workflows/build-zreq.yml.
 package main
 
 import (
@@ -40,12 +21,12 @@ import (
 )
 
 const (
-	exitOK      = 0 // request done, HTTP 2xx (and valid JSON when -json was given)
+	exitOK      = 0
 	exitUsage   = 1 // bad flags or arguments
-	exitNet     = 2 // could not reach the router or read the reply
+	exitNet     = 2
 	exitLogin   = 3 // the router refused the sign-in
-	exitHTTP    = 4 // the router answered with a status other than 2xx
-	exitNotJSON = 5 // -json was given and the reply is not JSON
+	exitHTTP    = 4
+	exitNotJSON = 5
 
 	methodGet  = "GET"
 	methodPost = "POST"
@@ -136,7 +117,7 @@ func execute(args []string, stdout, stderr io.Writer) *exitErr {
 		return bad
 	}
 	if _, _, err := net.SplitHostPort(o.ip); err != nil {
-		base = pickPort(o.ip, defaultPorts, 3*time.Second) // no port given: use the one the router answers on (the F50: 8080)
+		base = pickPort(o.ip, defaultPorts, 3*time.Second)
 	}
 	method := strings.ToUpper(strings.TrimSpace(o.method))
 	if method == "" {
@@ -238,8 +219,6 @@ func execute(args []string, stdout, stderr io.Writer) *exitErr {
 	return nil
 }
 
-// baseURL checks the router address and returns "http://<address>". Only IPv4 addresses that are private,
-// loopback or link-local are accepted, with an optional :port.
 func baseURL(addr string) (string, *exitErr) {
 	host := addr
 	if h, p, err := net.SplitHostPort(addr); err == nil {
@@ -259,11 +238,8 @@ func baseURL(addr string) (string, *exitErr) {
 	return "http://" + addr, nil
 }
 
-// defaultPorts are tried in this order when -ip has no port. The F50 web server is on 8080 and refuses 80.
 var defaultPorts = []string{"8080", "80"}
 
-// pickPort returns the base URL for ip on the first port that answers HTTP (any status). When none answers it returns the
-// plain address (port 80), so the request then fails with the usual network error.
 func pickPort(ip string, ports []string, timeout time.Duration) string {
 	c := newClient(timeout)
 	for _, p := range ports {
@@ -275,7 +251,6 @@ func pickPort(ip string, ports []string, timeout time.Duration) string {
 	return "http://" + ip
 }
 
-// safePath accepts a plain path: one leading slash, 1 to 200 of [A-Za-z0-9._/-] after it, no "..", no "//".
 func safePath(p string) (string, bool) {
 	if len(p) < 2 || len(p) > 201 || p[0] != '/' {
 		return "", false
@@ -292,8 +267,6 @@ func safePath(p string) (string, bool) {
 	return p, true
 }
 
-// getQuery returns the GET query. The router's get endpoint expects isTest=false, so it is put in front when the
-// caller did not name isTest. The rest is sent exactly as given.
 func getQuery(params string) (string, error) {
 	params = strings.TrimPrefix(strings.TrimSpace(params), "?")
 	vals, err := url.ParseQuery(params)
@@ -309,18 +282,13 @@ func getQuery(params string) (string, error) {
 	return "isTest=false&" + params, nil
 }
 
-// sha256Upper is SHA-256 of s as upper-case hex (the form the router's login uses).
 func sha256Upper(s string) string {
 	h := sha256.Sum256([]byte(s))
 	return strings.ToUpper(hex.EncodeToString(h[:]))
 }
 
-// ldSecret is the newer-firmware login value: SHA256(SHA256(password) + LD), upper-case hex both times.
 func ldSecret(pwd, ld string) string { return sha256Upper(sha256Upper(pwd) + ld) }
 
-// fetchLD asks the router for its login challenge (GET cmd=LD). It returns "" when the router answers without one (older
-// firmware). A network error or an HTTP 5xx is an error, NOT "older firmware", so the weak base64 form is never posted
-// because of a transient failure.
 func fetchLD(c *client, base string) (string, *exitErr) {
 	rp, err := doRequest(c, methodGet, base, getPath, "isTest=false&cmd=LD", "", "")
 	if err != nil {
@@ -339,7 +307,6 @@ func fetchLD(c *client, base string) (string, *exitErr) {
 	return "", nil
 }
 
-// encodePwd turns the password into what the login form field carries (b64 and raw only; ld needs the router, see login).
 func encodePwd(enc, pwd string) (string, error) {
 	switch enc {
 	case "b64":
@@ -350,7 +317,6 @@ func encodePwd(enc, pwd string) (string, error) {
 	return "", errors.New("-enc must be auto, ld, b64 or raw")
 }
 
-// resolvePwd: -pwd, then -pwd-file, then env ZREQ_PWD. Empty means "do not sign in".
 func resolvePwd(flagVal, file string, getenv func(string) string) (string, error) {
 	if flagVal != "" {
 		return flagVal, nil
@@ -365,13 +331,10 @@ func resolvePwd(flagVal, file string, getenv func(string) string) (string, error
 	return getenv("ZREQ_PWD"), nil
 }
 
-// client sends plain HTTP/1.1 requests to the router: one connection per request, no redirects, no proxy, no TLS.
 type client struct{ timeout time.Duration }
 
 func newClient(timeout time.Duration) *client { return &client{timeout: timeout} }
 
-// cleanErr drops the URL from an error (a GET query can hold private values). The errors of this client never carry one; this also
-// covers a *url.Error from anywhere else.
 func cleanErr(err error) error {
 	var ue *url.Error
 	if errors.As(err, &ue) {
@@ -382,7 +345,6 @@ func cleanErr(err error) error {
 
 const maxHead = 64 << 10 // the status line and all headers together
 
-// plain reports whether s holds only printable ASCII without spaces: safe in a request line.
 func plain(s string) bool {
 	for i := 0; i < len(s); i++ {
 		if s[i] <= ' ' || s[i] >= 0x7f {
@@ -410,7 +372,7 @@ func doRequest(c *client, method, base, path, query, body, cookie string) (*repl
 		return nil, err
 	}
 	defer conn.Close()
-	conn.SetDeadline(time.Now().Add(c.timeout)) // one limit for the whole exchange, like http.Client.Timeout
+	conn.SetDeadline(time.Now().Add(c.timeout))
 
 	var req bytes.Buffer
 	req.WriteString(method + " " + target + " HTTP/1.1\r\n")
@@ -440,7 +402,6 @@ func doRequest(c *client, method, base, path, query, body, cookie string) (*repl
 
 var errTooBig = errors.New("reply is larger than 4 MiB")
 
-// readLine returns one line without its line break. A line that does not fit the reader's buffer is an error.
 func readLine(br *bufio.Reader) (string, error) {
 	b, err := br.ReadSlice('\n')
 	if err != nil {
@@ -461,11 +422,10 @@ func hasToken(vals []string, tok string) bool {
 	return false
 }
 
-// readReply reads one HTTP/1.1 reply: status line, headers, then the body by chunks, by Content-Length, or until the router closes.
 func readReply(br *bufio.Reader) (*reply, error) {
 	var status int
 	var h header
-	for { // an interim 1xx reply (not 101) is skipped
+	for {
 		line, err := readLine(br)
 		if err != nil {
 			return nil, err
@@ -518,7 +478,7 @@ func readReply(br *bufio.Reader) (*reply, error) {
 			}
 			body = make([]byte, n)
 			_, err = io.ReadFull(br, body)
-		default: // the router closes the connection at the end of the body
+		default:
 			body, err = io.ReadAll(io.LimitReader(br, maxBody+1))
 			if err == nil && len(body) > maxBody {
 				err = errTooBig
@@ -543,7 +503,6 @@ func readReply(br *bufio.Reader) (*reply, error) {
 	return &reply{status: status, header: h, body: body}, nil
 }
 
-// readChunked reads a chunked body up to its last chunk and the trailer after it.
 func readChunked(br *bufio.Reader) ([]byte, error) {
 	var out []byte
 	for {
@@ -559,7 +518,7 @@ func readChunked(br *bufio.Reader) ([]byte, error) {
 			return nil, errors.New("bad chunk size")
 		}
 		if n == 0 {
-			for { // trailer lines, then an empty line (a router that closes right after the last chunk is accepted)
+			for {
 				l, err := readLine(br)
 				if err == io.EOF {
 					return out, nil
@@ -586,7 +545,6 @@ func readChunked(br *bufio.Reader) ([]byte, error) {
 	}
 }
 
-// login signs in once (goformId=LOGIN) and returns the session cookie the router set ("" when it set none).
 func login(c *client, base, pwd, enc string) (string, *exitErr) {
 	var encoded string
 	switch enc {
@@ -627,7 +585,6 @@ func login(c *client, base, pwd, enc string) (string, *exitErr) {
 	return cookieHeader(rp.header), nil
 }
 
-// cookieHeader builds a Cookie header value from the Set-Cookie lines of a reply: name=value of each, attributes dropped, empty values skipped.
 func cookieHeader(h header) string {
 	var parts []string
 	for _, line := range h["set-cookie"] {

@@ -27,7 +27,6 @@ class ReaperSettingsTest {
     }
 
     @Test fun listNeverPromisesWhatStaysBehind() {
-        // D2 / D6: these are left on purpose, so they must not appear in the "removed" list
         for (w in listOf("IMEI", "USB mode", "adb", "router settings", "Wi-Fi")) assertTrue(w, !all.contains(w, ignoreCase = true))
     }
 

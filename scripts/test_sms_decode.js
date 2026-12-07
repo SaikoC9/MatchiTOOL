@@ -1,0 +1,11 @@
+const fs = require('fs'), assert = require('assert');
+const html = fs.readFileSync(__dirname + '/../app/src/main/assets/web/index.html', 'utf8');
+const a = html.indexOf('function hexToText'), b = html.indexOf('function textToHex');
+assert(a > 0 && b > a, 'decode functions not found');
+const decodeBody = new Function(html.slice(a, b) + '; return decodeBody;')();
+assert.strictEqual(decodeBody('aGk='), 'hi');
+assert.strictEqual(decodeBody('b2s='), 'ok');
+assert.strictEqual(decodeBody('SGVsbG8gd29ybGQ='), 'Hello world');
+assert.strictEqual(decodeBody('00680069'), 'hi');
+for (const w of ['test', 'Pass', 'Okay', 'yes', 'hello', 'Hola', 'Thanks', 'Load', 'Gold', 'ok', 'hi']) assert.strictEqual(decodeBody(w), w, w);
+console.log('sms decode tests passed');

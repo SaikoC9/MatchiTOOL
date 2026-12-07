@@ -5,7 +5,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The host only writes down how a sandboxed plugin's stop hook went; it never lets that change the outcome. */
 class PluginHookTest {
     @Test fun knownStatusesAreWrittenAsTheyAre() {
         assertEquals("hook A.js ran=true status=ok", hookAuditLine("A.js", true, "ok"))
@@ -27,7 +26,6 @@ class PluginHookTest {
     }
 
     @Test fun theHookHasNoWayIntoTheStopDecision() {
-        // stopMode and stopHashMatches take no hook argument, so a hook answer cannot turn a failed stop into a successful one.
         val plan = stopPlan("A.js", "", "ok", false, emptyList(), emptyList(), { null }, { it })
         assertEquals(StopMode.NONE, stopMode(true, false, plan, 0))
         assertEquals(StopMode.RUN, stopMode(true, false, plan, 2))

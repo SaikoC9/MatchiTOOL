@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// The plugin guard card's text and data rules (web-src/guard-ui.js), and that the page includes it and the host serves what it reads.
 'use strict';
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const ui = require('../app/src/main/web-src/guard-ui.js');
@@ -70,7 +69,6 @@ t('page and host: module included, routes exist, slow refresh', () => {
   assert.ok(/"\/api\/guard\/report" && s\.method == Method\.GET/.test(dev) && /"\/api\/guard\/state" && s\.method == Method\.POST -> rootGate/.test(dev));
 });
 const drawTest = () => {
-  // Runs the card code the way the page does, against a tiny fake DOM, and reads the table back.
   const vm = require('vm');
   class El {
     constructor(tag) { this.tag = tag; this.className = ''; this.children = []; this._t = ''; this.attrs = {}; }

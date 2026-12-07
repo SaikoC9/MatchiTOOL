@@ -1,4 +1,3 @@
-// Reads version.properties (the single source of the app version) for the Node scripts.
 'use strict';
 const fs = require('fs'), path = require('path');
 const text = fs.readFileSync(path.join(__dirname, '..', 'version.properties'), 'utf8');

@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// The delete dialog's undo text and decisions (web-src/plugin-undo-ui.js), and that the delete handler in the page uses them.
 'use strict';
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const ui = require('../app/src/main/web-src/plugin-undo-ui.js');
@@ -107,7 +106,7 @@ t('toast: only after a stop that succeeded, with a count', () => {
 t('page: handler wired to the helpers', () => {
   const h = page.slice(page.indexOf('d.onclick=async()=>{\n      let failure=null'));
   assert.ok(h.length > 1000);
-  for (const needle of ['undoNorm(info)', 'pluginDeleteMode(sp,sw,hk,un)', 'undoDialogText(un,mode,noRoot)', 'undoRetryText(un)', 'undoEffectsText(fx,', 'leftHasBoot(left)', 'undoToastText(un,stopped)'])
+  for (const needle of ['undoNorm(info)', 'pluginDeleteMode(sp,sw,hk,un)', 'undoDialogText(un,mode,matchiUserMode)', 'undoRetryText(un)', 'undoEffectsText(fx,', 'leftHasBoot(left)', 'undoToastText(un,stopped)'])
     assert.ok(h.includes(needle), 'handler lacks ' + needle);
   assert.strictEqual((h.match(/undoRequestFields\(un,true\)/g) || []).length, 2, 'both stop paths (direct and after the hook) send undoHash');
   const skipLine = h.slice(h.indexOf('else if(skip)'), h.indexOf('else if(skip)') + 60);

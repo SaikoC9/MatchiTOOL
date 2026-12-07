@@ -1,11 +1,5 @@
 package com.matchi.tool
 
-/**
- * Validation of the saved router address. The router admin password is sent to this address, so it must be a device on
- * the local network: a private / link-local / loopback IPv4 literal (or "localhost"), with an optional ":port".
- * Host names and public addresses are refused, otherwise an authenticated console user or a plugin could point the
- * "router" at an outside server and receive the admin credentials. No Android classes, so it runs in JVM unit tests.
- */
 object RouterHost {
     private val rx = Regex("^([0-9]{1,3})\\.([0-9]{1,3})\\.([0-9]{1,3})\\.([0-9]{1,3})(?::([0-9]{1,5}))?$")
     private val localhostRx = Regex("^localhost(?::([0-9]{1,5}))?$", RegexOption.IGNORE_CASE)
@@ -16,7 +10,7 @@ object RouterHost {
         val m = rx.matchEntire(h) ?: return false
         val o = IntArray(4) { i ->
             val s = m.groupValues[i + 1]
-            if (s.length > 1 && s.startsWith("0")) return false   // no leading zeros: "010.0.0.1" means different things to different parsers
+            if (s.length > 1 && s.startsWith("0")) return false
             s.toInt().also { if (it > 255) return false }
         }
         if (!portOk(m.groupValues[5])) return false

@@ -3,7 +3,6 @@ package com.matchi.tool
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Reads the saved plugin records (JSON object: file name to {sha, caps}). Bad input gives an empty map; a bad entry is skipped. */
 internal fun parsePluginRecords(raw: String?): Map<String, PluginRecord> = try {
     val o = JSONObject(raw ?: "{}")
     val m = LinkedHashMap<String, PluginRecord>()
@@ -23,7 +22,6 @@ internal fun encodePluginRecords(m: Map<String, PluginRecord>): String {
     return o.toString()
 }
 
-/** Reads the saved plugin modes (JSON object: file name to "sandbox"). Bad input gives an empty map; any other value is ignored, so a plugin is trusted unless it says "sandbox". */
 internal fun parsePluginModes(raw: String?): Map<String, String> = try {
     val o = JSONObject(raw ?: "{}")
     val m = LinkedHashMap<String, String>()

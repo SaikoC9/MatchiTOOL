@@ -21,7 +21,6 @@
  * is unchanged and still runs with the whole page. */
 const SBX_MAX_MSG=65536,SBX_MAX_TEXT=300,SBX_MAX_FIELDS=20,SBX_STORE_ITEM=32768,SBX_STORE_TOTAL=262144,SBX_STORE_KEYS=100;
 const SBX_HOST_RX=/^[a-z0-9](?:[a-z0-9.-]{0,98}[a-z0-9])?$/;
-/* The approved "sbx:..." entries the host sent for a plugin -> what the bridge may do. Anything that does not parse grants nothing. */
 function sbxGrants(grant){
   const g={at:false,router:new Set(),shell:new Set(),net:[]};
   for(const c of (Array.isArray(grant)?grant:[])){
@@ -33,7 +32,6 @@ function sbxGrants(grant){
   }
   return g;
 }
-/* Same wording as describeSandboxCap (PluginSandbox.kt), for the dialogs. */
 function sbxDescribe(cap){
   const s=String(cap);
   if(s==='sbx:at.read')return 'reads the modem with read-only AT commands';
@@ -42,13 +40,10 @@ function sbxDescribe(cap){
   if(s.startsWith('sbx:net:'))return 'contacts '+s.slice(8);
   return s;
 }
-/* The frame's own policy. It is added to the one this page already has, so it can only narrow it: no eval, no frames, no forms, no workers, no
-   connections except the approved https hosts (which must also be on the page's Network rules list). Hosts were checked by sbxGrants. */
 function sbxCsp(g){
   const hosts=g.net.map(h=>'https://'+h).join(' ');
   return "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:"+(hosts?' '+hosts:'')+"; media-src data: blob:; font-src data:; connect-src "+(hosts||"'none'")+"; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
 }
-/* The bridge, as it runs inside the frame. Written as a function so the editor and node --check see it; its text is what goes into the frame. */
 function sbxPreludeMain(){
   'use strict';
   var port=null,queue=[],seq=0,pending=new Map(),parentWin=window.parent,hookFn=null;
@@ -90,11 +85,8 @@ function sbxPreludeMain(){
   Object.defineProperty(window,'matchi',{value:Object.freeze(api),enumerable:true});
 }
 const SBX_PRELUDE='('+sbxPreludeMain.toString()+')();';
-/* Plugin code goes into a script element inside a document string: a closing script tag or an HTML comment opener in it would change how the HTML
-   parser reads it. In a string, regex or comment the replacements below mean the same thing, so the code does not change. */
-function sbxEscCode(code){return String(code).replace(/<\/(script)/gi,'<\\/$1').replace(new RegExp('<'+'!--','g'),'<\\!'+'--')}   // built from pieces: the page script is inline, and a literal comment opener plus a script tag in it would make the HTML parser swallow the rest of the page
+function sbxEscCode(code){return String(code).replace(/<\/(script)/gi,'<\\/$1').replace(new RegExp('<'+'!--','g'),'<\\!'+'--')}
 function sbxSafeName(n){return String(n).replace(/[^A-Za-z0-9._-]/g,'_').slice(0,80)||'plugin'}
-/* The document the frame loads (srcdoc). The policy meta comes first, then the bridge, then the plugin. theme: {fg} (a plain colour). */
 function sbxDoc(code,name,g,theme){
   const col=(v)=>/^[#a-zA-Z0-9(),.% -]{1,40}$/.test(String(v||''))?String(v):'';
   const fg=col(theme&&theme.fg)||'#e8eefc';
@@ -102,8 +94,6 @@ function sbxDoc(code,name,g,theme){
     +'<meta name="viewport" content="width=device-width,initial-scale=1"><style>html{color-scheme:dark light}body{margin:8px;font:13px/1.45 system-ui,sans-serif;color:'+fg+';background:transparent}button,input,select,textarea{font:inherit}</style></head><body>'
     +'<scr'+'ipt>'+SBX_PRELUDE+'</scr'+'ipt><scr'+'ipt>'+sbxEscCode(code)+'\n//# sourceURL=matchi-sandbox/'+sbxSafeName(name)+'</scr'+'ipt></body></html>';
 }
-/* Decide one bridge call BEFORE anything runs. Pure: returns {ok:true,op,args} (args cleaned) or {ok:false,error}. g from sbxGrants,
-   atIsRead = the page's read-only-AT test. */
 function sbxAuthorize(g,op,args,atIsRead){
   args=Array.isArray(args)?args:[];
   const str=(v,max)=>typeof v==='string'&&v.length<=max;
@@ -137,8 +127,6 @@ function sbxAuthorize(g,op,args,atIsRead){
     default:return {ok:false,error:'unknown operation'};
   }
 }
-/* A small private key/value area per plugin, kept in the page's localStorage (the frame has none). Keys: letters, digits . _ - (64 at most).
-   storage: anything with getItem/setItem/removeItem/key/length (localStorage, or the in-memory stand-in below). */
 function sbxMemStorage(){const m=new Map();return {get length(){return m.size},key:(i)=>[...m.keys()][i]??null,getItem:(k)=>m.has(k)?m.get(k):null,setItem:(k,v)=>{m.set(k,String(v))},removeItem:(k)=>{m.delete(k)}}}
 function sbxStore(storage,name){
   const pre='matchi_sbx:'+name+'/';
@@ -162,7 +150,6 @@ function sbxStore(storage,name){
   };
 }
 function sbxStorage(){try{const s=window.localStorage;s.getItem('matchi_sbx:probe');return s}catch(_){return sbxMemStorage()}}
-/* Calls per second and calls in flight, per plugin, so a plugin cannot flood the host through the bridge. */
 function sbxRateOk(entry,now){
   now=now||Date.now();
   if(now-entry.rate.t>=1000){entry.rate.t=now;entry.rate.n=0}
@@ -170,8 +157,6 @@ function sbxRateOk(entry,now){
 }
 const sbxEntries=new Map();
 function sbxHide(entry){try{closeModal('#'+entry.modalId,300)}catch(_){}}
-/* Run an authorized call. Device calls (at, router.get, shell) are only RELAYED, to POST /api/plugins/call: the host looks up the plugin's approved record
-   on every call and decides again, and keeps the ledger of what the plugin wrote (so Delete can erase it). */
 async function sbxRun(entry,a){
   const hostCall=(op,args)=>api('/api/plugins/call',{method:'POST',body:JSON.stringify({name:entry.name,op,args})});
   switch(a.op){
@@ -180,7 +165,7 @@ async function sbxRun(entry,a){
     case 'close':sbxHide(entry);return true;
     case 'error':{const now=Date.now();console.warn('[sandbox '+entry.name+']',a.args[0]);if(now-(entry.errAt||0)>10000){entry.errAt=now;createToast('['+entry.title+'] error: '+a.args[0],'red')}return null}
     case 'hook.register':entry.hook=true;return true;
-    case 'hook.done':{   /* only the answer to the run the page asked for counts; a late or invented one is ignored */
+    case 'hook.done':{
       const w=entry.hookWait;
       if(w&&w.token===a.args[0])w.done(a.args[1]?{status:'ok',ran:true}:{status:'failed',ran:true,error:a.args[2]||'the stop code threw an error'});
       return true;
@@ -214,11 +199,6 @@ function sbxOnMessage(entry,m){
   if(!a.ok)return reply(false,a.error);
   sbxRun(entry,a).then((v)=>reply(true,v),(e)=>reply(false,(e&&e.message)||'failed'));
 }
-/* Run the stop hook a sandboxed plugin registered with matchi.onUninstall. Resolves, never rejects, with {status, ran, error?}:
-     none     no hook registered (or the plugin is not mounted in this session: a disabled plugin never ran, so it has no hook)
-     ok       the hook finished without an error      failed   the hook threw or rejected      timeout  no answer within [ms]
-     dead     the bridge is closed (the frame left its page)
-   ran is true for ok and failed. NOTHING here proves that a process ended: only the scan the page runs afterwards can. [timers] is for tests. */
 const SBX_HOOK_MS=15000;
 function sbxHookRun(entry,ms,timers){
   const T=timers||{set:(f,n)=>setTimeout(f,n),clear:(t)=>clearTimeout(t)};
@@ -235,7 +215,6 @@ function sbxHookRun(entry,ms,timers){
   });
 }
 function sbxTheme(){try{return {fg:getComputedStyle(document.documentElement).getPropertyValue('--fg').trim()}}catch(_){return {}}}
-/* Start one sandboxed plugin (p from GET /api/plugins). It runs hidden in the background; a button in the plugin menu opens its window. */
 function sbxMount(p){
   const name=p.name,title=p.title||String(name).replace(/\.js$/i,'');
   const grant=Array.isArray(p.grant)?p.grant.filter((x)=>typeof x==='string'):[];
@@ -243,13 +222,13 @@ function sbxMount(p){
   const modalId='sbx_'+String(name).replace(/[^A-Za-z0-9_]/g,'_');
   const entry={name,title,grant,g,modalId,port:null,dead:false,loaded:false,busy:0,hook:false,hookWait:null,rate:{t:0,n:0},store:sbxStore(sbxStorage(),name)};
   const frame=document.createElement('iframe');
-  frame.setAttribute('sandbox','allow-scripts');   // never allow-same-origin: that would give the plugin this page back
+  frame.setAttribute('sandbox','allow-scripts');
   frame.setAttribute('referrerpolicy','no-referrer');
   frame.setAttribute('allow','');
   frame.title=title+' (sandboxed plugin)';
   frame.style.cssText='width:100%;height:min(60vh,520px);border:1px solid var(--bd);border-radius:10px;background:transparent';
   frame.addEventListener('load',()=>{
-    if(entry.loaded){   // the plugin sent its own frame elsewhere: the bridge is closed, the new page never gets a port
+    if(entry.loaded){
       entry.dead=true;try{entry.port&&entry.port.close()}catch(_){}
       createToast('['+title+'] Left its sandbox. Bridge closed. Reload the page.','orange',8000);return;
     }
@@ -271,7 +250,6 @@ function sbxMount(p){
 }
 /* Delete: forget what a sandboxed plugin saved. */
 function sbxPurge(name){try{sbxStore(sbxStorage(),name).purge()}catch(_){}}
-/* The two confirm texts for the Sandbox / Trust button of a plugin row (p from GET /api/plugins). */
 function sbxSandboxMsg(p){
   const d=Array.isArray(p.declared)?p.declared:[],bad=Array.isArray(p.sbxProblems)?p.sbxProblems:[];
   let m='Run '+p.name+' in the sandbox?\n\nRuns isolated. No access to this page, your session or the API.';
@@ -283,4 +261,3 @@ function sbxSandboxMsg(p){
 function sbxTrustMsg(p){
   return 'Make '+p.name+' trusted?\n\nRuns with full access: root commands and all routes. Trust only known sources. The current file is approved. Password required next.';
 }
-/* ===== end sandboxed plugins ===== */

@@ -1,9 +1,6 @@
-// Browser test, Live status: the router (fast) loop and the root-shell (slow) loop run on their own timers.
-// usage: node test_live_loops_browser.js INDEX_HTML     (needs Playwright; not part of validate.sh)
 const { chromium } = require('playwright'); const fs = require('fs');
 const html = fs.readFileSync(process.argv[2], 'utf8');
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
-// AOSP-style telephony.registry lines, as the F50 (Android) prints them: a 4G + 5G (NSA) link
 const TELE = 'mSignalStrength=SignalStrength:{mNr=CellSignalStrengthNr:{csiRsrp = -104 csiRsrq = -12 csiSinr = 4 ssRsrp = -106 ssRsrq = -11 ssSinr = 7 level = 2}}\\n' +
   'mCellInfo=[CellInfoLte:{mRegistered=YES mCellConnectionStatus=1 CellIdentityLte:{mCi=123 mPci=45 mTac=1 mEarfcn=1850 mBands=[3] mBandwidth=20000} CellSignalStrengthLte:{rssi=-70 rsrp=-95 rsrq=-10 rssnr=8 level=3}}, ' +
   'CellInfoNr:{mRegistered=YES mCellConnectionStatus=1 CellIdentityNr:{mPci=321 mTac=2 mNrArfcn=632628 mBands=[78] mNci=99} CellSignalStrengthNr:{csiRsrp = -104 csiRsrq = -12 csiSinr = 4 ssRsrp = -106 ssRsrq = -11 ssSinr = 7}}]\\n';
@@ -11,7 +8,6 @@ const SHELL = 'BATTERY\nlevel: 50\ntemperature: 300\nstatus: 3\nTHERMAL\nZ:soc-t
 
 async function scenario(name, run, opts = {}) {
   const b = await chromium.launch(); const ctx = await b.newContext();
-  // opts.seed = { ageMs, d } writes a sessionStorage cache entry (ageMs old) before the page starts
   await ctx.addInitScript((seed) => { try { sessionStorage.setItem('matchi_token', 'cookie'); localStorage.removeItem('liv_auto'); if (seed) sessionStorage.setItem('liv_cache_v1', JSON.stringify({ t: Date.now() - seed.ageMs, d: seed.d })); } catch (_) {} }, opts.seed || null);
   const page = await ctx.newPage(); const st = { extra0: opts.extra || {}, zteDelay: opts.zteDelay || 0, tele: 0, zte: 0, shell: 0, at: 0, rsrp: '-95', zteFail: false, extra: opts.extra || {}, zone: 45000 }, errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -72,7 +68,6 @@ async function scenario(name, run, opts = {}) {
     await run1(2); ok(st.zte > z, 'coming back to the tab polls again');
   });
 
-  // Speed and totals rows (speed in bytes/s, monthly totals in bytes, device count); hidden when the router gives nothing.
   await scenario('Speed and totals rows', async ({ page, st, run1 }) => {
     const tiles = async () => page.locator('#liv_inline .liv-tn .liv-tile').allInnerTexts().then((a) => a.map((t) => t.replace(/\s+/g, ' ').trim()));
     await run1(1);
@@ -94,7 +89,6 @@ async function scenario(name, run, opts = {}) {
     ok((await tiles()).length === 0, 'junk or negative values are hidden');
   });
 
-  // Heat-aware cadence. cool fast 3 s / slow 15 s; warm 6 s / 30 s; hot 15 s / 90 s. The mocked root shell reports the system temperature.
   await scenario('heat levels', async ({ page, st, run1 }) => {
     const rate = async (sec) => { const z = st.zte, s = st.shell; await run1(sec); return { f: st.zte - z, s: st.shell - s }; };
     const near = (v, want, tol) => Math.abs(v - want) <= tol;
@@ -108,7 +102,7 @@ async function scenario(name, run, opts = {}) {
     ok(r.s >= 1, 'hot does not stop the root loop (it is the only source of the temperature)');
     st.zone = 85000; await run1(95);
     r = await rate(180); ok(near(r.f, 12, 2) && near(r.s, 2, 1), `critical uses the hot cadence: router ${r.f}, root ${r.s} in 180 s`);
-    st.zone = 45000; await run1(100);                      // cooled: the next root read (<= 90 s) brings the fast cadence back
+    st.zone = 45000; await run1(100);
     r = await rate(60); ok(near(r.f, 20, 2) && near(r.s, 4, 1), `cool again: router ${r.f}, root ${r.s} in 60 s`);
     ok(await page.locator('#liv_inline .liv-heat').count() === 0, 'heat banner gone after cooling');
     // forced level for trying it on a cool phone
@@ -135,7 +129,6 @@ async function scenario(name, run, opts = {}) {
     ok(await page.locator('#liv_inline .liv-dbm').first().innerText().then((t) => /-95/.test(t)), 'card recovers once the router answers again');
   });
 
-  // Instant open. The router answer is held back 1.5 s (real time) so the card can only show what is cached.
   const SEED = { ageMs: 5000, d: { network_type: 'LTE', signalbar: '3', lte_rsrp: '-88', wan_active_band: 'B3' } };
   await scenario('cached values on open', async ({ page, st, run1 }) => {
     await page.waitForTimeout(100);
@@ -187,7 +180,6 @@ async function scenario(name, run, opts = {}) {
     ok(st.zte > z && st.shell > s, `showing the card again triggers both reads within 2 s (router +${st.zte - z}, shell +${st.shell - s})`);
   });
 
-  // Radio detail gap (screenshot: 5G RSRP shown, RSRQ / SINR / PCI / Ch all "—"): the router answers only RSRP, the telephony read fills the rest.
   const box = async (page, title) => page.locator('#liv_inline .liv-box', { hasText: title }).first().innerText().then((x) => x.replace(/\s+/g, ' ').trim()).catch(() => '');
   await scenario('radio detail from telephony', async ({ page, st, run1 }) => {
     await run1(8);
@@ -210,7 +202,6 @@ async function scenario(name, run, opts = {}) {
     ok(st.tele - t0 <= 3, `hot: telephony about every 3 minutes at most: ${st.tele - t0} reads in 360 s`);
   }, { extra: { network_type: 'ENDC', Z5g_rsrp: '-106' } });
 
-  // ---- Refresh speed, battery pause, speed graph -------------------------------------------------------
   await scenario('phase 5: Fast and Eco cadence, saved choice', async ({ page, st, run1 }) => {
     await run1(3);
     await page.locator('#liv_inline .liv-chip[data-mode="fast"]').click(); await page.waitForTimeout(100);

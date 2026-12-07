@@ -4,7 +4,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Behaviour of the generated root launcher text (no Android classes needed). */
 class RootShellLauncherTest {
     private val text = RootShell.launcher("/data/local/matchitool/tmp/.matchi_pid_x", "MATCHI_EOF_x", ">/data/local/matchitool/tmp/.matchi_out_x 2>&1")
 

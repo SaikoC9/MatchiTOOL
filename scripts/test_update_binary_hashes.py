@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""scripts/update_binary_hashes.py against a throw-away copy of the layout: what it rewrites, and that it writes nothing
-when it cannot do all of it."""
+"""scripts/update_binary_hashes.py against a throw-away copy of the layout: what it rewrites, and that it writes nothing"""
 import hashlib, subprocess, sys, tempfile
 from pathlib import Path
 
@@ -80,13 +79,12 @@ with tempfile.TemporaryDirectory() as tmp:
     r = run(new, root)
     check(r.returncode == 0 and (root / 'NOTICE.md').read_text() == before, 'an unchanged set should leave everything as it is')
 
-# 5. the repo has BinaryHashes.kt: it follows the new files, and stays as it is when nothing changed
 with tempfile.TemporaryDirectory() as tmp:
     root, new = layout(tmp)
     (root / 'app/src/main/assets/bin/sha256').write_bytes(b'the script')
-    (root / 'app/src/main/assets/bin/matchi-sampler').write_bytes(b'the sampler')   # built by build-sampler.yml, not by release-tools.yml: it only has to stay in the list
-    (root / 'app/src/main/assets/bin/matchi-doctor').write_bytes(b'the doctor')   # built by build-doctor.yml, same as the sampler
-    (root / 'app/src/main/assets/bin/matchi-guard').write_bytes(b'the guard')   # built by build-guard.yml, same as the sampler
+    (root / 'app/src/main/assets/bin/matchi-sampler').write_bytes(b'the sampler')
+    (root / 'app/src/main/assets/bin/matchi-doctor').write_bytes(b'the doctor')
+    (root / 'app/src/main/assets/bin/matchi-guard').write_bytes(b'the guard')
     kt = root / gen.TARGET
     kt.parent.mkdir(parents=True)
     kt.write_text(gen.render(root), encoding='utf-8')
@@ -103,7 +101,6 @@ with tempfile.TemporaryDirectory() as tmp:
         (new / n).write_bytes((root / 'app/src/main/assets/bin' / n).read_bytes())
     check(run(new, root).returncode == 0 and kt.read_text() == before, 'an unchanged set should leave BinaryHashes.kt alone')
 
-# 6. a first-time binary (iperf3): not in assets/bin, a placeholder in the docs -> copied, placeholder replaced
 with tempfile.TemporaryDirectory() as tmp:
     root, new = layout(tmp)
     (root / 'app/src/main/assets/bin/iperf3').unlink()

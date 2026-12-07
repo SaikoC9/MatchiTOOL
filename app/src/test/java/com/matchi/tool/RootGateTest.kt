@@ -50,7 +50,7 @@ class RootGateTest {
 
     @Test fun onlyTheFixedCpuLoopCommandGetsTheRateLimitedAuditLine() {
         val ok = RootGate.CPU_LIVE_CMD
-        assertTrue(ok.contains("/proc/stat") && ok.contains("scaling_cur_freq") && ok.contains("\$S/cpu"))   // the section sign was turned into a real dollar sign
+        assertTrue(ok.contains("/proc/stat") && ok.contains("scaling_cur_freq") && ok.contains("\$S/cpu"))
         assertFalse(ok.contains('§'))
         assertTrue(RootGate.isCpuLiveRead(ok))
         assertTrue(RootGate.isCpuLiveRead("  $ok\n"))
@@ -60,13 +60,12 @@ class RootGateTest {
     }
 
     @Test fun rootOverPlainHttpIsRefusedUnlessTheOwnerAllowedIt() {
-        assertTrue(RootGate.insecureRefused(false, false, false))    // http from another device, switch off (default)
-        assertFalse(RootGate.insecureRefused(false, false, true))    // http, owner switched it on (the page still asks to confirm)
+        assertTrue(RootGate.insecureRefused(false, false, false))
+        assertFalse(RootGate.insecureRefused(false, false, true))
         assertFalse(RootGate.insecureRefused(false, true, false))    // loopback: apps on the phone itself
         assertFalse(RootGate.insecureRefused(true, false, false))    // https
     }
 
-    // ---- decide(): the whole gate in order (what WebServer.rootGate answers for every root-capable route) ----
     private val fresh = 60_000L
     private val stale = 5 * h
 
@@ -82,7 +81,6 @@ class RootGateTest {
     }
 
     @Test fun plainHttpIsRefusedFirstWhateverTheOtherChecksSay() {
-        // switch off: refused even with the page's confirmation and a fresh sign-in
         assertEquals(RootGate.Refusal.INSECURE_OFF, RootGate.decide(false, false, false, "1", fresh))
         assertEquals(RootGate.Refusal.INSECURE_OFF, RootGate.decide(false, false, false, null, stale))
         assertEquals("insecure-off", RootGate.Refusal.INSECURE_OFF.code)

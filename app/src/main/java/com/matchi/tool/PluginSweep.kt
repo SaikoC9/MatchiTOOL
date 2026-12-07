@@ -1,47 +1,26 @@
 package com.matchi.tool
 
-/*
- * Plugin process sweep. Plain Kotlin with NO Android, JSON-library or web-server-library imports, so
- * scripts/kotlin_pure_tests.sh compiles it and its unit tests run without the Android SDK. WebRoutesPlugins.kt and WebRoutesRoot.kt
- * only call into this file; every rule that can be tested without a device (the tag prefix, the probe script and its parser, the
- * candidate rules, the never-kill list, the shared-path guard, the cap, the kill plan and the report text) is meant to live here.
- *
- * The fixed numbers and the data types the sweep functions share are at the top. This file must not import anything from the project except through plain
- * parameters, like PluginUninstall.kt does (shellDanger is passed in; this file needs no other file).
- *
- * The sweep is best effort. It protects the person from a forgetful plugin, not from a hostile one (the plugin names itself).
- */
-
 /** The name of the environment variable the host adds to a plugin's own commands ("export MATCHI_PLUGIN='NAME'; "). */
 internal const val SWEEP_TAG_VAR = "MATCHI_PLUGIN"
 
-/** The probe prints at most this many characters of a process's command line (ARGS). */
 internal const val SWEEP_ARGS_MAX = 200
 
-/** How a candidate was found. "cmdline" is the weakest and is only ever killed when it was shown in the dialog. */
 internal const val SWEEP_HOW_TAG = "tag"
 internal const val SWEEP_HOW_PIDFILE = "pidfile"
 internal const val SWEEP_HOW_CMDLINE = "cmdline"
 
-/** A command-line match needs a FILE path with at least this many segments (/data/local/x/beat.sh = 4). */
 internal const val SWEEP_CMDLINE_MIN_SEGMENTS = 3
 
-/** A command-line match never counts for a path under these folders (system files are not a plugin's own files). */
 internal val SWEEP_SYSTEM_PREFIXES: List<String> = listOf("/system", "/vendor", "/apex", "/proc", "/dev")
 
-/** More candidates than this -> the sweep refuses to stop automatically and says so. */
 internal const val SWEEP_MAX_CANDIDATES = 50
 
-/** The read-only probe may take this long. It is NOT part of the 60 s stop clock (STOP_TOTAL_MS in PluginUninstall.kt). */
 internal const val SWEEP_PROBE_TIMEOUT_MS = 15_000L
 
-/** After SIGSTOP and SIGTERM the sweep waits this long, then sends SIGKILL. All of it stays inside STOP_TOTAL_MS. */
 internal const val SWEEP_TERM_WAIT_MS = 2_000L
 
-/** The never-kill list is fixed in code. This is the app's own package name; the app process and its root session pool are never touched. */
 internal const val SWEEP_APP_PACKAGE = "com.matchi.tool"
 
-/** PID 1 is never touched (kernel threads and the sweep's own PID chain are excluded by the candidate rules). */
 internal const val SWEEP_INIT_PID = 1
 
 /**
@@ -58,10 +37,6 @@ internal class SweepProc(
     val tagged: String?,
 )
 
-/**
- * A process the sweep would end for one plugin. [how] is one of SWEEP_HOW_TAG, SWEEP_HOW_PIDFILE, SWEEP_HOW_CMDLINE.
- * The delete dialog shows these, and only these may be killed.
- */
 internal class SweepCandidate(
     val pid: Int,
     val start: String,
@@ -83,17 +58,10 @@ internal fun tagPrefix(plugin: String?): String {
     return "export $SWEEP_TAG_VAR='$name'; "
 }
 
-/** [command] with the tag in front for [plugin]; the command itself is not changed, so it is returned as is when there is no valid name. */
 internal fun tagCommand(plugin: String?, command: String): String = tagPrefix(plugin) + command
 
-/** Every probe line starts with this word; the last line is "MTSWEEP-END <count>", the first "MTSWEEP-SELF <pid>". */
 internal const val SWEEP_LINE_PREFIX = "MTSWEEP"
 
-/**
- * What the probe saw. [procs] are the lines that parsed; [selfPid] is the PID of the probe's own shell (the candidate rules walk the PPID
- * chain from it); [skipped] counts probe lines that were cut or malformed; [complete] is true only when the closing END line
- * arrived AND its count equals procs + skipped, so an output cut short by a timeout or a size limit is never trusted as "nothing else runs".
- */
 internal class SweepProbe(
     val procs: List<SweepProc>,
     val selfPid: Int?,
@@ -157,11 +125,6 @@ internal fun sweepProbeScript(pidfiles: List<String> = emptyList()): String = (l
     "flush",
 ) + sweepPidfileLines(pidfiles) + "echo \"$SWEEP_LINE_PREFIX-END \$n\"").joinToString("\n")
 
-/**
- * Pure parser for the probe's output. Lines that are not ours (shell noise, su banners) are ignored. A line of ours that is cut or has a
- * non-numeric PID, PPID or START is skipped and counted. An unreadable UID becomes -1. A TAG that is not a valid plugin name becomes null
- * (a process can put anything in its own environment). Never throws.
- */
 internal fun parseSweepProbe(output: String): SweepProbe {
     val procs = ArrayList<SweepProc>()
     var self: Int? = null
@@ -187,15 +150,6 @@ internal fun parseSweepProbe(output: String): SweepProbe {
 }
 
 
-// ---- candidate rules ----
-
-/**
- * What the rules found for ONE plugin. [candidates] are the processes that may be ended, strongest way first, then by PID (at most
- * SWEEP_MAX_CANDIDATES are listed). [notStopped] are processes that matched but are left alone on purpose (the shared guard), each
- * as one line for the dialog. [found] is the number of candidates before the cap; [overCap] is true when it was above SWEEP_MAX_CANDIDATES:
- * then the sweep must NOT stop anything automatically (the stop step checks this). [complete] is the probe's flag: when false, "nothing found" must
- * never be read as "nothing runs". [notes] are short lines for the dialog.
- */
 internal class SweepResult(
     val candidates: List<SweepCandidate>,
     val notStopped: List<String>,
@@ -211,10 +165,6 @@ private val SWEEP_SHELLS = setOf("sh", "ash", "bash", "mksh", "dash")
 
 private fun isSweepPathChar(c: Char) = c.isLetterOrDigit() || c == '.' || c == '_' || c == '-' || c == '/'
 
-/**
- * True when [path] appears in [args] as a whole path, not as a piece of a longer one ("/x/beat.sh" is not in "/x/beat.sh.bak" or
- * "/y/x/beat.sh"). The characters before and after must not be path characters; "=", ":", quotes, spaces and ";" are fine.
- */
 internal fun argsMentionsPath(args: String, path: String): Boolean {
     val p = path.trimEnd('/')
     if (p.isEmpty()) return false
@@ -231,19 +181,11 @@ internal fun argsMentionsPath(args: String, path: String): Boolean {
 
 private fun sweepSegments(p: String) = p.split('/').count { it.isNotEmpty() }
 
-/** True for a path at or under /system /vendor /apex /proc /dev (SWEEP_SYSTEM_PREFIXES). */
 internal fun isSweepSystemPath(p: String): Boolean = SWEEP_SYSTEM_PREFIXES.any { p == it || p.startsWith("$it/") }
 
-/** A path with ".." or "." segments, or no leading "/", is never trusted. */
 private fun isPlainAbsolute(p: String): Boolean =
     p.startsWith("/") && p.split('/').drop(1).none { it == "." || it == ".." }
 
-/**
- * The ledger paths of this plugin that may be matched against a command line. The ledger holds write targets, folders
- * included (mkdir), so a path counts only when it looks like a FILE: its last segment has an extension (a dot that is not the first or last
- * character) and no other ledger path lies inside it. It needs [SWEEP_CMDLINE_MIN_SEGMENTS] segments, must not be under a system folder,
- * and must not be used by another installed plugin ([others], pluginsUsingPath). A renamed binary without an extension is missed on purpose.
- */
 internal fun sweepCmdlinePaths(ledgerPaths: List<String>, others: Map<String, List<String>>): List<String> {
     val all = ledgerPaths.map { it.trim().trimEnd('/') }.filter { it.isNotEmpty() }.distinct()
     return all.filter { p ->
@@ -258,13 +200,11 @@ internal fun sweepCmdlinePaths(ledgerPaths: List<String>, others: Map<String, Li
     }
 }
 
-/** The ledger paths that may be read as a pidfile: absolute, plain, ending in ".pid", not under a system folder. */
 internal fun sweepPidfilePaths(ledgerPaths: List<String>): List<String> =
     ledgerPaths.map { it.trim().trimEnd('/') }
         .filter { it.length > 4 && isPlainAbsolute(it) && it.endsWith(".pid") && !isSweepSystemPath(it) }
         .distinct()
 
-/** "bare" = a shell with no script or -c text (an interactive session shell), or any "su". It is the shape of a root session. */
 internal fun isSweepSessionShell(args: String): Boolean {
     val t = args.trim().split(SWEEP_WS).filter { it.isNotEmpty() }
     if (t.isEmpty()) return false
@@ -273,19 +213,11 @@ internal fun isSweepSessionShell(args: String): Boolean {
     return base in SWEEP_SHELLS && t.drop(1).all { it.startsWith("-") && it != "-c" }
 }
 
-/** The app's own process is named by its first word only ("com.matchi.tool", or "com.matchi.tool:service"). A later word proves nothing. */
 internal fun isSweepAppProcess(args: String): Boolean {
     val first = args.trim().split(SWEEP_WS).firstOrNull() ?: return false
     return first == SWEEP_APP_PACKAGE || first.startsWith("$SWEEP_APP_PACKAGE:")
 }
 
-/**
- * Every process the sweep must never touch, as PID -> reason. It does not matter how the process matched or what its tag says.
- *  - the sweep's own shell ([selfPid]), every PARENT of it (the su session, the shell, the app) and every CHILD it started;
- *  - PID 1 and any PID <= 0;
- *  - kernel threads (empty command line, PID 2, or a child of PID 2);
- *  - the MatchiTOOL app process, and the root session shells below it (a bare shell or su). A plugin's own job below the app is NOT protected.
- */
 internal fun sweepNeverKill(procs: List<SweepProc>, selfPid: Int): Map<Int, String> {
     val byPid = HashMap<Int, SweepProc>()
     for (p in procs) byPid[p.pid] = p
@@ -313,7 +245,6 @@ internal fun sweepNeverKill(procs: List<SweepProc>, selfPid: Int): Map<Int, Stri
     return out
 }
 
-/** A process this plugin claims (how it was found) and the names of the other plugins that also use its files (empty = not guarded). */
 private class SweepClaim(val proc: SweepProc, val how: String, val used: List<String>)
 
 private val SWEEP_HOW_RANK = mapOf(SWEEP_HOW_TAG to 0, SWEEP_HOW_PIDFILE to 1, SWEEP_HOW_CMDLINE to 2)
@@ -356,7 +287,6 @@ internal fun classifySweep(
     val pidfiles = sweepPidfilePaths(ledgerPaths).toSet()
     val pidfilePidSet = pidfilePids.filter { (path, pid) -> path.trimEnd('/') in pidfiles && pid > SWEEP_INIT_PID }.values.toSet()
 
-    // Pass 1: every process this plugin claims (a way matched), with the plugins that also use its files (the shared guard).
     val claims = ArrayList<SweepClaim>()
     for (p in probe.procs.sortedBy { it.pid }) {
         if (p.pid in never) continue
@@ -372,7 +302,6 @@ internal fun classifySweep(
             .flatMap { pluginsUsingPath(it, others) }.distinct().sorted()
         claims.add(SweepClaim(p, how, used))
     }
-    // A claimed process that the guard leaves running covers everything below it.
     val guardedPids = claims.filter { it.used.isNotEmpty() }.map { it.proc.pid }.toSet()
     val ppidOf = probe.procs.associate { it.pid to it.ppid }
     fun underGuarded(pid: Int): Boolean {
@@ -385,7 +314,6 @@ internal fun classifySweep(
         }
         return false
     }
-    // Pass 2: candidates, and the guarded ones as notStopped lines (once, for the parent only).
     val found = ArrayList<SweepCandidate>()
     val notStopped = ArrayList<String>()
     for (c in claims) {
@@ -396,10 +324,6 @@ internal fun classifySweep(
         }
         found.add(SweepCandidate(c.proc.pid, c.proc.start, c.how, c.proc.args))
     }
-    // Device test (F50, 2026-11-13): a job like "while :; do ...; sleep 30; done" starts a NEW child every 30 s, so a list that holds the
-    // children changed between the dialog and the click, the hash no longer matched and the stop was refused (409) again and again. The kill
-    // script ends the whole tree below a listed process anyway, so a process whose parent is also listed is covered by that parent and is
-    // left out of the list and of the hash. Only the roots are shown and hashed.
     val listed = found.map { it.pid }.toSet()
     found.removeAll { c -> val pp = ppidOf[c.pid]; pp != null && pp in listed }
     found.sortWith(compareBy({ SWEEP_HOW_RANK[it.how] ?: 9 }, { it.pid }))
@@ -410,11 +334,8 @@ internal fun classifySweep(
     return SweepResult(found.take(SWEEP_MAX_CANDIDATES), notStopped, found.size, over, probe.complete, notes)
 }
 
-// ---- the data for the delete dialog ----
-
 private val SWEEP_PIDFILE_SAFE = Regex("^/[A-Za-z0-9._/-]{1,199}$")
 
-/** The shell lines that read each pidfile (read-only). Only plain, quote-safe paths are put in; the rest are dropped. */
 internal fun sweepPidfileLines(paths: List<String>): List<String> {
     val safe = sweepPidfilePaths(paths).filter { SWEEP_PIDFILE_SAFE.matches(it) }.take(SWEEP_MAX_CANDIDATES)
     if (safe.isEmpty()) return emptyList()
@@ -427,7 +348,6 @@ internal fun sweepPidfileLines(paths: List<String>): List<String> {
     )
 }
 
-/** "pidfile path -> PID" from the probe output. Only paths in [asked] count; an empty, non-numeric or zero value is dropped. Never throws. */
 internal fun parseSweepPidfiles(output: String, asked: List<String>): Map<String, Int> {
     val ok = asked.toSet()
     val out = LinkedHashMap<String, Int>()
@@ -442,10 +362,6 @@ internal fun parseSweepPidfiles(output: String, asked: List<String>): Map<String
     return out
 }
 
-/**
- * Sha256 over the shown candidates (PID, start time, way, command line), one labelled line each, in the order they are shown.
- * "" when nothing would be stopped. The stop step computes it again and refuses ("plan-changed") when it differs from what the person saw.
- */
 internal fun sweepHash(candidates: List<SweepCandidate>): String {
     if (candidates.isEmpty()) return ""
     val sb = StringBuilder()
@@ -453,71 +369,39 @@ internal fun sweepHash(candidates: List<SweepCandidate>): String {
     return sha256Hex(sb.toString().toByteArray(Charsets.UTF_8))
 }
 
-/**
- * What the dialog gets. [checked] is false when the probe could not run (no root, timeout, failure): then there is NO list, not a guessed
- * one, and [result] only carries the reason in its notes. [hash] is sweepHash of the shown candidates, "" when unchecked, empty or over the cap
- * (an over-cap list is never stopped automatically).
- */
-internal class SweepView(val checked: Boolean, val result: SweepResult, val hash: String)
+internal class SweepView(val checked: Boolean, val result: SweepResult, val hash: String, val user: Boolean = false)
+
+/** Shown when the scan ran as the app user. */
+internal const val SWEEP_USER_NOTE = "checked as app user: root leftovers not covered"
 
 private fun uncheckedSweep(why: String) = SweepView(false, SweepResult(emptyList(), emptyList(), 0, false, false, listOf(why)), "")
 
-/**
- * Since 1.4.2: the process list for a request the root gate refuses (session older than 4 h, or a connection that may not run root commands).
- * No probe is run; the answer is "cannot be checked", never a list. The text is the one the page shows after "It could not be checked...".
- */
 internal fun refusedSweep(): SweepView = uncheckedSweep("cannot be checked: this sign-in or connection may not run root commands now")
 
-/**
- * Turns the probe's run into [SweepView]. Pure: the caller runs the probe ([run], null when it did not run) and passes [rootGranted],
- * the plugin's ledger paths (the text the plugin sent, which is what the process command lines hold) and [others] (the shared guard).
- */
-internal fun buildSweepView(plugin: String, rootGranted: Boolean, run: ShellResult?, ledgerPaths: List<String>, others: Map<String, List<String>>): SweepView {
+internal fun buildSweepView(plugin: String, rootGranted: Boolean, run: ShellResult?, ledgerPaths: List<String>, others: Map<String, List<String>>, user: Boolean = false): SweepView {
     if (!rootGranted || run == null) return uncheckedSweep("cannot be checked: root is not available")
     if (!run.success) {
-        // the end of what the probe printed is kept (at most 160 characters, one line) so the next device test shows how far it got
         val tail = run.content.replace('\r', ' ').replace('\n', ' ').trim().takeLast(160)
-        val why = if (run.content.contains("[timeout after")) "cannot be checked: the process check did not finish in time" else "cannot be checked: the process check failed"
+        val why = if (run.content.contains("[timeout after") || run.content.contains("[timed out after")) "cannot be checked: the process check did not finish in time" else "cannot be checked: the process check failed"
         return uncheckedSweep(if (tail.isEmpty()) why else "$why (last output: $tail)")
     }
     val probe = parseSweepProbe(run.content)
     val pidfiles = parseSweepPidfiles(run.content, sweepPidfilePaths(ledgerPaths))
     val r = classifySweep(plugin, probe, ledgerPaths, pidfiles, others)
-    return SweepView(true, r, if (r.overCap) "" else sweepHash(r.candidates))
+    return SweepView(true, r, if (r.overCap) "" else sweepHash(r.candidates), user)
 }
 
-// ---- ending the processes and checking again ----
-
-/** The sweep step is not started with less than this left of the 60 s (its own wait is [SWEEP_TERM_WAIT_MS], plus the work around it). */
 internal const val SWEEP_MIN_MS = 6_000L
 
-/** The kill script gets at most this long (it needs about 3 s); a shorter limit keeps it out of the "long" root slots. */
 internal const val SWEEP_KILL_TIMEOUT_MS = 20_000L
 
 /** How the kill script may report one process. */
 private val SWEEP_KILL_STATUSES = setOf("ended", "killed", "gone", "changed", "protected")
 
-/**
- * The root script that ends the shown candidates. Only digits go into it (PID and start time, both checked here); the command
- * lines are NOT put in, because they come from other processes. The caller has already compared the fresh scan with what the person saw
- * (sweepHash), so "what you saw is what runs"; the script checks PID + start time once more right before it acts.
- * Order (SIGCONT follows SIGTERM, because a stopped process never acts on SIGTERM):
- *   1. every root whose PID, start time and state still fit is taken; the sweep's own shell and its parents, PID 1, PID 2 are never taken;
- *   2. the whole tree below the roots is frozen (SIGSTOP; the tree is read again and frozen again, so nothing started in between escapes);
- *   3. SIGTERM to the tree, then SIGCONT, so the processes can end by themselves; wait [SWEEP_TERM_WAIT_MS];
- *   4. the tree is read again (a parent that respawned a child is found), frozen again, then SIGKILL to all of it.
- * SPEED (device test, F50, 2026-11-13, 490 entries in /proc): the first version read /proc/PID/stat with "$(cat ...)" for EVERY process on every pass
- * of tree() (three calls, two or more passes each), thousands of programs, and the script ran into its 20 s limit ("NO ANSWER", plugin kept, and the
- * tree may have been left stopped). tree() now reads every stat file with ONE cat and walks the lines with shell built-ins. Never start a program per
- * process in this script.
- * The MatchiTOOL app process is never touched, wherever it appears in a tree. One line per root: MTKILL|PID|ended|killed|gone|changed|protected.
- * Returns null when a candidate cannot be put in safely (the caller then does not run anything).
- */
 internal fun sweepKillScript(candidates: List<SweepCandidate>): String? {
     val ok = candidates.filter { it.pid > SWEEP_INIT_PID && it.start.isNotEmpty() && it.start.all { c -> c in '0'..'9' } }
     if (ok.isEmpty() || ok.size != candidates.size) return null
     val pairs = ok.joinToString(" ") { "'${it.pid}:${it.start}'" }
-    // ^ stands for the dollar sign (replaced below), so the Kotlin raw string needs no escapes.
     val template = """
 me=^^
 prot=" 1 2 ^me "
@@ -585,7 +469,6 @@ echo "MTKILL-END"
     return template.replace('^', '$').replace("@PAIRS@", pairs).replace("@WAIT@", (SWEEP_TERM_WAIT_MS / 1000).toString())
 }
 
-/** Pure parser of the kill script's output: PID -> status. Only the known statuses count; anything else is ignored. Never throws. */
 internal fun parseSweepKill(output: String): Map<Int, String> {
     val out = LinkedHashMap<Int, String>()
     for (raw in output.split('\n')) {
@@ -609,14 +492,8 @@ private fun sweepKillLine(c: SweepCandidate, status: String?): String {
     }
 }
 
-/** True when the sweep list the person reviewed ([sent]) is the list a fresh scan gives now. An unchecked or empty scan has the hash "". */
 internal fun sweepHashMatches(sent: String, view: SweepView): Boolean = sent == view.hash
 
-/**
- * What the sweep step did. [counts] is true when the first scan could run: the re-scan is then a required check (for processes
- * only), so success needs [rescanRan] and no [leftovers]. [killLog] are the lines for the stop log, [notChecked] the lines for "Not checked"
- * (shared processes that were left alone, a step that did not run). [leftovers] are processes still running (or not stopped).
- */
 internal class SweepStopResult(
     val counts: Boolean,
     val killLog: List<String>,
@@ -627,16 +504,6 @@ internal class SweepStopResult(
     val clean: Boolean get() = counts && rescanRan && leftovers.isEmpty()
 }
 
-/**
- * The sweep step of a stop. [view] is the scan made just before anything ran and already compared with what the person saw.
- * Order inside the stop: the declared uninstall commands ran first (the caller), then this: end the shown candidates, then scan again.
- * Shares the 60 s clock ([totalMs], [start], [now]); the kill script is not started with under [SWEEP_MIN_MS] left; the re-scan needs a second.
- * No retry. [onKill] is called once per candidate right before the script starts (the route writes one "plugin-sweep" audit line each);
- * [onProbe] once before the re-scan. Pure: the shell is passed in, so the tests use fakes.
- *  - an unchecked first scan: nothing is ended, [SweepStopResult.counts] is false and the reason goes to notChecked;
- *  - more than the cap: nothing is ended, the processes are leftovers;
- *  - the re-scan decides: success needs it to RUN, to be complete, and to find nothing. A respawned process shows up there.
- */
 internal fun runSweepStop(
     plugin: String,
     view: SweepView,
@@ -657,6 +524,7 @@ internal fun runSweepStop(
         for (n in view.result.notes) notes.add("processes: $n")
         return SweepStopResult(false, log, false, left, notes)
     }
+    if (view.user) notes.add("processes: $SWEEP_USER_NOTE")
     for (s in view.result.notStopped) notes.add("not stopped: $s")
     if (!view.result.complete) notes.add("processes: the first scan was cut short, so some processes may have been missed")
     val cands = view.result.candidates
@@ -679,7 +547,7 @@ internal fun runSweepStop(
             killRan = true
             val st = parseSweepKill(r.content)
             for (c in cands) log.add(sweepKillLine(c, st[c.pid]))
-            if (!r.success) log.add((if (r.content.contains("[timeout after")) "sweep TIMEOUT: " else "sweep FAILED: ") + r.content.trim().take(STOP_OUTPUT_MAX).replace('\n', ' '))
+            if (!r.success) log.add((if (r.content.contains("[timeout after") || r.content.contains("[timed out after")) "sweep TIMEOUT: " else "sweep FAILED: ") + r.content.trim().take(STOP_OUTPUT_MAX).replace('\n', ' '))
         }
         if (!killRan) for (c in cands) left.add("process not stopped: PID ${c.pid} ${c.args} (found by ${c.how})")
     }
@@ -695,8 +563,6 @@ internal fun runSweepStop(
     if (!v2.checked) {
         notes.add("process re-scan did not run (" + (v2.result.notes.firstOrNull() ?: "no answer").removePrefix("cannot be checked: ") + ")")
     } else {
-        // What is still there is reported even when the list is cut short, but only a complete clean list proves that nothing is left.
-        // A candidate the first scan already listed as not stopped (killRan false) is already in [left]; the re-scan would repeat it.
         if (killRan || cands.isEmpty()) for (c in v2.result.candidates) left.add("process still running: PID ${c.pid} ${c.args} (found by ${c.how})")
         if (v2.result.overCap) left.add("${v2.result.found} processes found again; more than $SWEEP_MAX_CANDIDATES")
         if (v2.result.complete) ran = true else notes.add("process re-scan was cut short, so it cannot show that nothing is left")

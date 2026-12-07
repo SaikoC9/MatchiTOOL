@@ -1,12 +1,3 @@
-// matchi-guard: keeps plugin processes from taking over the CPU. Stdlib only, no cgo.
-//
-//	matchi-guard run   --plugin NAME [limits] -- command [args...]   run a plugin command with limits and a MATCHI_PLUGIN tag
-//	matchi-guard watch [--interval S] [--budget NAME=PCT,...] ...    sum CPU per plugin, stop stuck helpers, throttle plugins over budget
-//	matchi-guard size  PATH                                          disk size of a folder like `du -skx`, with a deadline
-//	matchi-guard version
-//
-// Design, limits and the safe-kill rules: DESIGN.md. The kernel on the target phone has no CFS bandwidth, so there is no hard CPU
-// percentage cap: the guard limits damage and reacts within one interval.
 package main
 
 import (

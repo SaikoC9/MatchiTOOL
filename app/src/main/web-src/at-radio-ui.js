@@ -1,11 +1,3 @@
-/*
- * AT & Radio - MatchiTOOL plugin
- * The window for the AT console, the VoLTE / VoNR switches, the quick reads, Restart modem and the Radio report (formats: docs/AT_RADIO_FORMATS.md).
- * Network mode, band lock and cell lock are on the dashboard (dash-radio.js, dash-cell.js).
- * AT commands are sent with MatchiTOOL's own sendat binary (tools/sendat).
- * The window logic (reply cleaning, command check, history, switch read-back, number meanings) is web-src/at-console.js (window.MatchiAtConsole).
- * Everything that talks to the modem or router for settings is web-src/radio-core.js (window.MatchiRadio). This file is only the window.
- */
 (() => {
   'use strict';
   const MODAL = 'matchi_at_modal', BTN_ID = 'matchi_at_btn';
@@ -15,21 +7,11 @@
   const R = window.MatchiRadio, A = window.MatchiAtConsole;
   const { fields, tidy, zte, sleep, sh } = R;
   const hist = A.makeHistory(30);
-  let slotNo = 0;
+  let slotNo = 0, matchiUserMode = false;
   const slot = () => slotNo;
   const at = (command) => R.at(command, slot());
   const atSlot = (command, sl) => R.at(command, sl);
 
-  // ---- IMEI ---------------------------------------------------------------------------------------------
-  // Unisoc modems write the IMEI with AT+SPIMEI=<slot>,"<imei>". Safety rules built into this flow:
-  //  1. The current IMEI must be readable first; otherwise nothing is written (there would be no way back).
-  //  2. The current IMEI is backed up on the router itself (/data/local/matchitool/imei_backup.txt, append-only,
-  //     survives clearing the browser) and in this browser, BEFORE anything is written.
-  //  3. Only a valid 15-digit IMEI (Luhn check digit) is accepted; obvious junk (all one digit) is refused.
-  //  4. The confirmation shows current -> new. The modem is NOT restarted automatically: after the write the IMEI is read
-  //     back, and a restart is a separate question you can decline.
-  // Changing an IMEI is restricted or illegal in some countries: use it only to restore your own device's IMEI or where
-  // the law allows it. Write down the IMEI printed on the router's label as well.
   const BACKUP = '/data/local/matchitool/imei_backup.txt';
   const luhnOk = (d) => {
     if (!/^\d{15}$/.test(d)) return false;
@@ -39,9 +21,6 @@
   };
   const luhnDigit = (d14) => { for (let c = 0; c < 10; c++) if (luhnOk(d14 + c)) return String(c); return '0'; };
   const IMEI_RX = /(?<!\d)\d{15}(?!\d)/;
-  // Reads the IMEI the modem reports. Right after a modem restart (Apply saved IMEI, Change IMEI) the modem does not
-  // answer for ~30 s, and one AT form may be refused while another works, so several forms are tried, then Android's
-  // own phone service as a last resort. Returns '' only when nothing answered.
   async function readImei() {
     for (const c of ['AT+CGSN', 'AT+CGSN=1', 'AT+GSN']) {
       try { const m = String(await at(c)).match(IMEI_RX); if (m) return m[0]; } catch (_) {}
@@ -50,7 +29,6 @@
   }
   async function androidImei() {
     try {
-      // service call iphonesubinfo prints the answer as a Parcel: the digits sit between quotes, separated by dots.
       const out = await sh('for C in 1 2; do if [ $C = 1 ]; then service call iphonesubinfo 1 s16 com.android.shell; else service call iphonesubinfo 2 i32 ' + slot() + ' s16 com.android.shell; fi; done 2>&1');
       const txt = (out.match(/'([^']*)'/g) || []).map((s) => s.slice(1, -1).replace(/[^0-9]/g, '')).join(' ');
       const m = txt.match(IMEI_RX); if (m) return m[0];
@@ -58,13 +36,11 @@
     return '';
   }
   const origKey = () => 'matchi_orig_imei_' + slot();
-  // Appends "<time> slot <n> <imei>" on the router. Digits only, so nothing needs shell quoting. Returns true when the line is there.
   async function backupImei(v) {
     const line = new Date().toISOString().replace(/[^0-9T:-]/g, '') + ' slot ' + slot() + ' ' + v;
     const out = await sh('mkdir -p /data/local/matchitool && echo "' + line + '" >> ' + BACKUP + ' && grep -c " ' + v + '$" ' + BACKUP);
     return /^\d+$/.test(out.trim().split('\n').pop());
   }
-  // The earliest IMEI recorded for this slot (router file first, then this browser).
   async function firstSeen() {
     try {
       const out = await sh('grep " slot ' + slot() + ' " ' + BACKUP + ' 2>/dev/null | head -n 1');
@@ -72,8 +48,6 @@
     } catch (_) {}
     try { return localStorage.getItem(origKey()) || ''; } catch (_) { return ''; }
   }
-  // Remember the chosen IMEI on the router: the keeper (runs at every boot, also "Apply saved IMEI now") writes it again
-  // whenever the firmware puts the factory IMEI back. Digits only, so nothing needs shell quoting.
   const TARGET = '/data/local/matchitool/imei_target.txt', TRIES = '/data/local/matchitool/imei_tries.txt';
   async function saveTarget(v) {
     const sl = slot();
@@ -89,7 +63,7 @@
     if (r.error) throw new Error(r.error);
     return String(r.result || '');
   }
-  let imeiGen = 0;   // a newer showImei() call (slot change, button press) cancels the older one's retries
+  let imeiGen = 0;
   async function showImei(tries) {
     const gen = ++imeiGen, max = tries == null ? 12 : tries;
     for (let n = 0; ; n++) {
@@ -100,7 +74,6 @@
         const sv = document.getElementById('matchi_imei_saved');
         let t = ''; try { t = await savedTarget(); } catch (_) {}
         if (!v && n < max) {
-          // The modem is usually just restarting: say so and ask again every 4 s instead of showing "unknown".
           cur.textContent = 'reading… (modem not answering yet)';
           if (sv) sv.textContent = t ? 'Kept after reboot: ' + t : 'Not saved for reboot yet.';
           await new Promise((r) => setTimeout(r, 4000)); continue;
@@ -117,7 +90,7 @@
     }
   }
   async function writeImei(imei) {
-    if (/^\d{14}$/.test(imei)) imei += luhnDigit(imei);   // 14 digits: the check digit is added for you
+    if (/^\d{14}$/.test(imei)) imei += luhnDigit(imei);
     if (!luhnOk(imei)) throw new Error('IMEI must be 15 digits with a valid check digit');
     if (/^(\d)\1{14}$/.test(imei)) throw new Error('That IMEI is not valid');
     const before = await readImei();
@@ -144,7 +117,6 @@
 
 
 
-  // ---- console ------------------------------------------------------------------------------------------
   const out = () => document.getElementById('at_out');
   function log(line) { const o = out(); if (!o) return; o.textContent += line + '\n'; o.scrollTop = o.scrollHeight; }
   async function sendOne(cmd) {
@@ -158,7 +130,6 @@
       log('> 5G bands this modem supports\n' + (f.length ? f.map((b) => 'n' + b).join(' ') : '(none parsed)'));
     } catch (e) { log('Error: ' + e.message); }
   }
-  // AT+CSQ only covers 2G/3G/4G and says 99 on 5G, so the LTE values (AT+CESQ) and the router's own 5G values are read too.
   async function signal() {
     log('> Signal (AT+CSQ, AT+CESQ, router)');
     for (const c of ['AT+CSQ', 'AT+CESQ']) {
@@ -179,9 +150,9 @@
     } catch (e) { log('Router values not available: ' + e.message + '. Live Status shows the signal from Android telephony instead.'); }
   }
   async function run(cmd) {
+    if (matchiUserMode && SIM_RO[cmd]) return simRead(cmd);
     if (cmd === '@signal') return signal();
     if (cmd === '@nrbands') return nrBands();
-    // a quick read made of several commands: run each in turn, keep going when one is not supported
     for (const c of String(cmd).split('|')) await sendOne(c);
   }
   function sendTyped() {
@@ -193,10 +164,9 @@
     run(chk.cmd);
   }
 
-  // ---- voice switches ------------------------------------------------------------------------------------
   const swEl = (id) => document.getElementById('at_sw_' + id), stEl = (id) => document.getElementById('at_st_' + id);
   const lockSwitches = (on) => { for (const d of A.SWITCHES) { const e = swEl(d.id); if (e) e.disabled = on; } };
-  let swGen = 0;   // a newer refresh (slot change, after a switch) retires an older one, so a slow read of the other SIM cannot paint over it
+  let swGen = 0;
   async function refreshSwitches() {
     const gen = ++swGen;
     lockSwitches(true);
@@ -211,8 +181,6 @@
       } catch (e) { if (gen !== swGen) return; st.textContent = 'not available'; log(d.label + ': ' + e.message); }
     }
   }
-  // SIM 2 (slot 1) on the F50: no AT port. The only other modem port belongs to the RIL, and sendat never writes to it (it dropped mobile data).
-  // So this tab turns the AT controls off and shows what Android itself knows, read-only.
   function setNoAt(on) {
     const root = document.getElementById(MODAL); if (!root) return;
     root.querySelectorAll('[data-run], #at_send, #at_imei, #at_in').forEach((e) => { e.disabled = on; });
@@ -229,7 +197,8 @@
     } catch (e) { log('  Android did not answer: ' + e.message); }
   }
   async function slotChanged() {
-    const gen = ++swGen;   // retires a switch read that is still running for the other SIM
+    if (matchiUserMode) { log('> SIM 1 info needs root.'); return; }
+    const gen = ++swGen;
     let none = false;
     if (slot() === 1) {
       try { none = /no modem AT device/i.test(String(await at('AT'))); } catch (e) { none = /no modem AT device/i.test(e.message); }
@@ -247,7 +216,6 @@
         const why = raw.trim() ? ' (modem said: ' + raw.replace(/\s+/g, ' ').trim().slice(0, 80) + ')' : ': the modem did not answer AT (sendat printed nothing). Run Full diagnose';
         createToast(d.label + ' change failed' + why, 'red');
       } else {
-        // OK only means the modem took the command: read it back after a short wait and say so when it did not stick.
         await sleep(1500);
         let rawBack = '', got = null;
         try { rawBack = String(await at(d.read)); got = A.readSwitch(d, rawBack); } catch (e) { rawBack = 'read failed: ' + e.message; }
@@ -267,12 +235,8 @@
     const el = document.getElementById('at_restart'); if (el) el.disabled = on;
   }
 
-  // Radio restart: R.radioCycle in radio-core.js (order, meaning of 5/4 and the on-device script are explained there).
-  // Counts as a busy period so Live Status stops polling while the modem restarts (also when this window is closed meanwhile).
   const radioCycle = async () => { const done = R.beginBusy('Radio restarting, ~30 s'); try { return await R.radioCycle({ log, toast: createToast }); } finally { done(); } };
 
-  // Read-only snapshot for support: radio state per SIM slot, registration, and what the router reports for bands / mode / serving cell.
-  // Nothing is written. The text is shown here and copied to the clipboard when the browser allows it.
   async function radioReport() {
     if (radioBusy) return;
     log('> Radio report (read only)');
@@ -297,7 +261,26 @@
   }
 
 
-  // ---- window --------------------------------------------------------------------------------------------
+  const SIM_RO = { 'AT+CGSN': ['IMEI', 'imei'], 'AT+CIMI': ['IMSI', 'imsi'], 'AT+CCID': ['ICCID', 'iccid'], 'AT+CNUM': ['Number', 'number'] };
+  const SIM_RX = { 'AT+CGSN': /(?<!\d)\d{15}(?!\d)/, 'AT+CIMI': /(?<!\d)\d{14,15}(?!\d)/, 'AT+CCID': /(?<!\d)\d{18,22}[A-Fa-f]?(?![\dA-Za-z])/, 'AT+CNUM': /"(\+?\d{6,15})"[^"]*$/m };
+  async function simRead(cmd) {
+    const raw = await sendOne(cmd);
+    if (SIM_RX[cmd].test(A.cleanReply(raw))) return;
+    const [label, key] = SIM_RO[cmd];
+    try { const info = await R.readSimInfo(); log('> ' + label + '\n' + (info[key] || 'Not reported')); } catch (e) { log('Not available: ' + e.message); }
+  }
+  function applyMatchiUserMode() {
+    const root = document.getElementById(MODAL); if (!root) return;
+    root.querySelectorAll('#at_imei, [data-slot="1"]').forEach((e) => { e.disabled = true; e.title = 'Needs root'; e.classList.add('at-nr'); });
+    const n = document.getElementById('at_need'); if (n) n.textContent = 'Needs root: IMEI change and SIM 1.';
+    refreshSwitches();
+  }
+  async function initRoot() {
+    R.recheckRoot();
+    matchiUserMode = await R.matchiUserMode();
+    if (matchiUserMode) applyMatchiUserMode(); else refreshSwitches();
+  }
+
   function atStyle() {
     if (document.getElementById('at_css')) return;
     const st = document.createElement('style'); st.id = 'at_css';
@@ -311,6 +294,8 @@
 #matchi_at_modal .at-seg button:hover{color:var(--fg)!important}
 #matchi_at_modal .at-seg button[aria-pressed=true]{background:rgba(85,168,255,.16)!important;color:var(--acc2)!important;font-weight:600}
 #matchi_at_modal .at-sec{margin-bottom:5px}
+#matchi_at_modal .at-nr{opacity:.4!important;cursor:not-allowed!important}
+#matchi_at_modal .at-need{font-size:11px;color:var(--mut);margin:0 0 5px}
 #matchi_at_modal .at-h{font-size:10.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:0 0 3px}
 #matchi_at_modal .at-voice{display:grid;grid-template-columns:1fr 1fr;gap:5px}
 #matchi_at_modal .at-voice .at-h{grid-column:1/-1;margin:0}
@@ -341,6 +326,7 @@
       name: MODAL, title: 'AT & Radio', maxWidth: '560px', showConfirm: false, onClose: () => true,
       content:
         '<div class="at-top"><div class="at-seg" role="group" aria-label="SIM slot"><button type="button" data-slot="0" aria-pressed="true">SIM 0</button><button type="button" data-slot="1" aria-pressed="false">SIM 1</button></div></div>' +
+        '<div class="at-need" id="at_need"></div>' +
         `<div class="at-sec at-voice"><div class="at-h">Voice</div>${switches}</div>` + groups +
         '<div class="at-sec"><div class="at-h">Actions</div><div class="at-chips"><button type="button" id="at_restart">Restart modem</button><button type="button" id="at_report">Radio report</button><button type="button" id="at_imei">Change IMEI…</button></div></div>' +
         '<div class="at-bar"><input id="at_in" placeholder="AT command, e.g. AT+CSQ" autocomplete="off" autocapitalize="characters" spellcheck="false"><button type="button" id="at_send">Send</button></div>' +
@@ -370,13 +356,13 @@
       const t = (out() && out().textContent) || '';
       try { await navigator.clipboard.writeText(t); createToast('Output copied', 'green'); } catch (_) { createToast('Select the output and copy it by hand', 'red'); }
     };
-    document.getElementById('at_imei').onclick = () => {   // only puts the command in the box; nothing is sent until Send
+    document.getElementById('at_imei').onclick = () => {
       box.value = 'AT+SPIMEI=' + slot() + ',"NEW"'; box.focus();
       const p = box.value.indexOf('NEW'); try { box.setSelectionRange(p, p + 3); } catch (_) { /* not fatal */ }
     };
     document.getElementById('at_report').onclick = radioReport;
     document.getElementById('at_restart').onclick = rebootModem;
-    refreshSwitches();
+    initRoot();
   }
 
   const host = document.querySelector('.actions-buttons'); if (!host) return;

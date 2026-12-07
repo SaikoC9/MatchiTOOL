@@ -1,18 +1,3 @@
-// matchi-doctor: one read-only command that checks what "Full diagnose" needs from the device and prints the result as JSON.
-//
-//	matchi-doctor [-files DIR -hash name=sha256 ...] [-router 192.168.0.1] [-tls host:443] [-skip at,router] [-pretty]
-//
-// It looks at: root, the SELinux mode, free memory, /data space and inodes, the CA certificates the device trusts, an optional
-// TLS handshake against them, the router's web server, the modem AT port, and the SHA-256 of the bundled binaries.
-//
-// It changes nothing. It writes no file, sends no AT command except a plain "AT" through sendat, and never touches a port that
-// another process (the RIL) holds. Exit code: 0 when the report was written (failures are in the report, not in the exit code),
-// 2 for a usage error, 1 when the report could not be written. Stdlib only; source is in this repository and is built by
-// .github/workflows/build-doctor.yml.
-//
-// Every line of the report has a status the page already knows: ok, warn, fail, skip. The thresholds are the ones the checks in
-// the page use (memory: fail under 5 % free, warn under 10 %; /data: warn from 95 % used; /data mounted read-only: fail), so the
-// two can be compared side by side on the F50.
 package main
 
 import (
@@ -39,10 +24,8 @@ const (
 
 const defaultRouterPorts = "8080,80,9090,9999"
 
-// checkIDs is every check, in the order they run and are printed.
 var checkIDs = []string{"root", "selinux", "memory", "storage", "ca", "tls", "router", "at", "binaries"}
 
-// Check is one line of the report. Detail is the sentence the page shows; Data holds the same facts as values.
 type Check struct {
 	ID     string                 `json:"id"`
 	Title  string                 `json:"title"`
@@ -52,7 +35,6 @@ type Check struct {
 	Data   map[string]interface{} `json:"data,omitempty"`
 }
 
-// Report is what is printed: one JSON object on one line (-pretty indents it).
 type Report struct {
 	Tool      string         `json:"tool"`
 	Arch      string         `json:"arch"`
@@ -90,9 +72,8 @@ func isSHA256(s string) bool {
 	return true
 }
 
-// config is everything the checks read. runSendat is a field so tests can answer without a modem.
 type config struct {
-	root        string // prefix for /proc, /sys, /data, /apex, /system and /dev; empty on the device, a temp folder in tests
+	root        string
 	filesDir    string
 	hashes      hashList
 	conf        string
@@ -216,7 +197,6 @@ func parseSkip(s string) (map[string]bool, error) {
 	return m, nil
 }
 
-// collect runs the checks in order. The TLS check runs only when a host was given, and it needs the pool the CA check reads.
 func collect(cfg config, now time.Time) Report {
 	d := &doctor{cfg: cfg}
 	steps := map[string]func() Check{

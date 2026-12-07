@@ -1,19 +1,5 @@
 #!/usr/bin/env python3
-"""Resource-rule lint: finds code patterns that caused CPU spikes on the MU300 (phase 0-4 findings).
-
-Rules (see docs/PLUGIN_RULES.md for the reasons):
-  R1  du without -x                    ERROR  walked /proc and /sys inside a plugin rootfs (~4 s at 100% of one core)
-  R2  find without -xdev/-mount/-maxdepth  ERROR  same cause
-  R3  /proc/*/cmdline read by a tool or piped to tr   ERROR  the read never reaches EOF on this kernel; tr stuck at 100%
-  R4  unbounded loop with no sleep / blocking read / break   ERROR  busy loop
-  R5  timer under 1000 ms              ERROR  (host and plugin code)
-  R6  timer file that also names an expensive route (tagged "@expensive-route" in the Kotlin routes)   ERROR unless the timer line has "lint-ok: <reason>"
-  R7  mount command in plugin code     WARN   a mount inside the plugin data folder must be declared; the host's size check uses du -x so it is safe
-
-Suppress one finding with "lint-ok: <reason>" on the same line. The reason is required.
-Scans: Kotlin sources, web-src/*.js, docs/examples/*.js, and any extra files or folders given on the command line (your own plugins).
-usage: lint_resource_rules.py [ROOT] [--plugin FILE_OR_DIR ...]      exit 1 on any ERROR; WARN is printed only.
-"""
+"""Resource-rule lint: finds code patterns that caused CPU spikes on the MU300 (phase 0-4 findings)."""
 from pathlib import Path
 import re, sys
 

@@ -1,5 +1,3 @@
-// Tests the plugin facts in web-src/plugin-meta.js: header lines, the text-search summary and the stop declarations of the Delete dialog.
-// Node only (pure functions, no DOM).
 const fs = require('fs'), path = require('path');
 const code = fs.readFileSync(path.join(__dirname, '..', 'app/src/main/web-src/plugin-meta.js'), 'utf8');
 const api = new Function(code + '\nreturn {plugClean,plugHash,plugScan,plugMeta,plugStopDecls,plugSummary};')();
@@ -26,7 +24,6 @@ const ok = (c, n) => { if (!c) { bad++; console.error('FAIL', n); } };
   ok(api.plugScan('x = jqx + curlish').tools.length === 0, 'tool names match whole words only');
   const sm = api.plugSummary('N.js', api.plugScan('matchi.root("x")'), ['N.js']);
   ok(sm.includes('ROOT') && sm.includes('REPLACE: N.js') && sm.startsWith('N.js') && !/SHA-256|store/i.test(sm), 'summary text');
-  // Stop header lines in the install dialog: the page parser agrees with pluginUninstallDeclarations (PluginPaths.kt); the cases below are those of PluginUninstallTest.kt.
   {
     const D = api.plugStopDecls;
     let d = D('// @matchi-uninstall rm -f /data/local/x/boot.sh\n//  @matchi-uninstall   sh /data/local/x/x.sh remove  \n// @matchi-check test ! -e /data/local/x\n// @matchi-boot /data/local/matchitool/boot.d/20-x.sh\nvar a = 1;\n');
@@ -52,7 +49,6 @@ const ok = (c, n) => { if (!c) { bad++; console.error('FAIL', n); } };
     eq(['late'], D(filler + '// @matchi-uninstall late\n').commands, 'stop: line 400 is read');
     eq([], D(filler + 'var b;\n// @matchi-uninstall tooLate\n').commands, 'stop: line 401 is not');
     d = D('// @matchi-uninstall one\r\n// @matchi-boot /data/local/f\r\n'); eq(['one'], d.commands, 'stop: CRLF commands'); eq(['/data/local/f'], d.boot, 'stop: CRLF boot');
-    // Java and JavaScript differ on white space and "."; the page follows Java: ASCII white space only, no match across \u0085 \u2028 \u2029, one at the very end is a line end.
     eq(['a\u00a0b'], D('// @matchi-uninstall a\u00a0b\n').commands, 'stop: a no-break space is part of a command (Java \\S)');
     eq(['\u00a0'], D('// @matchi-uninstall \u00a0\n').commands, 'stop: a lone no-break space is a command (Java \\S)');
     eq(['a\u00a0'], D('// @matchi-uninstall a\u00a0\n').commands, 'stop: a trailing no-break space is not trimmed (Java \\s is ASCII)');

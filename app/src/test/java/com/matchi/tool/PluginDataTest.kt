@@ -51,7 +51,6 @@ class PluginDataTest {
         for (p in implicitPluginPaths("Signal_Meter.js")) assertNull(p, checkPluginDataPath(p, "Signal_Meter.js"))
         assertEquals(emptyList<String>(), implicitPluginPaths("a.js"))
         assertEquals(emptyList<String>(), implicitPluginPaths("a b.js"))
-        // A plugin named like a protected folder is refused by checkPluginDataPath, so that folder is never erased.
         assertNotNull(checkPluginDataPath("/sdcard/Download", "Download.js"))
     }
 

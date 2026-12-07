@@ -32,7 +32,6 @@ class LoginGuardTest {
 
     @Test fun changingIpDoesNotResetTheGlobalBackOff() {
         val g = guard()
-        // 3 failures from each of many addresses: no single IP is locked, together they exceed GLOBAL_FREE
         for (i in 1..8) fails(g, "10.0.0.$i", 3)
         assertTrue(g.retryAfterMs("10.0.0.99", false) > 0)      // a brand-new address must wait too
         now += LoginGuard.GLOBAL_MAX_WAIT_MS + 1
@@ -88,12 +87,11 @@ class LoginGuardTest {
         val g = guard()
         repeat(LoginGuard.ROUTER_BUDGET) { assertTrue(g.mayAskRouter("10.0.0.2")) }
         assertFalse(g.mayAskRouter("10.0.0.2"))
-        assertTrue(g.mayAskRouter("10.0.0.3"))          // the owner on another address still gets through
+        assertTrue(g.mayAskRouter("10.0.0.3"))
     }
 
     @Test fun perAddressRouterBudgetSurvivesMoreThanMaxTrackedAddresses() {
         val g = guard()
-        // 300 different addresses, each seen once; the window passes between them so the app-wide budget never blocks.
         for (i in 1..300) { assertTrue(g.mayAskRouter("10.1.${i / 250}.${i % 250}")); now += LoginGuard.ROUTER_WINDOW_MS + 1 }
         // a new address must still be held to its own budget
         repeat(LoginGuard.ROUTER_BUDGET) { assertTrue(g.mayAskRouter("10.9.9.9")); now += 1 }
@@ -126,7 +124,7 @@ class LoginGuardTest {
     @Test fun loopbackIsNeverLockedOutEvenAfterTheDailyCap() {
         val g = guard()
         repeat(LoginGuard.LOOP_DAILY_CAP) { g.failed("127.0.0.1", true) }
-        assertEquals(0L, g.retryAfterMs("127.0.0.1", true))            // the owner can still try (and a right password works)
+        assertEquals(0L, g.retryAfterMs("127.0.0.1", true))
         assertEquals(LoginGuard.LOOP_CAPPED_MS, g.loopbackDelayMs())   // but guessing is slowed down
         g.succeeded("127.0.0.1", true)
         assertTrue(g.loopbackDelayMs() <= LoginGuard.LOOP_MAX_MS)       // a good login clears it
@@ -147,10 +145,10 @@ class LoginGuardTest {
     @Test fun onlyAFewPasswordChecksRunAtTheSameTime() {
         val g = guard()
         repeat(LoginGuard.MAX_PARALLEL_ATTEMPTS) { assertTrue(g.tryBeginAttempt()) }
-        assertFalse(g.tryBeginAttempt())      // a burst cannot all pass the lock check before one failure is counted
+        assertFalse(g.tryBeginAttempt())
         g.endAttempt()
         assertTrue(g.tryBeginAttempt())       // a finished check frees its slot
         repeat(LoginGuard.MAX_PARALLEL_ATTEMPTS + 3) { g.endAttempt() }
-        assertTrue(g.tryBeginAttempt())       // extra endAttempt calls never make the counter negative
+        assertTrue(g.tryBeginAttempt())
     }
 }

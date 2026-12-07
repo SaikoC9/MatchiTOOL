@@ -8,28 +8,18 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 
-/**
- * Screen mirroring + remote input for the web UI (a small "scrcpy" for the F50's own Android).
- * Frames come from root `screencap`, are shrunk and re-encoded as JPEG here, and are served one per
- * request. Touch and key events are injected with root `input`. Nothing is installed on the device and
- * no extra binary is bundled; it uses the same root shell as every other tool.
- */
 object ScreenCapture {
-    /** [srcHash] is the CRC32 of the PNG the frame was made from (0 when not known); used to skip identical captures. */
     class Frame(val jpeg: ByteArray, val width: Int, val height: Int, val srcHash: Long = 0L)
 
     private val lock = Any()
     private fun q(s: String) = "'" + s.replace("'", "'\\''") + "'"
 
-    /** One frame: [scalePct] 15..100 of the real resolution, JPEG [quality] 20..90. */
     fun frame(ctx: Context, scalePct: Int, quality: Int): Frame =
         frameIfChanged(ctx, scalePct, quality, null) ?: throw IllegalStateException("screenshot unchanged")
 
-    /** Like [frame], but returns null (without decoding or JPEG-encoding) when the screenshot's CRC32 equals [previousHash]. */
     fun frameIfChanged(ctx: Context, scalePct: Int, quality: Int, previousHash: Long?): Frame? {
         val scale = scalePct.coerceIn(15, 100)
         val qual = quality.coerceIn(20, 90)
-        // One capture at a time: they share one temp file and a second parallel screencap only slows both down.
         return synchronized(lock) {
             val dir = ctx.cacheDir
             val file = File(dir, "screen.png")
@@ -56,7 +46,6 @@ object ScreenCapture {
         }
     }
 
-    /** The app normally reads the file directly after chown/chmod; if SELinux blocks that, read it through root as base64. */
     private fun readPng(ctx: Context, file: File): ByteArray {
         try {
             val b = file.readBytes()
@@ -66,7 +55,7 @@ object ScreenCapture {
         val size = RootShell.run(ctx, "stat -c %s ${q(path)}", 5_000).content.trim().toLongOrNull()
             ?: throw IllegalStateException("screenshot file missing")
         if (size <= 0L || size > 40_000_000L) throw IllegalStateException("screenshot has an odd size ($size bytes)")
-        val chunk = 393_216L   // 384 KB per root call -> 512 KB of base64, safely under the shell output limit
+        val chunk = 393_216L
         val out = ByteArrayOutputStream(size.toInt())
         var i = 0L
         while (i * chunk < size) {
@@ -102,19 +91,12 @@ object ScreenCapture {
         return Frame(out.toByteArray(), w, h, srcHash)
     }
 
-    // ---- input ------------------------------------------------------------------------------------------
-
     private fun coord(o: JSONObject, k: String): Int {
         val v = o.optInt(k, -1)
         if (v < 0 || v > 10_000) throw IllegalArgumentException("$k must be 0..10000")
         return v
     }
 
-    /**
-     * Printable ASCII only. Space becomes %s (what `input text` expects). The result is passed through q() (single quotes),
-     * so characters like " ' & ; ( ) $ are typed as they are and never reach the shell. % and \ are refused because
-     * `input text` itself treats them specially. Everything else is refused, not guessed.
-     */
     private fun safeText(raw: String): String {
         if (raw.isEmpty() || raw.length > 200) throw IllegalArgumentException("text must be 1 to 200 characters")
         val sb = StringBuilder()
@@ -129,7 +111,6 @@ object ScreenCapture {
         return sb.toString()
     }
 
-    /** {"type":"tap","x":..,"y":..} | swipe (x,y,x2,y2,dur) | long (x,y) | key (code) | text (text) | wake */
     fun input(ctx: Context, req: JSONObject): ShellResult {
         val script = when (val type = req.optString("type")) {
             "tap" -> "input tap ${coord(req, "x")} ${coord(req, "y")}"
@@ -148,7 +129,7 @@ object ScreenCapture {
             else -> throw IllegalArgumentException("unsupported input type: $type")
         }
         val r = RootShell.run(ctx, script, 10_000)
-        ScreenStreamer.kick()   // the screen is about to change: capture at full speed for a moment
+        ScreenStreamer.kick()
         return r
     }
 }

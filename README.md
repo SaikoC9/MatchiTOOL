@@ -2,7 +2,7 @@
 
 Android app that runs a web console for the ZTE F50 hotspot: AT commands, SMS, live signal and device status, root terminal, plugins.
 
-Version **1.5.0** (versionCode **500**).
+Version **1.5.1** (versionCode **501**).
 
 MatchiTOOL does not root the device. Install Magisk, KernelSU or APatch first, then grant MatchiTOOL root. To root the stock F50, see [`docs/F50_STOCK_ROOT.md`](docs/F50_STOCK_ROOT.md).
 

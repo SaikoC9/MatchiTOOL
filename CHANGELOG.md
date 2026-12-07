@@ -1,5 +1,39 @@
+# MatchiTOOL 1.5.1
+
+Root denied (app user):
+- Added: Devices shows a dimmed Limit button; no limits read.
+- Added: plugin scan and stop sweep run as the app user. Plugins with stop commands or undo are kept.
+- Added: battery exemption is asked on the F50 screen, at most twice.
+- Added: Update installs through the system installer. Open MatchiTOOL on the F50 and tap confirm.
+- Added: Update installs through ADB (127.0.0.1:5555, dadb 1.2.10) with no tap when Network adb is on and the one-time Allow prompt was accepted; if ADB is off or fails it falls back to the system installer. Order without root: hook (if on), ADB, system installer. Rollbacks still need root.
+- Added: first open without root asks for Install unknown apps (at most 2 times) and the ADB Allow prompt (at most 3 tries).
+- Added: Change IP, Speed test and Band test work (router data toggle, app curl and iperf3).
+- Added: AT console, VoLTE and VoNR, Restart modem, and IMEI, IMSI, ICCID, Number reads work through the no-root AT route. IMEI change and SIM 1 need root.
+- Added: Live panel reads CPU, temperatures, memory, load and uptime in the app. 4G and 5G cell info comes from the router.
+- Added: CPU Governor window is read only.
+- Added: Device diagnostics, Full diagnose and matchi-doctor run as the app user; root-only lines say "skipped".
+- Added: Reboot works through the router.
+- Changed: Wi-Fi auto log, router IP change note and Wi-Fi-off state files are in `files/`.
+- Changed: cell lock and register wait no longer depend on root.
+- Changed: password search, old temp cleanup and Reaper snapshot are skipped, logged once.
+- Changed: export adds `dmesg` and `boot_user.txt`; bundle says "boot capture: root only, skipped".
+- Changed: notification uses the silent channel `matchi_min`; the old `matchi` channel is deleted.
+- Changed: manifest adds `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` and `REQUEST_INSTALL_PACKAGES`.
+- Added: Shares card (F50 storage as a network drive) and Hook switch (samba.sh runs fixed root jobs: mounts, APK install; a boot loop runs it every 30 s). Update installs through the hook when root is missing.
+- Added: socat 1.8.0.3 binary bundled (not used yet).
+
+Both modes:
+- Added: `/api/matchi_shell` root shell route, with the same sign-in, HTTPS confirm and audit as `/api/shell`.
+- Added: `/api/user_shell` takes `timeout` (1000 to 120000 ms); plugin API `runShellAuto(cmd, timeout)`.
+- Added: USB controls show Network adb and have Enable / Disable (port 5555, root).
+- Changed: Performance mode switches cores 4 to 7 until all four match; no reboot needed.
+- Fixed: AT commands escape `$` and backticks. AT writes need the 4 h sign-in and HTTPS confirm.
+
 # MatchiTOOL 1.5.0
 
+- Fixed: uninstall wipe now checks the GPU stats folder at the end and removes it again; if Android recreated it, the wipe retries.
+- Added: uninstall wipe also removes Android's GPU stats of the app, `/data/system/graphicsstats/*/com.matchi.tool`.
+- Added: first-open agreement. Shown once, before sign-in, on a fresh install; an update never shows it. `/api/terms` needs no session.
 - Fixed: Live status stuck on "Reading modem…" after a page reload.
 - Added: Today tile in Live status. Tap it for Daily usage (last 30 days, day changes at 00:00). Use before the first read is not counted.
 - Changed: the web host is Ktor (Netty) instead of NanoHTTPD. HTTPS uses the software key, TLS 1.3 then 1.2, plain HTTP only as the last resort. Routes, answers and security rules are the same.

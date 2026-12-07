@@ -8,7 +8,6 @@ import (
 	"unsafe"
 )
 
-// openPty returns a master fd and the slave path of a new pseudo-terminal.
 func openPty(t *testing.T) (int, string) {
 	t.Helper()
 	m, err := syscall.Open("/dev/ptmx", syscall.O_RDWR|syscall.O_NOCTTY, 0)
@@ -37,7 +36,6 @@ func itoa(n int) string {
 	return s
 }
 
-// fakeModem answers every line it receives with the canned reply (echo on, like ATE1).
 func fakeModem(m int, reply string, stop chan struct{}) {
 	buf := make([]byte, 256)
 	var got []byte

@@ -9,11 +9,6 @@ import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
-/**
- * Independent root backend. Uses the device's existing su implementation (Magisk, KernelSU,
- * APatch, etc.) and never relies on another app, socat, a shared socket, or an external boot script.
- * Root authorization is granted/revoked by the installed su manager.
- */
 data class ShellResult(val success: Boolean, val content: String)
 
 /** Read-only description of the currently granted su session. */
@@ -27,28 +22,20 @@ data class RootStatus(
 
 object RootShell {
     private const val MAX_OUTPUT_CHARS = 1_000_000
-    private const val MAX_SESSIONS = 4          // keep root concurrency modest on the F50 (one slot always stays free for short commands)
-    private const val MAX_LONG_JOBS = 3         // boot script + IMEI keeper no longer block every other long job; jobs longer than LONG_JOB_MS may use at most this many of the slots
-    private const val LONG_JOB_MS = 30_000L     // the remaining slot stays free for short commands (status polls)
+    private const val MAX_SESSIONS = 4
+    private const val MAX_LONG_JOBS = 3
+    private const val LONG_JOB_MS = 30_000L
     private const val MAX_QUEUED_LINES = 2048
-    private const val IDLE_MS = 180_000L        // an idle shell is closed after 3 minutes ...
-    private const val KEEP_WARM = 2             // ... except the first KEEP_WARM shells, which stay for WARM_IDLE_MS: a cold `su -c sh` costs ~0.6 s on the F50 (set to 0 for the old behaviour)
+    private const val IDLE_MS = 180_000L
+    private const val KEEP_WARM = 2
     private const val WARM_IDLE_MS = 1_800_000L // 30 minutes
-    private const val WAIT_BEFORE_SPAWN_MS = 250L // a busy shell is normally free again within tens of ms; starting another su costs ~0.6 s, so wait this long first
-    private const val MAX_WAIT_MS = 2_000L      // all shells busy for this long: fall back to a one-shot su, as before
+    private const val WAIT_BEFORE_SPAWN_MS = 250L
+    private const val MAX_WAIT_MS = 2_000L
     private const val EOF = "\u0000EOF"
-    private const val DENIAL_COOLDOWN_MS = 45_000L // after a refused su, do not ask the root manager again for this long
-    private const val TMP = "/data/local/matchitool/tmp"   // root-only: the adb shell user can write /data/local/tmp, so pid/out files must not live there
+    private const val DENIAL_COOLDOWN_MS = 45_000L
+    private const val TMP = "/data/local/matchitool/tmp"
 
-    /**
-     * A long-lived `su -c sh`. Starting su for every command costs 150-400 ms (more on a hot, loaded device),
-     * so scripts are fed to an already-open root shell instead. Each script runs in its own child `sh`
-     * (stdin = a here-document), so `exit` or a failing command cannot end the session, and the exit code
-     * and end of output are marked with a unique line.
-     */
     private class Session(val p: Process) {
-        // Bounded queue prevents a noisy root command from growing app memory without limit: the reader blocks (put) when it is
-        // full, which slows the shell instead of dropping output. Only the end marker uses enqueue (it must never block).
         val lines = ArrayBlockingQueue<String>(MAX_QUEUED_LINES)
         private fun enqueue(line: String) {
             if (!lines.offer(line)) {
@@ -67,13 +54,13 @@ object RootShell {
                     BufferedReader(InputStreamReader(p.inputStream, Charsets.UTF_8)).use { r ->
                         while (true) lines.put(r.readLine() ?: break)
                     }
-                } catch (e: Exception) { if (!dead) Quiet.note("RootShell.enqueue", e) }   // closing a shell on purpose interrupts this read: not a fault
+                } catch (e: Exception) { if (!dead) Quiet.note("RootShell.enqueue", e) }
                 enqueue(EOF)
             }, "MatchiRootSession").apply { isDaemon = true; start() }
         }
         fun alive() = !dead && p.isAlive
         fun kill() {
-            dead = true // Never hand a closing shell to another command.
+            dead = true
             try { p.outputStream.close() } catch (e: Exception) { Quiet.note("RootShell.kill", e) }
             try { p.destroy() } catch (e: Exception) { Quiet.note("RootShell.kill", e) }
             try {
@@ -85,11 +72,9 @@ object RootShell {
         }
     }
 
-    // ---- Denied root: remember it briefly so polling cannot trigger a prompt per command ----
     @Volatile private var suBlockedUntil = 0L
     @Volatile private var suBlockedMsg = ""
 
-    /** A ready-made error while su is in its cool-down, or null when su may be tried. */
     private fun blockedResult(): ShellResult? {
         val left = suBlockedUntil - System.currentTimeMillis()
         if (left <= 0L) return null
@@ -101,44 +86,27 @@ object RootShell {
         suBlockedUntil = System.currentTimeMillis() + DENIAL_COOLDOWN_MS
     }
 
-    /** True while su is in its "was refused" cool-down: callers that start su themselves must not do it then. */
-    fun isDenied(): Boolean = suBlockedUntil > System.currentTimeMillis()
+    fun inMatchiUserMode(): Boolean = suBlockedUntil > System.currentTimeMillis()
 
-    /** For callers that start su themselves: su could not be started or died at once, so everyone shares one cool-down. */
-    fun noteDenied() = blockSu()
+    fun noteMatchiUserMode() = blockSu()
 
-    /** Forget a stored denial (for a manual retry after the user granted root). */
+    /** True when a failed result means no usable root. */
+    fun matchiUserMode(r: ShellResult): Boolean = !r.success && (inMatchiUserMode() || r.content.contains("[root shell closed]") || looksLikeSuRefusal(r))
+
     fun resetDenial() { suBlockedUntil = 0L }
 
-    // Only a line that is su's own message ("su: ...", "/system/bin/su: ...", "su not found"), not any failing command's text.
     private val SU_REFUSAL = Regex("(?m)^\\s*(sh: )?(\\S*/)?su\\b.*(denied|not allowed|authori|not found|no such file|unable to start|cannot run|inaccessible)")
 
-    /** True when a failed one-shot looks like su itself refused/vanished, not like the script failing. */
     private fun looksLikeSuRefusal(r: ShellResult): Boolean {
         if (r.success || r.content.contains("[timeout after")) return false
         return r.content.isBlank() || SU_REFUSAL.containsMatchIn(r.content.lowercase())
     }
 
-    // ---- Timeout: run every script in its own process group and kill that group ----
-
-    /**
-     * Shell lines that start `sh` as the leader of its own session/process group (when `setsid` exists) and
-     * record its pid in [pf]. `exec sh` keeps that pid, so the pid is also the group id. The script follows as a
-     * here-document ([delim]) that is handed to `sh` on file descriptor 3, NOT on stdin: stdin is /dev/null, so a
-     * command in the script that reads stdin (cat, read) gets end-of-file instead of swallowing the rest of the
-     * script. [redirect] is appended to the command line.
-     */
     internal fun launcher(pf: String, delim: String, redirect: String): String =
         "if command -v setsid >/dev/null 2>&1; then MS=setsid; else MS=; fi\n" +
-        // The temp folder must be a real directory owned by root (never a link); otherwise nothing is started. The pid file is
-        // created with noclobber (set -C) so an existing file or link is never followed or overwritten.
         "MT_OK=; mkdir -p $TMP 2>/dev/null; chmod 700 $TMP 2>/dev/null; if [ ! -L $TMP ] && [ \"\$(stat -c %u $TMP 2>/dev/null)\" = 0 ]; then MT_OK=1; else echo 'unsafe root temp folder'; fi\n" +
         "[ -n \"\$MT_OK\" ] && \$MS sh -c 'set -C; echo \$\$ >$pf || exit 1; set +C; exec sh /dev/fd/3' $redirect </dev/null 3<<'$delim'\n"
 
-    /**
-     * Stops everything a timed-out script started. Kills the whole process group, and also walks the child
-     * tree (frozen first, so nothing can fork again), which covers shells where `setsid` is missing.
-     */
     private fun killScriptTree(pf: String, outFile: String?) {
         val rm = if (outFile != null) "$pf $outFile" else pf
         val script = listOf(
@@ -159,21 +127,11 @@ object RootShell {
 
     private val pool = ArrayList<Session>()
     private val counter = AtomicLong()
-    // Hard cap includes one-shot fallback commands; never spawn unlimited concurrent su processes.
     private val commandSlots = Semaphore(MAX_SESSIONS, true)
-    // One long job plus one more must not starve the UI polls: long jobs share this smaller pool.
     private val longSlots = Semaphore(MAX_LONG_JOBS, true)
 
-    // Number of shells being started right now (they count against MAX_SESSIONS). Guarded by [pool].
     private var spawning = 0
 
-    /**
-     * An idle session, a new one if the pool has room, or null when every shell stayed busy for [MAX_WAIT_MS].
-     * Changes against the old version: (1) a caller waits up to [WAIT_BEFORE_SPAWN_MS] for a busy shell to come free before it starts
-     * another su (a cold su costs ~0.6 s here, a busy shell is usually free in tens of ms); (2) the new su is started and idle shells
-     * are closed OUTSIDE the pool lock, so one slow start no longer holds up every other root call; (3) the first [KEEP_WARM] idle
-     * shells live [WARM_IDLE_MS], so opening the page after a quiet spell does not pay a cold start for every call.
-     */
     private fun acquire(): Session? {
         val start = System.currentTimeMillis()
         while (true) {
@@ -194,7 +152,7 @@ object RootShell {
                     spawn = true
                 }
             }
-            for (x in stale) x.kill()   // kill() waits for the process: never while holding the pool lock
+            for (x in stale) x.kill()
             idle?.let { return it }
             if (spawn) return startSession()
             if (now - start >= MAX_WAIT_MS) return null
@@ -202,7 +160,6 @@ object RootShell {
         }
     }
 
-    /** Starts one `su -c sh` (the caller already counted it in [spawning]) and puts it in the pool, marked busy. Not under the pool lock. */
     private fun startSession(): Session {
         val created = try {
             Session(ProcessBuilder("su", "-c", "sh").redirectErrorStream(true).start())
@@ -224,10 +181,9 @@ object RootShell {
             if (drop) pool.remove(s)
             s.busy = false
         }
-        if (drop) s.kill()   // after the lock: never hand a closing shell to another command (it is out of the pool), and do not hold the lock while waiting for it
+        if (drop) s.kill()
     }
 
-    /** null = the session could not take the command (nothing ran), so the caller falls back to a one-shot su. */
     private fun runOn(s: Session, script: String, timeout: Long): ShellResult? {
         val id = counter.incrementAndGet().toString(36) + System.nanoTime().toString(36)
         val delim = "MATCHI_EOF_$id"
@@ -236,13 +192,8 @@ object RootShell {
         val o = "$TMP/.matchi_out_$id"
         s.lines.clear()
         try {
-            // Output goes to a temp file, not the session pipe, so a daemon the script leaves running in the
-            // background cannot write into a later command's output. The file is read back and removed at the end.
-            s.writer.write("set -C\n")   // noclobber: ">$o" must create a NEW file, never follow or truncate an existing one/link
+            s.writer.write("set -C\n")
             s.writer.write(launcher(pf, delim, ">$o 2>&1"))
-            // ulimit -f applies to every file the command (and anything it starts) writes, so it must be generous:
-            // a 1 MiB cap broke downloads, installs and backups run through plugins. This only stops a runaway
-            // writer from filling storage; the captured OUTPUT is bounded separately by head -c below.
             s.writer.write("ulimit -f 4194304 2>/dev/null || true\n") // 4194304 * 512 bytes = 2 GiB
             s.writer.write(script)
             if (!script.endsWith("\n")) s.writer.write("\n")
@@ -256,21 +207,19 @@ object RootShell {
             val remain = deadline - System.currentTimeMillis()
             if (remain <= 0) {
                 s.kill()
-                // su alone dying does not stop the script's own shell or anything it started: kill the group.
                 killScriptTree(pf, o)
                 return ShellResult(false, sb.toString().trimEnd() + "\n[timeout after ${timeout}ms]")
             }
             val line = s.lines.poll(remain, TimeUnit.MILLISECONDS) ?: continue
             if (line == EOF) {
                 if (!s.used && sb.isEmpty()) return null
-                killScriptTree(pf, o) // the shell is gone, but its script's processes may not be
+                killScriptTree(pf, o)
                 return ShellResult(false, (sb.toString().trimEnd() + "\n[root shell closed]").trim())
             }
             if (line.startsWith(end)) {
                 val rc = line.removePrefix(end).trim().toIntOrNull() ?: 1
                 s.used = true
                 var text = sb.toString().trim()
-                // head -c may have cut a multi-byte character at the capture limit; drop the broken character it leaves at the very end.
                 if (text.endsWith('\uFFFD') && text.toByteArray(Charsets.UTF_8).size >= 1_050_000) text = text.trimEnd('\uFFFD')
                 val notes = ArrayList<String>(2)
                 if (outputTruncated) notes.add("output exceeded the 1 MiB capture limit")
@@ -292,12 +241,9 @@ object RootShell {
         if (script.isBlank()) return ShellResult(false, "No command supplied")
         if (script.length > 128_000 || script.indexOf('\u0000') >= 0)
             return ShellResult(false, "Command rejected: maximum 128 KB and no NUL bytes")
-        val timeout = timeoutMs.coerceIn(1_000L, 180_000L) // ImeiGuard asks for 150 s; the web console caps its own calls at 120 s
-        // Root was just refused: answer at once instead of making the root manager ask again.
+        val timeout = timeoutMs.coerceIn(1_000L, 180_000L)
         blockedResult()?.let { return it }
-        // Every root script starts with a default CA bundle for curl (see CurlCa): the bundled curl cannot read Android's hashed cacerts folder.
         val full = CurlCa.prelude() + script
-        // A busy router should fail clearly instead of queuing/spawning an unbounded number of root processes.
         if (!commandSlots.tryAcquire(2, TimeUnit.SECONDS))
             return ShellResult(false, "Root command capacity reached; wait for the current operation to finish")
         var longHeld = false
@@ -307,7 +253,7 @@ object RootShell {
                     return ShellResult(false, "Root command capacity reached; wait for the current operation to finish")
                 longHeld = true
             }
-            blockedResult()?.let { return it } // another command may have been refused while we waited for a slot
+            blockedResult()?.let { return it }
             var sessionFailedToStart = false
             val s = try { acquire() } catch (_: Exception) { sessionFailedToStart = true; null }
             if (s != null) {
@@ -328,7 +274,6 @@ object RootShell {
                 sessionFailedToStart = true
             }
             val one = runOnce(full, timeout)
-            // The session could not start AND the one-shot su failed like a refusal: remember it, ask once.
             if (sessionFailedToStart && looksLikeSuRefusal(one)) blockSu()
             return one
         } finally {
@@ -337,7 +282,6 @@ object RootShell {
         }
     }
 
-    /** The original one-process-per-command path: used when all shells are busy or a session cannot start. */
     private fun runOnce(script: String, timeout: Long, isolate: Boolean = true): ShellResult {
         var process: Process? = null
         val uid = counter.incrementAndGet().toString(36) + System.nanoTime().toString(36)
@@ -347,8 +291,6 @@ object RootShell {
         var readError: String? = null
         var oneShotCut = false
         try {
-            // `su -c sh` is supported by common Android root managers. The script is sent over
-            // stdin, avoiding shell interpolation of user-provided command text or temp paths.
             val p = ProcessBuilder("su", "-c", "sh")
                 .redirectErrorStream(true)
                 .start()
@@ -375,7 +317,6 @@ object RootShell {
             p.outputStream.bufferedWriter(Charsets.UTF_8).use { w ->
                 w.write("#!/system/bin/sh\n")
                 if (pf != null) {
-                    // Same isolation as the session path: the script runs in its own process group.
                     w.write(launcher(pf, delim, ""))
                     w.write(script)
                     if (!script.endsWith("\n")) w.write("\n")
@@ -412,10 +353,8 @@ object RootShell {
         }
     }
 
-    /**
-     * Ask the installed su manager for a fresh grant. This deliberately does not try to install,
-     * patch, or bypass a root manager; Magisk, KernelSU and APatch remain the authority.
-     */
+    @Volatile var lastGranted: Boolean? = null
+
     fun status(ctx: Context): RootStatus {
         val script = """
             MUID=$(id -u 2>/dev/null)
@@ -443,10 +382,10 @@ object RootShell {
             uid != "unknown" -> "su responded with UID $uid; root was not granted"
             else -> "No usable su response"
         }
+        lastGranted = granted
         return RootStatus(granted, uid, path, hint, detail)
     }
 
-    /** Close idle persistent shells when the owning foreground service is destroyed. */
     fun closeAll() {
         synchronized(pool) {
             pool.toList().forEach { it.kill() }

@@ -26,7 +26,6 @@ class AtBatchTest {
     }
 
     @Test fun aReplyCannotForgeAnotherCommandsMarker() {
-        // the modem prints lines that look like the old fixed markers, and like a marker with a wrong random part
         val out = "\n$m:AT0\n##AT1\nfake\n##abc999:AT1\n##END\nOK\n\n$m:AT1\nreal\n\n$m:END\n"
         val r = AtBatch.parse(out, m, 2)
         assertEquals("##AT1\nfake\n##abc999:AT1\n##END\nOK", r[0])
@@ -34,7 +33,7 @@ class AtBatchTest {
     }
 
     @Test fun markerGluedAfterOutputWithoutNewlineIsStillSeenBecauseOfTheLeadingNewline() {
-        val out = "\n$m:AT0\nOK\n$m:END\n"   // sendat printed "OK" with no newline: script's printf adds one before the marker
+        val out = "\n$m:AT0\nOK\n$m:END\n"
         assertEquals(listOf("OK"), AtBatch.parse(out, m, 1))
     }
 

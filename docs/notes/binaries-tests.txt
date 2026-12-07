@@ -294,3 +294,22 @@ RESULTS 2026-11-18 (AdGuard Home plugin preflight on the F50, plugin AdGuardHome
         (proved: it fails on the old text, passes on the new). scripts/validate.sh passes here. Kotlin not touched.
 [OPEN] : build via GitHub Actions, install the APK, reload the page, run the AdGuard preflight again: "GitHub reachable" should turn OK.
         Quick check in the web console: /data/local/matchitool/bin/curl -sI https://github.com | head -1   (expect HTTP/2 200 or 301).
+
+RESULTS 2026-12-03 (reaper, graphicsstats)
+[PASS] test_reaper.sh graphicsstats cases: our folders removed, other apps kept, kept while app still known.
+[FOUND] leftover() in matchi_reaper.sh does not check graphicsstats, so a re-created folder gives no retry. Folder 1796256000000 = 2026-12-03 (today).
+[PASS] after fix (reaper v12): test_reaper.sh 33 ok before the time limit, 0 bad; sh -n ok. leftover() now reports gfx-stats; orphan_rm runs again after kill_all2.
+
+RESULTS 2026-12-03 (full review, no build)
+[PASS] check_repo, check_footprint, check_sources, lint_resource_rules, check_innerhtml; 32 node tests, 4 python tests, test_boot_tasks, test_logd, test_sha256_tool, test_imei_apply.
+[PASS] test_reaper.sh: 50 ok, 0 bad before the 285 s limit (slow because of real sleeps; test_reaper_install and test_reaper_snapshot also hit the limit with no failure shown).
+[OPEN] Reaper v12 only takes effect after the app is opened once with root (needsReinstall installed < bundled). Uninstall before that uses the old reaper.
+[PASS] 2026-12-03 diagnose message fix (Host port binding says HTTPS on https pages): build-web --check ok, all 32 node tests pass.
+
+RESULTS 2026-12-03 (no-root notice in the terms dialog)
+[PASS] build-web --check, test_terms_ui.js (new case: notice only when root=false), all 32 node tests, 4 python tests, check_sources, check_repo, check_innerhtml.
+[OPEN] Kotlin (RootShell.lastGranted, /api/terms root flag) not compiled here; needs a CI build, then test on the phone with root denied.
+
+RESULTS 2026-12-04 (network adb status, read only)
+[PASS] build-web --check, check_sources, check_repo, check_innerhtml, test_route_gates (89 routes), all node tests.
+[OPEN] Kotlin (usbStatus: adbTcpPort) not compiled here; needs a CI build, then check on the F50: USB controls show "Off", then after `adb tcpip 5555` show "On, port 5555".

@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# Smoke test for the R8-shrunk release APK (shrinking and renaming only happen in the release build, so the debug unit
-# tests cannot catch what they break). Checks that the things the app finds BY NAME or as files are still inside:
-#   - the three manifest components (MainActivity, HostService, BootReceiver),
-#   - the Ktor and Netty server classes (Netty makes channels by name, see proguard-rules.pro),
-#   - the web page and the bundled binaries in assets.
-# usage: scripts/check_release_apk.sh app/build/outputs/apk/release/app-release.apk     (AAPT2=/path/to/aapt2 overrides the lookup)
 set -euo pipefail
 APK="${1:?usage: check_release_apk.sh <apk>}"
 [ -f "$APK" ] || { echo "::error::$APK not found"; exit 1; }

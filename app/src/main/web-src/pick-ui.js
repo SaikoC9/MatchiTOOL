@@ -1,7 +1,3 @@
-/* Popup pickers. The phone's own dropdown list and date/time wheel take over the whole screen; this shows the same choices in a popup in the page's own style.
-   The real <select> / <input type="datetime-local"> stay in the page (hidden), so every handler that reads .value or listens for input/change keeps working.
-   Covers EVERY select and date-time field on the page (dashboard cards, tool windows such as Network / AT & Radio / Performance mode, plugin windows, the header). Controls added later are picked up too.
-   Selects use the small popup right under the control (checkmark on the chosen row); the phone's own full-screen radio list is never shown. */
 (()=>{
 'use strict';
 if(window.MT_pick)return;
@@ -59,7 +55,6 @@ function close(){
  c.bg.remove();window.removeEventListener('keydown',c.key,true);
  try{if(c.anchor&&c.anchor.focus)c.anchor.focus({preventScroll:true})}catch(e){}
 }
-/* One popup at a time, centred over the page, above every dialog. Tap outside or press Escape to close. */
 function sheet(title,anchor,build,near){
  close();
  const bg=el('div','mt-bg'+(near?' mt-near':'')),box=el('div','mt-sheet'),body=el('div','mt-body');
@@ -79,7 +74,6 @@ function sheet(title,anchor,build,near){
  window.addEventListener('keydown',key,true);doc.body.appendChild(bg);cur={bg,key,anchor};
  build(body,box);
  if(near&&anchor&&anchor.getBoundingClientRect){
-  /* Small popup right under (or above) the control, as wide as its longest choice. */
   const r=anchor.getBoundingClientRect(),vw=innerWidth,vh=innerHeight,m=8;
   box.style.minWidth=Math.min(Math.max(120,Math.round(r.width)),vw-2*m)+'px';
   const bh=box.offsetHeight,bw=box.offsetWidth,below=vh-r.bottom-m,above=r.top-m;
@@ -103,7 +97,6 @@ function labelOf(c){
  if(c.id){const f=doc.querySelector('label[for="'+c.id+'"]');if(f&&clean(f.textContent))return clean(f.textContent)}
  return clean(c.getAttribute('aria-label')||c.title)||'Choose';
 }
-/* A trigger that looks like the control it replaces. The real control keeps its place in the page, hidden. */
 function trigger(real,wide){
  const t=el('div','mt-pick'+(wide?' mt-wide':'')),tx=el('span','mt-pick-t'),ca=el('span','mt-pick-c','▾');
  t.tabIndex=0;t.setAttribute('role','button');t.setAttribute('aria-haspopup','dialog');t.setAttribute('aria-label',labelOf(real));

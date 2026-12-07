@@ -1,16 +1,5 @@
 #!/usr/bin/env python3
-"""Route table test (no Android needed): reads every route the web host serves (WebRoutes*.kt) and checks it against the
-table below, which is the contract for who may call what:
-
-  GATE     the route starts with  rootGate(s) ?: ...  - a fresh sign-in (and the HTTPS/confirm rules) before anything runs
-  PARTIAL  the route calls rootGate(s) inside, only for the part that needs it (named in the note)
-  OWN      the route is not behind rootGate on purpose and checks a password itself
-  OPEN     a signed-in session is enough (the session check runs for every /api route except /api/login)
-
-It fails when a route exists in the code but not in this table (a new route needs a conscious decision), when a table row has no
-route any more, when a route's gate class differs, and when a route that runs root / user-shell / APK-install / router-cookie
-code has neither a gate nor an entry in ROOT_WITHOUT_GATE saying why not.
-The behaviour of the gate itself (order of checks, codes, age limit) is tested in RootGateTest.kt (RootGate.decide)."""
+"""Route table test (no Android needed): reads every route the web host serves (WebRoutes*.kt) and checks it against the"""
 import re, sys
 from pathlib import Path
 
@@ -19,6 +8,8 @@ D = Path(__file__).resolve().parent.parent / 'app/src/main/java/com/matchi/tool'
 TABLE = {
   # (METHOD, path or prefix ending in /): (class, note)
   ('POST', '/api/logout'): ('OPEN', ''),
+  ('GET',  '/api/terms'): ('OPEN', 'no session needed (GUARD_OPEN_PATHS): the agreement shows before sign-in; says whether it was accepted'),
+  ('POST', '/api/terms'): ('OPEN', 'no session needed (GUARD_OPEN_PATHS); records the agreement as accepted, nothing else changes; body capped at 4 KB'),
   ('GET',  '/api/console/password'): ('OPEN', ''),
   ('POST', '/api/console/password'): ('OWN', 'needs the current password again; counts toward the login lockout'),
   ('GET',  '/api/security/net'): ('OPEN', ''),
@@ -74,10 +65,15 @@ TABLE = {
   ('POST', '/api/plugins/scan'): ('OPEN', ''),
   ('GET',  '/api/root/status'): ('OPEN', 'asks only whether root is granted'),
   ('POST', '/api/shell'): ('GATE', ''),
+  ('POST', '/api/matchi_shell'): ('GATE', ''),
   ('POST', '/api/user_shell'): ('GATE', ''),
   ('POST', '/api/imei/apply'): ('GATE', ''),
   ('POST', '/api/at'): ('PARTIAL', 'pure AT read queries skip the gate; anything else needs it'),
-  ('POST', '/api/at/batch'): ('PARTIAL', 'same rule as /api/at; only an all-read batch skips the gate'),
+  ('POST', '/api/matchi_at'): ('PARTIAL', 'same rule as /api/at, through the vendor binder service: pure AT read queries skip the gate; anything else needs it'),
+  ('GET',  '/api/matchi_probe'): ('OPEN', 'read only: which /proc and /sys files the app can read or write, nothing is written'),
+  ('GET',  '/api/matchi_battery'): ('OPEN', 'read only: battery level, status and temperature from Android'),
+  ('GET',  '/api/matchi_cpu'): ('OPEN', 'read only: CPU mode, speed and core state from /sys'),
+  ('POST', '/api/at/batch'):('PARTIAL', 'same rule as /api/at; only an all-read batch skips the gate'),
   ('POST', '/api/zte'): ('PARTIAL', 'goes to the saved router address only; a set call needs the gate unless its goformId is in NetGoform.OPEN_SET (band lock, cell lock, network mode, performance mode, SMS); reads stay open'),
   ('POST', '/api/agh/door'): ('GATE', 'opens iptables chain AGH_UI (port 3000) for the caller\'s own address only while the session lives; closed on sign-out / expiry (AghDoor)'),
   ('POST', '/api/gate/open'): ('GATE', 'one-time entry ticket for a plugin web page declared with @matchi-gate (WebGate); the declaration is read from the installed plugin file, never from the request'),
@@ -90,6 +86,9 @@ TABLE = {
   ('GET',  '/api/reaper'): ('OPEN', 'uninstall wipe: the saved switch plus fixed texts and the read-only list; one preference read, no root call'),
   ('GET',  '/api/reaper/status'): ('GATE', 'uninstall wipe: installed / version / running / boot script, from one root call'),
   ('POST', '/api/reaper'): ('GATE', 'uninstall wipe switch: installs or removes a root watcher and a boot script; saved only when the root call worked'),
+  ('GET',  '/api/samba/status'): ('GATE', 'samba shares: smbd, block and mount state from one root call'),
+  ('POST', '/api/samba/set'): ('GATE', 'samba shares switch: mounts, edits smb.conf and reloads smbd; saved only when the root calls worked'),
+  ('POST', '/api/samba/hook'): ('GATE', 'samba hook switch: installs hook.sh and edits the samba.sh block as root; saved only when the root calls worked'),
   ('GET',  '/api/net/limits'): ('GATE', 'reads the live tc state as root and puts back saved speed limits that are missing; same fresh sign-in as the change'),
   ('POST', '/api/net/limit'): ('GATE', 'sets or clears one device speed limit with tc as root (only filter priorities 1000-1255 and classes 1:101-1:1ff; never priority 1); the device address comes from the phone, not from the request'),
   ('POST', '/api/zte/page'): ('OPEN', ''),
@@ -100,9 +99,9 @@ TABLE = {
   ('POST', '/api/update/fetch'): ('GATE', 'downloads from any https address and stores the file'),
   ('POST', '/api/update/install'): ('GATE', 'a rollback also needs the sign-in password again'),
   ('GET',  '/api/update/status'): ('OPEN', ''),
+  ('GET',  '/api/usermode/medium'): ('OPEN', 'user-mode probe: reads package and intent facts only, no root call'),
 }
 
-# Routes that touch root-ish code without a gate, each with the reason. Anything not listed here must be gated.
 ROOT_WITHOUT_GATE = {
   '/api/root/status': 'RootShell.status only',
 }
@@ -135,27 +134,23 @@ for fname, head, paths, methods, body in branches():
             if key not in TABLE:
                 errors.append(f'{fname}: route {m} {p} is not in the TABLE in scripts/test_route_gates.py - decide how it is gated and add it'); continue
             want, note = TABLE[key]
-            if want == 'OWN': want = 'OPEN'     # OWN = no rootGate, own password check (stated in the table)
+            if want == 'OWN': want = 'OPEN'
             if want != cls:
                 errors.append(f'{fname}: {m} {p} is gated as {cls}, the TABLE says {want}')
     if any(d in body for d in DANGEROUS) and cls == 'OPEN':
         for p in paths:
             if p not in ROOT_WITHOUT_GATE:
                 errors.append(f'{fname}: {p} runs root/user/update/cookie code with no rootGate and no reason in ROOT_WITHOUT_GATE')
-# Native Ktor routes (KtorRoutes.kt): a gated one must start with `if (call.denyRoot()) return@post`.
 kr = (D / 'KtorRoutes.kt').read_text()
 for m_, p_, first in re.findall(r'(post|get)\("(/api/[^"]+)"\) \{\n\s*([^\n]*)', kr):
     if first.startswith('if (call.denyRoot())'): seen.add((m_.upper(), p_))
 for key in TABLE:
     if key not in seen: errors.append(f'TABLE has {key[0]} {key[1]} but no such route exists any more')
 
-# The gate must come first: nothing before it may read the body of a gated route (a rejected call must not have run anything).
 for fname, head, paths, methods, body in branches():
     if gate_class(head, body) == 'GATE' and head.count('rootGate(s)') != 1:
         errors.append(f'{fname}: {paths} should call rootGate exactly once, at the start')
 
-# 1.4.2 (F10): /api/plugins/data must keep both of its root calls (existence probe, process scan) behind the gate decision. A refused request gets the
-# "cannot be checked" answer, not an error, so the page still shows the stop plan.
 for fname, head, paths, methods, body in branches():
     if '/api/plugins/data' in paths or '/api/plugins/state' in paths:
         if 'val gated = rootGate(s) != null' not in body: errors.append(f'{fname}: {paths} must compute  val gated = rootGate(s) != null')
@@ -165,8 +160,6 @@ for fname, head, paths, methods, body in branches():
                 errors.append(f'{fname}: {paths} runs root outside the gated decision: {l.strip()}')
         if 'refusedSweep()' not in body: errors.append(f'{fname}: {paths} must answer a refused request with refusedSweep(), not an error')
 
-# AT writes must be audited one by one: auditBusy keeps one line a minute per kind, and the Live / AT Radio polls use that minute up, so a write
-# logged with auditBusy alone (the old /api/at and /api/at/batch) left no trace.
 root_src = (D / 'WebRoutesRoot.kt').read_text()
 for route, kind in (('/api/at"', 'at-write'), ('/api/at/batch"', 'at-batch-write')):
     i = root_src.find('uri == "' + route)
@@ -175,7 +168,6 @@ for route, kind in (('/api/at"', 'at-write'), ('/api/at/batch"', 'at-batch-write
     if 'auditShell(' not in seg or '"' + kind + '"' not in seg:
         errors.append(f'WebRoutesRoot.kt: {route[:-1]} must write its own audit line (kind "{kind}") for a non-read AT command, not only auditBusy')
 
-# UFI removal, stages 3 and 4: these routes must stay gone (nothing on the page calls them, and /api/proxy/ and the cookie routes handed out router access).
 all_src = '\n'.join(f.read_text() for f in D.glob('*.kt'))
 for gone in ('/api/goform/', '/api/proxy/', '/api/get_cookie', '/api/set_cookie', '/api/upload', '/api/upload_img', '/api/uploads/', '/api/root_shell', '/api/one_click_shell', '/api/AT'):
     if '"' + gone in all_src: errors.append(f'removed route {gone} is back in the Kotlin sources')

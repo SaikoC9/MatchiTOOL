@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// Language switch: the pure parts of web-src/i18n.js, and that every dictionary key is real text in the page (so a renamed label cannot silently lose its translation).
 'use strict';
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const core = require('../app/src/main/web-src/i18n.js');
@@ -22,12 +21,10 @@ for (const lang of Object.keys(core.DICT)) {
 }
 for (const k of base) {
   const esc = k.replace(/&/g, '&amp;');
-  // the page text may sit in markup or in a script string; a few texts are put together while it runs (RUNTIME)
   const RUNTIME = ['Live refresh: Off', '▾ Cell lock'];
   const found = page.includes(esc) || RUNTIME.includes(k);
   assert.ok(found, 'dictionary key not found in the page as a label, title or placeholder: ' + k);
 }
-// texts with a changing value: pieces replaced inside the text (SUBS), and the text-node translator keeps the spaces around a text
 assert.strictEqual(core.translateText('fil', ' Refresh '), ' I-refresh ');
 assert.strictEqual(core.translateText('fil', 'Live · updated 4 s ago'), 'Live · na-update 4 s ang nakalipas');
 assert.strictEqual(core.translateText('fil', 'LTE bands · locked now: B1 B3'), 'Mga LTE band · naka-lock ngayon: B1 B3');

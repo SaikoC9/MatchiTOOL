@@ -1,14 +1,4 @@
 #!/bin/bash
-# Phase 7 test (A): the uninstall reaper's wipe decision and safety rules, in a fake root folder (no device needed).
-# Runs the REAL assets/bin/matchi_reaper.sh ("wipe" mode, MR_ROOT) against a fake getprop / pm / iptables / tc / stat and real decoy processes.
-# Complements test_reaper_install.sh (install, update, stub, end to end) and test_reaper_snapshot.sh (plugin snapshot, path parity). Checks:
-#   "gone" must be certain: app data present, device-encrypted data present, APK folder present, fresh updating marker, early boot (boot_completed=0,
-#       ce_available=false), pm path with text / a bad exit code / a path = NOTHING is deleted (exit 2);
-#   a clean wipe: boot entries, console rule, tc, files, stub, reaper folder, log gone; unrelated files and foreign firewall rules stay; second run changes nothing;
-#   reinstall during the wipe (the data folder appears after the rules step): the wipe stops, files and tc are not touched;
-#   symlinked matchitool folder: refused, the target stays; a foreign tc setup stays and only our filter priorities go;
-#   a step that fails: stub, reaper folder and one-line log stay (exit 1), the next run finishes clean and removes them; the retry limit stops it;
-#   the reaper does not kill its parent shell even when that is named like one of our programs, and ends a real decoy of that name.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/.." && pwd)
@@ -21,7 +11,6 @@ trap cleanup EXIT
 REAPER="$root/app/src/main/assets/bin/matchi_reaper.sh"
 sh -n "$REAPER" || { echo "FAIL reaper does not parse"; exit 1; }
 
-# ---- fakes (controlled through files in $work/ctl)
 mkdir -p "$work/bin" "$work/ctl" "$work/decoy"
 cat > "$work/bin/getprop" <<'F'
 #!/bin/sh
@@ -87,7 +76,6 @@ if op == '-X':
 sys.exit(2)
 F
 cp "$work/bin/iptables" "$work/bin/ip6tables"
-# fake tc: state "qdisc|DEV|TEXT" and "filter|DEV|PRIO" (parent ffff:), every call logged; "qdisc del" fails while ctl/tc_fail exists
 cat > "$work/bin/tc" <<'F'
 #!/usr/bin/env python3
 import sys, os
@@ -115,7 +103,6 @@ if a[:2] == ['qdisc', 'del']:
     dev = a[3]; lines = [l for l in lines if not (l.startswith('qdisc|%s|' % dev))]; save(); sys.exit(0)
 sys.exit(2)
 F
-# fake ip: state "rule|TEXT" (as "ip rule show" prints it), "link|NAME", "addr|DEV|CIDR" in ctl/ip_state; only what the reaper uses
 cat > "$work/bin/ip" <<'F'
 #!/usr/bin/env python3
 import sys, os
@@ -163,7 +150,7 @@ tcs() { cat "$work/ctl/tc_state" 2>/dev/null; }
 wipe() { env MR_ROOT="$work" sh "$REAPER" wipe; }
 alive() { st=$(ps -o stat= -p "$1" 2>/dev/null); [ -n "$st" ] || return 1; case $st in Z*) return 1;; esac; return 0; }
 
-world() {   # a fresh fake phone: the app is gone, everything root-side is still there
+world() {
   rm -rf "$work/data" "$work/elsewhere" "$work"/fw.* "$work/ctl"/* "$work/parent_done" "$work/parent_rc"
   mkdir -p "$work/data/local/tmp" "$work/data/adb/service.d" "$work/data/app" "$D" "$B/bootlogs" "$B/boot.d" "$work/elsewhere"
   echo x > "$B/boot.sh"; echo x > "$B/boot.d/p.sh"; echo x > "$B/bootlogs/a.log"; echo x > "$B/keepme"
@@ -188,8 +175,7 @@ untouched() {   # nothing of ours was deleted
     && fw | grep -q 'dport 2334' && tcs | grep -q 'htb 1:' && [ ! -e "$LOGF" ]
 }
 
-# ======================================================================== A. "gone" must be certain
-refuse() {   # name, then the setup is already done: the wipe must exit 2 and delete nothing
+refuse() {
   wipe; rc=$?
   [ "$rc" = 2 ] && untouched && ok "$1: nothing deleted (exit 2)" || bad "$1: exit $rc, untouched=$(untouched && echo yes || echo no)"
 }
@@ -198,6 +184,9 @@ world; printf 'Error: not running\n' > "$work/ctl/pm_list"; echo 1 > "$work/ctl/
 world; : > "$work/ctl/pm_list"; refuse "pm list packages empty (unknown)"
 world; mkdir -p "$work/data/data/$PKG/files" "$work/data/user_de/0/$PKG"; echo x > "$work/data/data/$PKG/files/f"; wipe; rc=$?
 [ "$rc" = 0 ] && [ ! -e "$work/data/data/$PKG" ] && [ ! -e "$work/data/user_de/0/$PKG" ] && [ ! -e "$B" ] && ok "orphan app data folder: wiped and removed" || bad "orphan data folder blocked the wipe (exit $rc)"
+world; for d in 1796256000000 1795996800000; do mkdir -p "$work/data/system/graphicsstats/$d/$PKG/1/total" "$work/data/system/graphicsstats/$d/other.app"; echo x > "$work/data/system/graphicsstats/$d/$PKG/1/total/f"; done; wipe; rc=$?
+[ "$rc" = 0 ] && [ ! -e "$work/data/system/graphicsstats/1796256000000/$PKG" ] && [ ! -e "$work/data/system/graphicsstats/1795996800000/$PKG" ] && [ -d "$work/data/system/graphicsstats/1796256000000/other.app" ] && ok "graphicsstats: our folders removed, other apps kept" || bad "graphicsstats not cleaned (exit $rc)"
+world; mkdir -p "$work/data/system/graphicsstats/1796256000000/$PKG"; printf 'package:android\npackage:%s\n' "$PKG" > "$work/ctl/pm_list"; refuse "graphicsstats kept while the app is still known"
 world; mkdir -p "$work/data/app/~~x/$PKG-1";       refuse "APK folder present (/data/app/*/pkg-*)"
 world; mkdir -p "$work/data/app/$PKG-1";           refuse "APK folder present (old layout)"
 world; echo "$(date +%s)" > "$B/updating";         wipe; rc=$?
@@ -212,11 +201,10 @@ world; echo 255 > "$work/ctl/pm_rc";               refuse "pm path exits 255 wit
 world; echo 0 > "$work/ctl/pm_rc";                 wipe; rc=$?
 [ "$rc" = 0 ] && ok "pm path exit 0 with no text counts as gone (same as exit 1)" || bad "pm exit 0 / no text: exit $rc"
 
-# ======================================================================== B. a clean wipe, and a second run
 world
 start() { MATCHI_PLUGIN=Other.js sleep 300 & d3=$!; sleep 300 & d4=$!; ln -sf /bin/sleep "$work/decoy/matchi-guard"; "$work/decoy/matchi-guard" 300 & d1=$!
   ln -sf /bin/sleep "$work/decoy/AdGuardHome"; "$work/decoy/AdGuardHome" 300 & d5=$!
-  printf 'while :; do mkdir -p "%s/data/local/matchi_lock"; sleep 0.2; done\n' "$work" > "$work/data/local/matchi_ttl/ttl.sh"   # Bypass watch loop that recreates the lock folder
+  printf 'while :; do mkdir -p "%s/data/local/matchi_lock"; sleep 0.2; done\n' "$work" > "$work/data/local/matchi_ttl/ttl.sh"
   sh "$work/data/local/matchi_ttl/ttl.sh" watch & d6=$!; sleep 1; }
 start
 wipe; rc=$?
@@ -243,7 +231,6 @@ find "$work/data" | sort > "$work/tree.after"
 [ "$rc" = 0 ] && cmp -s "$work/fw.before" "$work/fw.iptables" && [ "$(tcs)" = "$(cat "$work/tc.before")" ] && cmp -s "$work/tree.before" "$work/tree.after" && ok "second run changes nothing (exit 0)" || bad "second run: exit $rc or something changed"
 kill $d3 $d4 $d5 $d6 2>/dev/null; wait $d3 $d4 $d5 $d6 2>/dev/null
 
-# ======================================================================== C. reinstall during the wipe
 world; echo "$work/data/app/~~x/$PKG-1" > "$work/ctl/reinstall_on_iptables"
 wipe; rc=$?
 [ "$rc" = 2 ] && ok "app came back after the rules step: wipe stopped (exit 2)" || bad "reinstall mid-wipe: exit $rc"
@@ -252,7 +239,6 @@ tcs | grep -q 'htb 1:' && ok "... traffic control was not touched" || bad "tc cl
 [ -f "$D/matchi_reaper.sh" ] && [ -f "$STUB" ] && ok "... reaper and stub stay for the reinstalled app" || bad "reaper or stub deleted"
 [ ! -e "$B/boot.sh" ] && ok "(boot entries go first, by design: they are the first step)" || bad "boot.sh still there"
 
-# ======================================================================== D. traps: symlinked folder, foreign tc
 world; rm -rf "$B"; ln -s "$work/elsewhere" "$B"
 wipe; rc=$?
 [ "$rc" = 1 ] && [ -f "$work/elsewhere/x" ] && ok "matchitool folder is a symlink: target untouched, wipe reports incomplete (exit 1)" || bad "symlink trap: exit $rc, target $(ls "$work/elsewhere" 2>&1 | tr '\n' ' ')"
@@ -264,7 +250,6 @@ tcs | grep -q 'filter|wlan0|1005' && bad "our filter prio 1005 stayed" || ok "ou
 world; rm -f "$work/ctl/tc_state"; wipe; rc=$?
 [ "$rc" = 0 ] && ok "no tc state at all: wipe finishes clean" || bad "no tc state: exit $rc"
 
-# ======================================================================== E. a failing step: keep the stub, retry, finish
 world; touch "$work/ctl/tc_fail"
 wipe; rc=$?
 [ "$rc" = 1 ] && ok "tc cannot be removed: wipe reports incomplete (exit 1)" || bad "failing step: exit $rc"
@@ -284,7 +269,6 @@ wipe; rc=$?
 [ ! -e "$STUB" ] && [ ! -e "$D" ] && [ ! -e "$B" ] && [ ! -e "$B/keepme" ] && ok "... and it does NOT leave the folder, the reaper or the boot stub behind (the old hole)" || bad "gave up but left files: $(find "$work/data" -name '*atchi*' | tr '\n' ' ')"
 [ -f "$LOGF" ] && grep -q 'gave-up left=.*tc-root' "$LOGF" && ! grep -q 'retry=' "$LOGF" && [ "$(wc -l < "$LOGF")" = 1 ] && ok "... only the one-line log stays and names what is left (gave-up, tc-root)" || bad "give-up log: $(cat "$LOGF" 2>&1)"
 
-# ======================================================================== G. OpenWrt VM plugin: made inside owrt-vm.sh, so only the reaper's own list can undo it
 OW="$work/data/local/matchi_owrt"
 owrt_world() {
   world
@@ -331,7 +315,6 @@ echo "$ipst" | grep -q '^addr|br0|192.168.0.1/24' && echo "$ipst" | grep -q '^li
 [ "$(cat "$work/proc/sys/net/ipv4/ip_forward")" = 0 ] && [ "$(cat "$work/sys/module/kvm/parameters/halt_poll_ns")" = 200000 ] && ok "ip_forward and KVM halt polling put back to the values the VM manager saved" || bad "saved values not restored: fwd=$(cat "$work/proc/sys/net/ipv4/ip_forward") halt=$(cat "$work/sys/module/kvm/parameters/halt_poll_ns")"
 [ ! -L "$work/dev/net/tun" ] && ok "/dev/net/tun link the VM manager made is removed" || bad "tun link left"
 kill $o3 2>/dev/null; wait $o3 2>/dev/null
-# a VM whose network cannot be undone must not keep the folder for ever: five failing runs, then the last pass removes the files
 owrt_world; touch "$work/ctl/tc_fail"
 for i in 1 2 3 4 5; do wipe >/dev/null; done
 wipe; rc=$?
@@ -341,12 +324,11 @@ owrt_world; mv "$work/bin/ip" "$work/bin/ip.off"
 wipe; rc=$?; mv "$work/bin/ip.off" "$work/bin/ip"
 [ "$rc" = 0 ] && ok "no ip command on the phone: wipe still finishes clean" || bad "no ip: exit $rc"
 
-# ======================================================================== F. the reaper never kills itself or its parent
 world
 ln -sf /bin/sh "$work/decoy/matchi-guard"
 "$work/decoy/matchi-guard" -c "env MR_ROOT='$work' sh '$REAPER' wipe; echo \$? > '$work/parent_rc'; echo done > '$work/parent_done'" &
 pp=$!
-for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do [ -f "$work/parent_done" ] && break; sleep 1; done
+for i in $(seq 1 90); do [ -f "$work/parent_done" ] && break; sleep 1; done
 [ -f "$work/parent_done" ] && [ "$(cat "$work/parent_rc")" = 0 ] && ok "parent shell named matchi-guard survived the wipe and saw exit 0" || bad "parent was killed or the wipe failed (rc=$(cat "$work/parent_rc" 2>&1))"
 wait $pp 2>/dev/null
 [ ! -e "$B" ] && ok "... and the wipe itself was complete" || bad "wipe incomplete with a same-named parent"

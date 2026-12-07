@@ -4,12 +4,6 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
-/**
- * Installs, removes and reads the boot-time capture script (assets/bin/matchi_logd.sh). The script lives in Magisk's
- * /data/adb/service.d/ so Android's own logcat and dmesg are captured from boot into rotating files, whether or not
- * this app runs. Only the owner switches it on; one root call installs, one removes. After an app update the script
- * is written again when the shipped version is newer ([ensureCurrent]).
- */
 object BootLogd {
     private const val TAG = "BootLogd"
     private const val PREFS = "matchi_log_catcher"
@@ -31,7 +25,6 @@ object BootLogd {
 
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    /** Writes script + settings, stops an old copy, starts the new one and checks that a test line reaches the file. */
     fun install(ctx: Context, cfg: BootLogdModel.Config): JSONObject {
         val c = cfg.clamped()
         val script = bundledScript(ctx)
@@ -42,7 +35,6 @@ object BootLogd {
             append("D=${BootLogdModel.BASE_DIR}; L=${BootLogdModel.LOG_DIR}; S=${BootLogdModel.SCRIPT_PATH}\n")
             append("if [ ! -d /data/adb/magisk ] && [ ! -d /data/adb/ksu ] && [ ! -d /data/adb/ap ]; then echo 'NOTE=No Magisk folder found; the script is installed but may not start at boot'; fi\n")
             append("mkdir -p /data/adb/service.d \"\$D\" \"\$L\" || { echo 'ERROR=cannot create folders'; exit 0; }\n")
-            // stop a running copy first so the new script and settings apply
             append(BootLogdModel.PID_FN)
             append("P=\$(logd_pid) && kill \$P 2>/dev/null; sleep 1\n")
             append("cat > \"\$S.new\" <<'$EOF_MARK'\n").append(script.trimEnd('\n')).append("\n$EOF_MARK\n")
@@ -64,7 +56,6 @@ object BootLogd {
         return res
     }
 
-    /** Stops capture and removes the script. [purge] also deletes the captured files. */
     fun uninstall(ctx: Context, purge: Boolean): JSONObject {
         val cmd = "L=${BootLogdModel.LOG_DIR}\n" + BootLogdModel.PID_FN + "P=\$(logd_pid) && kill \$P 2>/dev/null\nsleep 1\n" +
             "rm -f ${BootLogdModel.SCRIPT_PATH} ${BootLogdModel.CONF_PATH}\n" +
@@ -76,7 +67,6 @@ object BootLogd {
         return JSONObject().put("ok", ok).put("error", if (ok) JSONObject.NULL else r.content.take(200))
     }
 
-    /** Deletes one rotated capture file (the caller checks the name with LogBasket.bootDeletable and the root gate). */
     fun deleteFile(ctx: Context, name: String): Boolean {
         if (!BootLogdModel.isSafeFileName(name) || !LogBasket.bootDeletable(name)) return false
         val r = RootShell.run(ctx, "rm -f \"${BootLogdModel.LOG_DIR}/$name\" && echo DELETED=1", 10_000)
@@ -85,7 +75,6 @@ object BootLogd {
         return ok
     }
 
-    /** Installed state, running state, heartbeat, restarts and disk use, from one root call. */
     fun status(ctx: Context): JSONObject {
         val bundled = BootLogdModel.scriptVersion(bundledScript(ctx))
         val cmd = "L=${BootLogdModel.LOG_DIR}; S=${BootLogdModel.SCRIPT_PATH}\n" + BootLogdModel.PID_FN +
@@ -110,7 +99,6 @@ object BootLogd {
         return j
     }
 
-    /** Capture files, newest first per source: name, size (bytes) and modified time. */
     fun files(ctx: Context): JSONObject {
         val r = RootShell.run(ctx, "cd ${BootLogdModel.LOG_DIR} 2>/dev/null && for f in *; do [ -f \"\$f\" ] && echo \"\$f \$(wc -c < \"\$f\") \$(date -r \"\$f\" '+%F_%T' 2>/dev/null)\"; done", 15_000)
         val rows = JSONArray()
@@ -122,13 +110,11 @@ object BootLogd {
         return JSONObject().put("ok", r.success).put("files", rows)
     }
 
-    /** One page of one capture file, from [start] (1-based line) or from the first line containing [from]. */
     fun page(ctx: Context, name: String, start: Int, limit: Int, from: String?): JSONObject {
         if (!BootLogdModel.isSafeFileName(name)) return JSONObject().put("ok", false).put("error", "Unknown file")
         val r = RootShell.run(ctx, BootLogdModel.pageCommand(name, start, limit, from), 20_000)
         if (r.content.trim() == "MISSING") return JSONObject().put("ok", false).put("error", "File not found")
         val p = BootLogdModel.parsePage(r.content) ?: return JSONObject().put("ok", false).put("error", "Could not read the file: ${r.content.take(150)}")
-        // Each line is also split into time / PID / thread / level / tag / message for the viewer's columns.
         val rows = JSONArray()
         p.lines.forEach { l ->
             val x = LogLineParser.parse(l)
@@ -139,7 +125,6 @@ object BootLogd {
             .put("lines", JSONArray(p.lines)).put("rows", rows).put("end", p.start + p.lines.size - 1)
     }
 
-    /** Line counts of the boot capture, from one root call. Not part of status(): it reads every file. */
     fun counters(ctx: Context): JSONObject {
         val r = RootShell.run(ctx, BootLogdModel.countersCommand(), 30_000)
         val c = BootLogdModel.parseCounters(r.content)
@@ -148,10 +133,6 @@ object BootLogd {
             .put("filtered", false)
     }
 
-    /**
-     * When the owner switched capture on, make sure the script in /data/adb/service.d is the one shipped in this app.
-     * Called after boot and after app updates; does nothing (and asks for no root) when capture is off.
-     */
     fun ensureCurrent(ctx: Context) {
         if (!enabled(ctx)) return
         try {

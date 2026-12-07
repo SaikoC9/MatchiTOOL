@@ -1,25 +1,9 @@
 package com.matchi.tool
 
-/*
- * Plugin undo. Plain Kotlin, NO Android / JSON / web-server imports, so scripts/kotlin_pure_tests.sh compiles it.
- *
- * What "Delete and stop" WOULD undo outside the plugin's own files, worked out from the ledger alone (PluginTrace.kt: "C" firewall chains and
- * "B" boot scripts the host saw the plugin create). Nothing is run here. The Delete dialog shows the list, and a hash of it goes back with the
- * request so that what the person saw is what runs, the same idea as stopPlanHash and sweepHash.
- * The root script that does it, run after the process sweep, on the same 60 s clock.
- * A separate read-only look afterwards; "undone" is only said when that look ran.
- *
- * Rules: only a chain the plugin created itself (a "C" entry), only a boot script with a safe name directly in boot.d (isSafeBootFile). Anything another
- * installed plugin also records, declares or names in its uninstall commands is kept and listed under "not undone" (the old-copy / new-copy guard).
- */
-
-/** What another installed plugin uses: its ledger chains ("table chain tool"), its boot scripts (ledger + @matchi-boot) and the text of its uninstall / check commands. */
 internal class UndoUse(val chains: List<String>, val bootFiles: List<String>, val commandText: String)
 
-/** One thing the delete would undo. [kind] is "chain" or "boot". For a chain: [table], [chain], [tool]. For a boot script: [path]. */
 internal class UndoItem(val kind: String, val label: String, val table: String = "", val chain: String = "", val tool: String = "", val path: String = "")
 
-/** [items] in a fixed order; [notUndone] one line each (kept on purpose, or a ledger line that was ignored); [hash] is "" when there is nothing to undo. */
 internal class UndoPlan(val items: List<UndoItem>, val notUndone: List<String>, val hash: String)
 
 internal const val UNDO_MAX_CHAINS = 20
@@ -34,11 +18,6 @@ internal fun undoHash(items: List<UndoItem>): String {
     return sha256Hex(lines.joinToString("\n", postfix = "\n").toByteArray(Charsets.UTF_8))
 }
 
-/**
- * [chains] and [bootFiles] are the plugin's own ledger lines; [others] are the other installed plugins by name.
- * A chain is shared when another plugin's ledger has the same entry or its uninstall / check commands name the chain as a whole word.
- * A boot script is shared when another plugin's ledger or @matchi-boot lists it or its commands name the path.
- */
 internal fun undoPlan(chains: List<String>, bootFiles: List<String>, others: Map<String, UndoUse>): UndoPlan {
     val items = ArrayList<UndoItem>()
     val notUndone = ArrayList<String>()
@@ -72,38 +51,15 @@ internal fun undoPlan(chains: List<String>, bootFiles: List<String>, others: Map
     return UndoPlan(items, notUndone, undoHash(items))
 }
 
-// ---- running the undo ----
-
-/** The undo step is not started with less than this left of the 60 s (the script needs about a second; the rest is margin). */
 internal const val UNDO_MIN_MS = 5_000L
 
-/** The undo script gets at most this long; a shorter limit keeps it out of the "long" root slots. */
 internal const val UNDO_TIMEOUT_MS = 20_000L
 
-/** Most jump rules removed per chain (a safety stop for the loop; a real plugin adds one or two). */
 internal const val UNDO_MAX_JUMPS = 40
 
 private val UNDO_CHAIN_STATUSES = setOf("removed", "absent", "failed", "notool")
 private val UNDO_BOOT_STATUSES = setOf("removed", "absent", "failed", "refused-symlink", "refused-notfile", "refused-owner", "refused-dir")
 
-/**
- * The root script that undoes the items of [plan]. NOTHING from a plugin is put in as text except names that were checked
- * here again: a chain by chainEntry (table, chain and tool from a fixed list, chain name letters / digits / _ / -), a boot script by isSafeBootFile.
- * One bad item and the function returns null (the caller then runs nothing), like sweepKillScript.
- *
- * Chain, per item, in this order (the sweep has already ended the watchers):
- *   1. the chain is not there -> "absent", nothing is touched;
- *   2. every rule that JUMPS to the chain is removed BY NUMBER ("-D PARENT N", no text of any rule is ever run or evaluated). A rule counts as a jump
- *      only when "-S" prints it as "-A PARENT ... -j CHAIN" (or -g) with CHAIN as its LAST word, so a comment that contains "-j CHAIN" (it ends in a quote)
- *      is never taken. A rule in the chain itself is left to the flush. The parent chain is only ever read, never flushed or deleted: INPUT, POSTROUTING
- *      and every system chain lose at most the one rule that jumps to the plugin's chain;
- *   3. if a jump is still there, the chain is NOT flushed (status "failed");
- *   4. flush the chain (-F), delete it (-X), look again: "removed" or "failed".
- * Boot script, per item: refused when boot.d or its parent is a symlink, when the file is a symlink, is not a regular file, or is not owned by root (uid 0);
- * otherwise "rm -f", then look again.
- * Output, one line each: MTUNDO|chain|TABLE|CHAIN|TOOL|STATUS, MTUNDO|jumps|TABLE|CHAIN|TOOL|COUNT, MTUNDO|boot|PATH|STATUS, and MTUNDO-END at the end.
- * [pathPrefix] is for the tests only (a scratch folder put in front of a boot script path); the app never passes it.
- */
 internal fun undoScript(plan: UndoPlan, pathPrefix: String = ""): String? {
     if (plan.items.isEmpty()) return null
     val calls = ArrayList<String>()
@@ -121,7 +77,6 @@ internal fun undoScript(plan: UndoPlan, pathPrefix: String = ""): String? {
         }
     }
     if (pathPrefix.any { !(it.isLetterOrDigit() || it == '/' || it == '.' || it == '_' || it == '-') }) return null
-    // ^ stands for the dollar sign (replaced below), so the Kotlin raw string needs no escapes.
     val template = """
 set -f
 PFX='@PFX@'
@@ -190,7 +145,6 @@ echo "MTUNDO-END"
     return template.replace('^', '$').replace("@PFX@", pathPrefix).replace("@MAXJUMPS@", UNDO_MAX_JUMPS.toString()).replace("@CALLS@", calls.joinToString("\n"))
 }
 
-/** What the undo script said: "chain TABLE CHAIN TOOL" or "boot PATH" -> status, and "TABLE CHAIN TOOL" -> number of jump rules removed. Only known statuses count; never throws. */
 internal class UndoAnswers(val status: Map<String, String>, val jumps: Map<String, Int>)
 
 internal fun parseUndoRun(output: String): UndoAnswers {
@@ -207,16 +161,10 @@ internal fun parseUndoRun(output: String): UndoAnswers {
     return UndoAnswers(st, jumps)
 }
 
-/**
- * What the undo step did. [counts] is true when there was something to undo (so a step that did not run keeps the plugin). [log] are lines for the stop log,
- * [leftovers] what is still there or was not undone, [notChecked] why a part did not run. [clean]: nothing to undo, or every item came back "removed" or "absent".
- * This is the script's OWN answer. The stop route adds an independent re-check after it.
- */
 internal class UndoStopResult(val counts: Boolean, val ran: Boolean, val log: List<String>, val leftovers: List<String>, val notChecked: List<String>) {
     val clean: Boolean get() = !counts || (ran && leftovers.isEmpty())
 
     companion object {
-        /** The step could not start ([why]): every item is listed as not undone. */
         fun notRun(plan: UndoPlan, why: String) = UndoStopResult(
             plan.items.isNotEmpty(), false, plan.items.map { "NOT RUN: undo ${it.label}" },
             plan.items.map { "not undone: ${it.label} ($why)" }, listOf("undo did not run ($why)"),
@@ -226,11 +174,6 @@ internal class UndoStopResult(val counts: Boolean, val ran: Boolean, val log: Li
 
 private fun undoKey(i: UndoItem) = if (i.kind == "chain") "chain ${i.table} ${i.chain} ${i.tool}" else "boot ${i.path}"
 
-/**
- * The undo step of a stop. Order inside the stop: declared commands, the sweep, THIS, then the verification (the caller).
- * Shares the 60 s clock ([totalMs], [start], [now]); the script is not started with under [UNDO_MIN_MS] left. No retry. [onRun] is called once per item right
- * before the script starts (the route writes one "plugin-undo" audit line each). Pure: the shell is passed in, so the tests use fakes or a real sh.
- */
 internal fun runUndoStop(
     plan: UndoPlan,
     totalMs: Long,
@@ -265,25 +208,15 @@ internal fun runUndoStop(
     return UndoStopResult(true, true, log, left, emptyList())
 }
 
-/** Adds the undo step to a finished stop report. The stop succeeds only when the undo step is [UndoStopResult.clean] too. */
 internal fun withUndo(base: StopReport, undo: UndoStopResult?): StopReport {
     if (undo == null || !undo.counts) return base
     val log = (base.log.lines() + undo.log).filter { it.isNotEmpty() }.joinToString("\n").take(2000)
     return StopReport(base.success && undo.clean, log, (base.leftovers + undo.leftovers).distinct(), base.notChecked + undo.notChecked, base.outcomes)
 }
 
-// ---- the independent re-check ----
-
 private val VERIFY_CHAIN_STATUSES = setOf("present", "absent", "notool", "error")
 private val VERIFY_BOOT_STATUSES = setOf("present", "absent")
 
-/**
- * A READ-ONLY script that looks again, after the undo script, whether each item is still there. It does not trust the undo script's own answer.
- * Chain: the whole table is listed ("iptables -t T -S"); only a list that was really read and has no "-N CHAIN" line counts as "absent". A tool that is missing
- * is "notool" and a list that could not be read is "error" (except "Table does not exist" / "can't initialize": that table is not in the kernel, so it is "absent"): neither is ever taken for "gone" (the undo script's "chain not found" would also be the answer of a
- * failing iptables). Boot script: "present" when the path exists or is a (dangling) symlink, else "absent".
- * Output, one line each: MTCHK|chain|TABLE|CHAIN|TOOL|STATUS and MTCHK|boot|PATH|STATUS, then MTCHK-END. Same name checks as [undoScript]; null for an unsafe item.
- */
 internal fun undoVerifyScript(plan: UndoPlan, pathPrefix: String = ""): String? {
     if (plan.items.isEmpty()) return null
     val calls = ArrayList<String>()
@@ -295,7 +228,6 @@ internal fun undoVerifyScript(plan: UndoPlan, pathPrefix: String = ""): String? 
         }
     }
     if (pathPrefix.any { !(it.isLetterOrDigit() || it == '/' || it == '.' || it == '_' || it == '-') }) return null
-    // ^ stands for the dollar sign (replaced below), so the Kotlin raw string needs no escapes.
     val verifyTemplate = """
 set -f
 PFX='@PFX@'
@@ -329,7 +261,6 @@ echo "MTCHK-END"
     return verifyTemplate.replace('^', '$').replace("@PFX@", pathPrefix).replace("@CALLS@", calls.joinToString("\n"))
 }
 
-/** Pure parser of the re-check: "chain TABLE CHAIN TOOL" or "boot PATH" -> status. Only known statuses for valid names count; never throws. */
 internal fun parseUndoVerify(output: String): Map<String, String> {
     val out = LinkedHashMap<String, String>()
     for (raw in output.split('\n')) {
@@ -343,21 +274,12 @@ internal fun parseUndoVerify(output: String): Map<String, String> {
     return out
 }
 
-/**
- * What the re-check found. [counts]: there were items, so the re-check is a required check. [ran]: EVERY item got a clear answer (present or absent).
- * [leftovers]: items still there. [notes]: why an item could not be checked. Success needs [ran] and no [leftovers].
- */
 internal class UndoVerify(val counts: Boolean, val ran: Boolean, val leftovers: List<String>, val notes: List<String>) {
     companion object {
         fun notRun(plan: UndoPlan, why: String) = UndoVerify(plan.items.isNotEmpty(), false, emptyList(), if (plan.items.isEmpty()) emptyList() else listOf("undo re-check did not run ($why)"))
     }
 }
 
-/**
- * The re-check of a stop. Runs after the undo script and before the plugin's own check, on the same 60 s clock; not started with under a second left
- * ([MIN_STOP_COMMAND_MS]). No retry. [onRun] is called once before the script starts (one audit line). A missing answer, a missing tool or an unreadable table
- * is a note and [UndoVerify.ran] stays false: "undone" is never said for something that was not looked at.
- */
 internal fun verifyUndo(
     plan: UndoPlan,
     totalMs: Long,
@@ -389,11 +311,6 @@ internal fun verifyUndo(
     return UndoVerify(true, answered == plan.items.size, left, notes)
 }
 
-/**
- * Folds the re-check into the verification, like withSweepVerify does for processes. When there were items the re-check is one more required
- * check, for those items only: success needs every check the plugin declared to pass (if it declared any) AND the re-check to have run for every item and
- * found nothing. A clean re-check also counts as "a check ran" for a plugin that declared no check, no boot file and has no sweep. No items: [base] unchanged.
- */
 internal fun withUndoVerify(base: StopVerify, v: UndoVerify?): StopVerify {
     if (v == null || !v.counts) return base
     val baseOk = base.declared == 0 || base.checkPassed

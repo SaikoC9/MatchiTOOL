@@ -1,7 +1,4 @@
 #!/bin/sh
-# Runs the real assets/bin/matchi_logd.sh against fake logcat/dmesg/df/log commands in a temp folder:
-# capture starts, files and status appear, a crashed logcat is restarted with a gap marker, low free space pauses
-# capture and recovery resumes it, and stopping the script leaves no stray process behind.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 src="$here/../app/src/main/assets/bin/matchi_logd.sh"
@@ -12,7 +9,6 @@ bad() { echo "FAIL $1"; fail=1; }
 mkdir -p "$work/bin" "$work/mt"
 cp "$src" "$work/matchi_logd.sh"
 
-# fake logcat: writes a line every 0.2 s to the -f file; "crash once" flag makes the first run exit after 1 s
 cat > "$work/bin/logcat" <<'FAKE'
 #!/bin/sh
 f=""; while [ $# -gt 0 ]; do [ "$1" = -f ] && { f=$2; shift; }; shift; done
@@ -29,7 +25,6 @@ echo "Filesystem 1K-blocks Used Available Use% Mounted on"
 echo "/dev/x 1000000 1000 $(cat "$FAKE_DIR/free_kb" 2>/dev/null || echo 900000) 1% /data"
 FAKE
 printf '#!/bin/sh\nexit 0\n' > "$work/bin/log"
-# fake ps: the real script reads command lines with "ps -A -o PID,ARGS" (toybox); the ps on a PC wants lower case names
 cat > "$work/bin/ps" <<'FAKE'
 #!/bin/sh
 /bin/ps -A -o pid,args | sed '1s/.*/PID ARGS/'
@@ -46,10 +41,9 @@ echo "magisk line 1" > "$work/fm/magisk.log"; printf 'version=1.2\n' > "$work/fm
 echo "audit line" > "$work/fm/audit.log"; echo "updater line" > "$work/mt/tmp/matchi_update.log"; echo "app event line" > "$work/mt/events.log"
 export MATCHI_MAGISK_LOGS="$work/fm/none.log $work/fm/magisk.log" MATCHI_MODULES_DIR="$work/fm/modules" MATCHI_APP_AUDIT="$work/fm/audit.log" EXTRAS_DELAY=1 EXTRAS_EVERY=2
 mkdir -p "$L"; echo old > "$L/dmesg.log.2"; echo older > "$L/logcat.log.2"; touch -d "3 days ago" "$L/dmesg.log.2" "$L/logcat.log.2"
-# A pid file left over from an earlier boot names a process that is alive but is NOT the capture script: it must not block the start.
 sleep 300 & other=$!
 echo "$other" > "$L/logd.pid"
-sh "$work/matchi_logd.sh"       # parent must return at once and leave a detached child
+sh "$work/matchi_logd.sh"
 sleep 5
 [ -s "$L/logcat.log" ] && ok "logcat.log is being written" || bad "logcat.log missing"
 [ "$(cat "$L/logd.pid" 2>/dev/null)" != "$other" ] && ok "stale pid file naming another live process did not block the start" || bad "stale pid file blocked the start"
@@ -90,6 +84,5 @@ kill -0 "$pid" 2>/dev/null && bad "script still running after TERM" || ok "scrip
 if ps 2>/dev/null | grep -q "[f]ake_marker_none"; then :; fi
 i=0; n=1; while [ "$n" -gt 0 ] && [ $i -lt 10 ]; do sleep 0.5; n=$(pgrep -f "$work/bin" 2>/dev/null | wc -l); i=$((i+1)); done
 [ "$n" -eq 0 ] && ok "no capture processes left" || bad "$n capture processes left"
-# The app's own root commands must not kill a bare "$(cat logd.pid)" any more (see BootLogdModel.PID_FN).
 if grep -n 'kill' "$here/../app/src/main/java/com/matchi/tool/BootLogd.kt" | grep -qF 'logd.pid'; then bad "BootLogd.kt kills a pid straight from logd.pid"; else ok "BootLogd.kt only kills what logd_pid confirms"; fi
 [ $fail -eq 0 ] && echo "ALL OK" || { echo "FAILED"; exit 1; }

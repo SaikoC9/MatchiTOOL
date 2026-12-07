@@ -1,24 +1,5 @@
 package com.matchi.tool
 
-/*
- * Plugin guard (1.4.2). Three layers, all plain Kotlin with no Android classes, so they are unit tested:
- *
- *  1. scanPlugin: reads a plugin's source when it is installed. Clearly malicious code (reverse shells, download-and-run,
- *     wiping the device, stealing the sign-in token, hidden eval) is refused unless the person confirms; everything else is
- *     reported as a warning.
- *  2. NetPolicy: the browser enforces it through the page's Content-Security-Policy. In strict mode a plugin can only contact
- *     the hosts on the allow-list, which stops fetch, XHR, WebSocket, EventSource, beacons and image pings to anywhere else.
- *  3. shellDanger: root commands that are clearly destructive or open a remote shell are refused by the host. A command a
- *     plugin sent (header x-matchi-plugin) is held to a stricter list than one typed in the console.
- *
- * The network policy limits the BROWSER page only. It does not limit what a plugin runs through the root shell (the bundled curl can
- * upload to any host), and a CSP does not cover page navigation (location.href) either.
- *
- * Limits, stated plainly: plugins still run inside the page, so a plugin that is allowed to reach a host can send data there;
- * the scan cannot see code that is built at run time; and the x-matchi-plugin header comes from the page, so a plugin that
- * bypasses the page's helpers is only held to the shorter "any source" shell list. Review a plugin before you install it.
- */
-
 internal class ScanFinding(val level: String, val code: String, val message: String)
 
 internal class ScanResult(val findings: List<ScanFinding>, val hosts: List<String>) {
@@ -56,7 +37,6 @@ private val SCAN_RULES = listOf(
 private val URL_HOST = Regex("""https?://([A-Za-z0-9][A-Za-z0-9.-]*[A-Za-z0-9])""")
 private val BENIGN_HOSTS = setOf("www.w3.org", "w3.org", "example.com", "www.example.com")
 
-/** Scans plugin source. [extraHosts] are the hosts the person added to the network allow-list. Never runs the code. */
 internal fun scanPlugin(code: String, extraHosts: List<String>): ScanResult {
     val src = if (code.length > 1_048_576) code.substring(0, 1_048_576) else code
     val findings = ArrayList<ScanFinding>()
@@ -73,28 +53,18 @@ internal fun scanPlugin(code: String, extraHosts: List<String>): ScanResult {
     return ScanResult(findings, hosts.toList())
 }
 
-/** The network allow-list that becomes the page's Content-Security-Policy. */
 internal object NetPolicy {
-    /**
-     * What MatchiTOOL's own page needs in the browser: the plugin store mirror and GitHub (store files are often linked there, and a
-     * github.com link redirects to the other GitHub hosts, which the policy checks too). Nothing else is on the list on purpose: each
-     * host is a place a plugin's data can go. dns.google was removed in 1.4.2+ because a DNS-over-HTTPS resolver lets a plugin leak
-     * data in a host name. The public-IP check in the page runs as a root shell script (curl on the device), so it never used the
-     * browser policy; checkip.amazonaws.com, api.ipify.org and www.cloudflare.com were removed with it. A plugin of your own that needs
-     * one of them can be added under Plugins > Network rules.
-     */
     val DEFAULT_HOSTS = listOf(
         "raw.githubusercontent.com", "github.com", "api.github.com", "objects.githubusercontent.com",
     )
 
     private val ENTRY = Regex("""^(?:https?://)?(?:\*\.)?[a-z0-9](?:[a-z0-9.-]{0,98}[a-z0-9])?(?::[0-9]{1,5})?$""")
 
-    /** A cleaned allow-list entry (host, host:port, http(s)://host, *.domain), or null when it is not acceptable. */
     fun cleanEntry(raw: String): String? {
         val e = raw.trim().lowercase()
         if (e.isEmpty() || e.length > 110 || !ENTRY.matches(e) || e.contains("..")) return null
         val bare = e.substringAfter("://").substringBefore(':')
-        if (bare.startsWith("*.") && !bare.substring(2).contains('.')) return null   // "*.com" would allow a whole top-level domain
+        if (bare.startsWith("*.") && !bare.substring(2).contains('.')) return null
         return e
     }
 
@@ -102,7 +72,6 @@ internal object NetPolicy {
 
     fun allowedHosts(extra: List<String>): List<String> = (DEFAULT_HOSTS + extra).distinct()
 
-    /** True when [host] (no scheme, no port) matches one of [entries]. */
     fun hostAllowed(host: String, entries: List<String>): Boolean {
         val h = host.lowercase()
         for (e in entries) {
@@ -113,7 +82,6 @@ internal object NetPolicy {
         return false
     }
 
-    /** The page's Content-Security-Policy. Strict: connections and images only to 'self' and the allow-list. Open: the old behaviour. */
     fun csp(extra: List<String>, strict: Boolean): String {
         val hosts = allowedHosts(extra).joinToString(" ")
         val connect = if (strict) "'self' $hosts" else "'self' http: https:"
@@ -123,7 +91,6 @@ internal object NetPolicy {
             "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
     }
 
-    /** Reads the saved extra hosts (a JSON array). Bad input gives an empty list. */
     fun parse(raw: String?): List<String> = try {
         val a = org.json.JSONArray(raw ?: "[]")
         cleanList((0 until a.length()).map { a.optString(it) })
@@ -132,7 +99,6 @@ internal object NetPolicy {
 
 private class ShellRule(val message: String, pattern: String) { val rx = Regex(pattern) }
 
-// Matched against the command after quotes and backslashes are removed, spaces are squeezed and letters are lower-cased.
 private val SHELL_ALWAYS = listOf(
     ShellRule("opens a remote shell", """/dev/(?:tcp|udp)/|\bbash -i\b|\b(?:nc|ncat|netcat) [^;|&]{0,80}-[a-z]*e\b|\bmkfifo\b[^;]{0,120}\b(?:nc|ncat|telnet)\b|\bsocat\b[^;]{0,120}\bexec"""),
     ShellRule("downloads a script and runs it", """\b(?:curl|wget)\b[^;|&]{0,300}\| ?(?:su -c )?(?:sh|bash|ash)\b|\b(?:sh|bash|ash) <\( ?(?:curl|wget)|\b(?:sh|bash|ash) -c [$]\( ?(?:curl|wget)"""),
@@ -148,7 +114,6 @@ private val SHELL_PLUGIN = listOf(
     ShellRule("opens permissions on a system folder", """\bchmod (?:-[a-z]+ )*[0-7]*777 /(?: |\z|data |system )"""),
 )
 
-/** null when the command may run, otherwise a short reason. [fromPlugin] is true when the page says a plugin sent it. */
 internal fun shellDanger(command: String, fromPlugin: Boolean): String? {
     val c = command.replace(Regex("""['"\\]"""), "").replace(Regex("""\s+"""), " ").lowercase()
     for (r in SHELL_ALWAYS) if (r.rx.containsMatchIn(c)) return r.message

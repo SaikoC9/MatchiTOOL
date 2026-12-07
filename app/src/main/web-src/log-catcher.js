@@ -14,7 +14,6 @@
  const colorOf=l=>l==='ERROR'?'#ff6b81':l==='WARNING'?'#ffc857':l==='DEBUG'?'#8aa4c8':'#b9c9dc';
  const lineOf=x=>`${x.timestamp} ${x.pid>0?x.pid+'/'+x.tid+' ':''}[${x.level}] [${x.function}] ${x.message}`;
 
- /* ---- filtering: level, source, function, keyword or regex, time range, bookmarks ---- */
  function makeFilter(){
   const q=$('lcsearch').value, lq=q.toLowerCase(), useRx=$('lcregex').checked;
   let rx=null,bad=false; if(q&&useRx){try{rx=new RegExp(q,'i')}catch(e){bad=true}}
@@ -31,7 +30,6 @@
    return true;
   };
  }
- /* Collapse repeats: same level, function and message once digits are ignored (counters, ids, addresses). */
  function group(list){
   const out=[], idx=new Map();
   for(const x of list){
@@ -54,7 +52,6 @@
  }
  function renderSoon(){if(renderTimer)return;renderTimer=setTimeout(()=>{renderTimer=null;render()},250)}
 
- /* ---- alerts: a toast and a count in the tab title when a new line matches ---- */
  const alertsOn=()=>$('lcalerterr').checked||$('lcalert').value.trim()!=='';
  function checkAlerts(list){
   const onErr=$('lcalerterr').checked, kw=$('lcalert').value.trim().toLowerCase(); if(!onErr&&!kw)return;
@@ -80,7 +77,6 @@
   try{
    const status=await api('/api/logs/status'); $('lcstate').textContent=status.running?'● Logging active':'Logging stopped'; $('lcstate').style.color=status.running?'#35d6a0':'var(--muted)'; $('lcsession').textContent=status.session||'No active session'; $('lcstart').disabled=!!status.running; $('lcstop').disabled=!status.running;
    dropped=status.droppedWrites||0;
-   // The stream may be open (pings arrive) yet deliver nothing: the status call already runs every 3 s and now carries the newest id, so any gap is fetched here.
    const behind=typeof status.lastId==='number'&&status.lastId!==lastId;
    if(!historyMode && !paused && (force===true || !streamOk || behind)){
     const d=await api('/api/logs/entries?since='+lastId);
@@ -93,7 +89,6 @@
   finally{refreshBusy=false;}
  }
 
- /* ---- live stream (server-sent events over fetch, so the session header can be sent); polling is the fallback ---- */
  const wantStream=()=>!historyMode&&!paused&&((panelOpen()&&!document.hidden)||alertsOn());
  function handleFrame(f){
   streamOk=true; if(f.startsWith(':'))return;
@@ -155,10 +150,8 @@ function redactLine(line,counts){
 }
 function redactText(text){const counts={};const out=String(text).split('\n').map(l=>redactLine(l,counts)).join('\n');return{text:out,counts:counts,total:Object.values(counts).reduce((a,b)=>a+b,0)}}
 /* REDACT-END */
-/* Hide private data in single-file exports and copies when the box is ticked (same box as for the zips). */
 function maybeRedact(text){const box=$('lcredact');if(!box||!box.checked)return{text:String(text),total:0};return redactText(text)}
  window.__lcRedact=redactText;
- /* ---- buttons ---- */
  $('lcstart').onclick=async()=>{try{const d=await api('/api/logs/start',{method:'POST'});if(!d||d.ok!==true)throw new Error('Couldn\'t start a session. Check storage and retry.');historyMode='';rows=[];lastId=0;lastKey='';searchMode=false;$('lcsearchclose').style.display='none';$('lchistory').value='';$('lcdelete').disabled=true;await loadHistory();await refresh();loadDevice();}catch(e){askNotice('Could not start logging: '+e.message)}};
  $('lcstop').onclick=async()=>{try{await api('/api/logs/stop',{method:'POST'});await refresh();loadHistory();loadDevice();}catch(e){askNotice('Could not stop logging: '+e.message)}};
  function saveBlob(blob,name){const a=document.createElement('a');const url=URL.createObjectURL(blob);a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),3000)}
@@ -184,7 +177,6 @@ function maybeRedact(text){const box=$('lcredact');if(!box||!box.checked)return{
  $('lccopy').onclick=async()=>{if(historyMode.startsWith('boot:')&&vFile){const pos=$('lcvpos'),keep=pos.textContent;try{const t=await bootWholeFile(vFile,(a,b)=>{pos.textContent='Reading '+cnum(a)+' of '+cnum(b)+' lines\u2026'});pos.textContent=keep;await copyText(t,vFile+' ('+cnum(t.split('\n').length)+' lines)')}catch(e){pos.textContent=keep;createToast('Copy failed: '+e.message,'red')}return}const rv=maybeRedact($('lcout').innerText);const text=rv.text;try{await navigator.clipboard.writeText(text);createToast('Copied the visible log'+(rv.total?' (private data hidden in '+rv.total+' line(s))':''))}catch(e){const r=document.createRange();r.selectNodeContents($('lcout'));const sel=getSelection();sel.removeAllRanges();sel.addRange(r);askNotice('Auto-copy needs HTTPS. Log selected: use your browser\'s Copy.')}};
  $('lcdelete').onclick=async()=>{if(!historyMode||!(await askConfirm('Delete '+historyMode+' (.log and .txt) permanently?','Delete',true)))return;try{await api('/api/logs/delete',{method:'POST',body:JSON.stringify({name:historyMode})});historyMode='';lastKey='';$('lchistory').value='';$('lcdelete').disabled=true;await loadHistory();rows=[];lastId=0;await refresh()}catch(e){askNotice('Could not delete: '+e.message)}};
 
- /* ---- search across every saved session ---- */
  $('lcsearchall').onclick=async()=>{
   const q=$('lcsearch').value.trim(), level=$('lclevel').value, from=stamp($('lcfrom').value), until=stamp($('lcuntil').value);
   if(!q&&level==='ALL'&&!from&&!until){askNotice('Enter a keyword or regex, level or time range to search all sessions.');return}
@@ -200,7 +192,6 @@ function maybeRedact(text){const box=$('lcredact');if(!box||!box.checked)return{
  };
  $('lcsearchclose').onclick=()=>{searchMode=false;$('lcsearchclose').style.display='none';lastKey='';render(true)};
 
- /* ---- jump between errors; tap a line to bookmark ---- */
  function jumpErr(dir){
   const els=[...$('lcout').querySelectorAll('.lcerr')];
   if(!els.length){try{createToast('No errors in the current view')}catch(e){}return}
@@ -222,16 +213,13 @@ function maybeRedact(text){const box=$('lcredact');if(!box||!box.checked)return{
   const k=keyOf(x); if(bookmarks.has(k))bookmarks.delete(k);else bookmarks.add(k); saveBM(); render(true);
  });
 
- /* ---- history ---- */
  const cnum=n=>Number(n||0).toLocaleString();
  async function loadHistory(){try{const d=await api('/api/logs/sessions');const sel=$('lchistory');const old=sel.value;
   const ss=(d.sessions||[]).slice().sort((a,b)=>(b.modified||0)-(a.modified||0));
   let html='<option value="">Current session / recent</option>'+(ss.length?'<optgroup label="App sessions (newest first)">'+ss.map(x=>`<option value="${esc(x.name)}">${esc(x.name)}</option>`).join('')+'</optgroup>':'');
-  /* Boot capture files join the same list (needs root, so only asked for when the owner switched boot capture on). */
   if(d.bootEnabled){try{const b=await api('/api/logs/boot/files');const fl=(b.files||[]);
    if(fl.length)html+=bootOptions(fl,'boot:','Boot capture \u00b7 ')}catch(e){}}
   sel.innerHTML=html;if(old)sel.value=old;}catch(e){}}
- /* ---- per-source counters (in-app capture) and line counts (boot capture) ---- */
  async function loadCounters(){try{const d=await api('/api/logs/status');const c=d.counters||{};
   const line=(k)=>k+': seen '+cnum(c[k].seen)+' · shown '+cnum(c[k].passed)+' · collapsed '+cnum(c[k].collapsed)+' · dropped '+cnum(c[k].dropped)+' · gaps '+cnum(c[k].gaps);
   const parts=['app','device','kernel'].filter(k=>c[k]&&(c[k].seen>0||c[k].gaps>0)).map(line);
@@ -240,7 +228,6 @@ function maybeRedact(text){const box=$('lcredact');if(!box||!box.checked)return{
   $('lccounters').textContent=parts.join('\n')+(extra.length?'\n'+extra.join(' · '):'')}catch(e){}}
  async function loadBootCounters(){$('lccounters').textContent='Counting boot capture lines\u2026';try{const d=await api('/api/logs/boot/counters');
   $('lccounters').textContent='boot capture (nothing filtered or collapsed): logcat '+cnum(d.logcatLines)+' lines ('+cnum(d.logcatErrors)+' errors, '+cnum(d.logcatWarnings)+' warnings) · kernel '+cnum(d.dmesgLines)+' lines · gaps '+cnum(d.gaps)}catch(e){$('lccounters').textContent=''}}
- /* ---- boot capture files in the main viewer: paged, with the original time, PID, thread, level and tag ---- */
  const VIEW_PAGE=300; let vFile='',vStart=1,vTotal=0;
  const bootEntries=(d,file)=>(d.rows||[]).map((r,i)=>({id:d.start+i,timestamp:r.t||'',level:r.lv||'INFO',function:r.tag||'boot',message:r.msg||'',pid:r.pid,tid:r.tid,source:/^dmesg/.test(file)?'kernel':'device'}));
  async function viewBoot(file,start,from){vFile=file;
@@ -255,12 +242,10 @@ function maybeRedact(text){const box=$('lcredact');if(!box||!box.checked)return{
  $('lcvgo').onclick=viewGuard(()=>{const v=$('lcvjump').value.trim();if(v)return viewBoot(vFile,1,v)});
  $('lchistory').onchange=async()=>{searchMode=false;$('lcsearchclose').style.display='none';historyMode=$('lchistory').value;lastKey='';const isBoot=historyMode.startsWith('boot:');$('lcbootnav').style.display=isBoot?'flex':'none';$('lcbootnav').classList.toggle('on',isBoot);$('lcdelete').disabled=!historyMode||isBoot;syncStream();if(isBoot){await viewBootLatest(historyMode.slice(5));return}$('lccounters').textContent='';if(!historyMode){rows=[];lastId=0;await refresh();loadCounters();return}try{const d=await api('/api/logs/session/'+encodeURIComponent(historyMode));rows=(d.lines||[]).map((line,i)=>{const m=line.match(/^(.*?) \[(.*?)\] \[(.*?)\] (.*)$/);return m?{id:i,timestamp:m[1],level:m[2],function:m[3],message:m[4]}:{id:i,timestamp:'',level:'INFO',function:'Session',message:line}});render(true)}catch(e){$('lcout').textContent='Unable to read session: '+e.message}};
 
- /* ---- device-wide capture (root) ---- */
  async function loadDevice(){try{const d=await api('/api/logs/device');$('lcdevlogcat').checked=!!d.logcat;$('lcdevdmesg').checked=!!d.dmesg;$('lcdevlevel').value=d.level||'W';$('lcdevkeepall').checked=!!d.keepAll;$('lcdevstate').textContent=d.active?'Running: capturing the whole device while this session logs.':(d.logcat||d.dmesg)?'Enabled: starts with the next logging session.':'Off. Logs all processes. Root required.'}catch(e){}}
  $('lcdevapply').onclick=async()=>{try{await api('/api/logs/device',{method:'POST',body:JSON.stringify({logcat:$('lcdevlogcat').checked,dmesg:$('lcdevdmesg').checked,level:$('lcdevlevel').value,keepAll:$('lcdevkeepall').checked})});createToast('Device capture settings saved');await loadDevice()}catch(e){askNotice('Could not save device capture: '+e.message)}};
 
 
- /* ---- boot files: grouped and sorted the same way in every dropdown ---- */
  const BOOT_MAXPAGE=500;
  const bootKind=n=>/^logcat\.log/.test(n)?0:/^dmesg\.log/.test(n)?1:2;
  const bootRot=n=>{const m=n.match(/\.(\d+)$/);return /^(logcat|dmesg)\.log\./.test(n)&&m?+m[1]:0};
@@ -274,7 +259,6 @@ function maybeRedact(text){const box=$('lcredact');if(!box||!box.checked)return{
  function bootOptions(files,prefix,pre){pre=pre||'';const out=[];[0,1,2].forEach(k=>{const g=bootSort(files.filter(f=>bootKind(f.name)===k));if(g.length)out.push('<optgroup label="'+pre+bootGroups[k]+'">'+g.map(f=>'<option value="'+prefix+esc(f.name)+'">'+esc(bootLabel(f))+'</option>').join('')+'</optgroup>')});return out.join('')}
  async function copyText(text,what){const r=maybeRedact(text);text=r.text;if(r.total)what+=' (private data hidden in '+r.total+' line(s))';try{await navigator.clipboard.writeText(text);createToast('Copied '+what)}catch(e){const ta=document.createElement('textarea');ta.value=text;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();let ok=false;try{ok=document.execCommand('copy')}catch(_){}ta.remove();if(ok)createToast('Copied '+what);else askNotice('Automatic copy is not available here. Select the text and use your browser Copy command.')}}
  async function bootWholeFile(file,progress){let start=1,total=1,parts=[];while(start<=total){const d=await api('/api/logs/boot/read?file='+encodeURIComponent(file)+'&start='+start+'&limit='+BOOT_MAXPAGE);total=d.total;parts.push((d.lines||[]).join('\n'));start=d.end+1;if(!(d.lines||[]).length)break;if(progress)progress(Math.min(start-1,total),total)}return parts.join('\n')}
- /* ---- boot capture (Magisk script) ---- */
  const BOOT_PAGE=300; let bootStart=1,bootTotal=0,bootFiles=[];
  const bootNum=(n)=>Number(n||0).toLocaleString();
  async function loadBoot(){try{const d=await api('/api/logs/boot/status');
@@ -308,7 +292,6 @@ function maybeRedact(text){const box=$('lcredact');if(!box||!box.checked)return{
 
  setInterval(()=>{if(panelOpen()&&!document.hidden&&!historyMode)loadCounters()},5000);
  const priorOpen=window.openPop; window.openPop=function(id){priorOpen(id);if(id==='logcatcher'){streamFails=0;loadHistory();loadDevice();refresh();syncStream();loadCounters();}};
- // Poll only while the panel is visible; never overlap requests or waste router CPU in the background.
  refreshTimer=setInterval(()=>{if(!historyMode && !document.hidden && $('logcatcher')?.classList.contains('open'))refresh()},3000);
  setInterval(()=>{if(panelOpen()||alertsOn()||stream)syncStream()},2000);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden){clearAlerts();if($('logcatcher')?.classList.contains('open'))refresh()}syncStream()});

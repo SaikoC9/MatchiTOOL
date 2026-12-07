@@ -1,6 +1,3 @@
-// Browser test: installing a plugin (a NEW name too) asks for the sign-in password and retries with it; a wrong password is not retried in a loop.
-// usage: node test_plugin_install_password_browser.js INDEX_HTML   (needs Playwright; not part of validate.sh)
-// The mock host answers like WebRoutesPlugins.kt: no password -> 403 code plugin-password, wrong -> 400, right ("pw") -> 200.
 const { chromium } = require('playwright'); const fs = require('fs');
 const html = fs.readFileSync(process.argv[2], 'utf8');
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
@@ -24,12 +21,11 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
     return j({});
   });
   await page.goto('http://localhost/'); await page.waitForTimeout(1500);
-  // answer every dialog: the password box gets `pw`, anything else is confirmed
   const answer = async (pw) => { for (let i = 0; i < 16; i++) { await page.waitForTimeout(250); try {
     const pwBox = await page.$('.modal-bg input[type=password]');
     if (pwBox) { prompts.push(await page.$eval('.modal-bg .mbody', (e) => e.textContent)); if (pw === null) await page.click('.modal-bg .ccancel'); else { await pwBox.fill(pw); await page.click('.modal-bg .cok'); } continue; }
     const btn = await page.$('.modal-bg .cok'); if (btn) await btn.click();
-  } catch (_) { /* the page reloads itself after a successful upload */ } } };
+  } catch (_) { } } };
 
   await page.setInputFiles('#plugfile', [{ name: 'Brand_New.js', mimeType: 'text/javascript', buffer: Buffer.from('window.__n = 1;') }]);
   await answer('pw');

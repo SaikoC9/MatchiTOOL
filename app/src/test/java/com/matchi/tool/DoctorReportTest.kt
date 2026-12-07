@@ -6,7 +6,6 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class DoctorReportTest {
-    // Shape and values taken from a run on the F50 (MU300, 19 Nov 2026).
     private val sample = """{"tool":"matchi-doctor 1.0 (MatchiTOOL)","arch":"arm64","generated":1795071347,
       "summary":{"fail":0,"ok":2,"skip":0,"warn":1},
       "checks":[{"id":"root","title":"Root","status":"ok","detail":"running as uid 0","data":{"uid":0}},
@@ -26,6 +25,15 @@ class DoctorReportTest {
         assertEquals("summary: 2 ok, 1 warn, 0 fail, 0 skip", s[0])
         assertEquals("[ok] Root - running as uid 0", s[1])
         assertEquals(4, s.size)
+    }
+
+    @Test fun extraChecksAreAddedInOrderAndRecounted() {
+        val base = DoctorReport.parse(sample.replace("\"id\":\"root\"", "\"id\":\"memory\"").replace("\"id\":\"at\"", "\"id\":\"binaries\""))!!
+        val p = DoctorReport.withExtra(base, listOf(Doctor.userRoot(), Doctor.userModem(true, "OK")))
+        assertEquals(listOf("root", "selinux", "memory", "at", "binaries"), p.checks.map { it.id })
+        assertEquals(listOf(3, 1, 0, 1), listOf(p.ok, p.warn, p.fail, p.skip))
+        assertEquals(5, p.json.getJSONArray("checks").length())
+        assertEquals(1, p.json.getJSONObject("summary").getInt("skip"))
     }
 
     @Test fun damagedOrMissingReportsGiveNull() {

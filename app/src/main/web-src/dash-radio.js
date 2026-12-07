@@ -1,11 +1,3 @@
-/*
- * Dashboard card "Radio settings": network mode and LTE / 5G band lock under Live device status. UI only; everything that talks to the
- * modem or router is window.MatchiRadio (web-src/radio-core.js).
- *  - Reads the router once when the dashboard opens, after a change, and on Refresh. Never on the Live Status timer.
- *  - Chips show the ROUTER state. What you tick is kept separately ("pending") and only becomes real when you press Lock.
- *  - Lock sends BOTH lists: the type you did not touch is sent again unchanged. Nothing is ever sent empty.
- *  - During the radio restart Live Status stops polling and keeps its last values (MatchiRadio.beginBusy / onBusy).
- */
 function mountDashRadio() {
   'use strict';
   const R = window.MatchiRadio, home = document.getElementById('home');
@@ -40,8 +32,8 @@ function mountDashRadio() {
   if (window.MatchiTip) window.MatchiTip.enhance(card);
   const body = card.querySelector('.dr-body'), statusEl = card.querySelector('.dr-s'), logEl = card.querySelector('.dr-log');
 
-  // routerLte / routerNr = what the router reported at the last read. pendLte / pendNr = what is ticked now.
   const st = { routerLte: [], routerNr: [], pendLte: new Set(), pendNr: new Set(), lteSup: [], nrSup: [], haveLte: false, haveNr: false, lteRaw: '', nrRaw: '', net: null, err: '' };
+  let matchiUserMode = false;
   const sameSet = (arr, set) => arr.length === set.size && arr.every((x) => set.has(x));
   const dirty = () => (st.haveLte && !sameSet(st.routerLte, st.pendLte)) || (st.haveNr && !sameSet(st.routerNr, st.pendNr));
   const sorted = (set) => [...set].sort((a, b) => a - b);
@@ -57,16 +49,11 @@ function mountDashRadio() {
     const inR = router.includes(b), inP = pend.has(b), cls = inR && inP ? 'on' : inP ? 'add' : inR ? 'rm' : '';
     return `<button type="button" class="dr-b ${cls}" data-t="${type}" data-b="${b}" aria-pressed="${inP}">${type === 'nr' ? 'n' : 'B'}${b}</button>`;
   }).join('');
-  // Tells the Cell lock card whether bands are ticked but not saved (it turns its Lock buttons off while they are).
   const announce = () => { try { document.dispatchEvent(new CustomEvent('matchi:bands-dirty', { detail: { dirty: dirty() } })); } catch (_) { /* not fatal */ } };
-  // Item 24: a band lock left on (or a wrong one) looks like "no service". Show a warning on this card when a lock is active AND the last fresh Live reading has no service.
-  // The lock counts as active when the router lists fewer bands than the modem supports. Nothing is changed by the warning; Unlock all is the way out.
   const lockActive = () => (st.haveLte && st.routerLte.length > 0 && st.lteSup.length > 0 && !st.lteSup.every((b) => st.routerLte.includes(b))) || (st.haveNr && st.routerNr.length > 0 && st.nrSup.length > 0 && !st.nrSup.every((b) => st.routerNr.includes(b)));
   const liveNoService = () => { try { const s = window.MatchiLive && window.MatchiLive.snapshot(); return !!(s && s.noService); } catch (_) { return false; } };
   const lockWarnHtml = () => (lockActive() && liveNoService() && !R.isBusy()
     ? '<div class="dr-warn" role="alert" style="margin:0 0 8px;padding:6px 8px;border:1px solid #ff9a9a;border-radius:8px;color:#ff9a9a;font-size:11.5px">Band lock active and no service. The lock may be the cause. Tap <b>Unlock all</b>.</div>' : '');
-  // A band tick only changes colours and two buttons. Painting the whole card again re-created the Network mode drop-down on every click
-  // (a visible jump / flash), so the chips and buttons are updated where they stand and nothing else is touched.
   function tickInPlace() {
     if (st.err || !body.querySelector('.dr-b[data-t]')) { paint(); return; }
     body.querySelectorAll('.dr-b[data-t]').forEach((el) => {
@@ -101,7 +88,6 @@ function mountDashRadio() {
     body.innerHTML = h ? lockWarnHtml() + h : 'No network mode or band locks reported.';
     if (window.MatchiTip) window.MatchiTip.enhance(body);
   }
-  // Live Status painted again: show or clear the warning without reading the router. Ticks are kept (they live in st), only the warning line changes.
   let warnShown = false;
   document.addEventListener('matchi:live', () => {
     if (st.err || !(st.haveLte || st.haveNr)) return;
@@ -113,6 +99,7 @@ function mountDashRadio() {
   async function refresh() {
     const g = ++gen;
     try {
+      matchiUserMode = await R.matchiUserMode();
       const [b, r] = await Promise.all([R.readBands().catch((e) => ({ err: e.message })), R.readRadio().catch(() => ({ net: null }))]);
       if (g !== gen) return;
       st.net = r.net || null;
@@ -123,16 +110,16 @@ function mountDashRadio() {
       st.lteRaw = b.lteRaw == null ? '' : String(b.lteRaw); st.nrRaw = b.nrRaw == null ? '' : String(b.nrRaw);
       st.lteSup = st.haveLte ? [...new Set([...R.LTE_BANDS, ...st.routerLte])].sort((x, y) => x - y) : [];
       if (st.haveNr) {
-        const sup = st.nrSup.length ? st.nrSup : await R.readNrSupported(0);
+        const got = st.nrSup.length ? st.nrSup : await R.readNrSupported(0);
         if (g !== gen) return;
+        const sup = got.length ? got : R.NR_BANDS;
         st.nrSup = [...new Set([...sup, ...st.routerNr])].sort((x, y) => x - y);
       } else st.nrSup = [];
-      st.pendLte = new Set(st.routerLte); st.pendNr = new Set(st.routerNr);   // ticks start from the router state after every read
+      st.pendLte = new Set(st.routerLte); st.pendNr = new Set(st.routerNr);
       paint();
     } catch (e) { if (g === gen) { st.err = e.message; paint(); } }
   }
 
-  // One band change: send, read back, restart the radio, wait for registration. Live Status is frozen for the whole time.
   async function apply(parts, expect) {
     const done = R.beginBusy('Radio restarting, ~30 s');
     logEl.textContent = '';
@@ -150,7 +137,7 @@ function mountDashRadio() {
       setStatus(reg ? 'Registered. Live values resume.' : 'Not registered after 90 s. Check Live Status or Unlock all.');
       toast(reg ? 'Band lock applied' : 'Not registered yet', reg ? 'green' : 'red');
     } catch (e) { setStatus('Band lock failed: ' + e.message); toast(e.message, 'red'); }
-    finally { done(); }   // listeners run: this card re-reads, Live Status reads once
+    finally { done(); }
   }
   const listText = (parts) => parts.map((p) => (p[0] === 'LTE_BAND_LOCK' ? 'LTE: ' + p[2].split(',').map((b) => 'B' + b).join(' ') : '5G NR: ' + p[2].split(',').map((b) => 'n' + b).join(' '))).join('\n');
   async function lock() {
@@ -170,7 +157,7 @@ function mountDashRadio() {
     if (st.haveLte && st.lteSup.length) { parts.push(['LTE_BAND_LOCK', 'lte_band_lock', R.bandText(st.lteSup)]); expect.lte = st.lteSup; }
     if (st.haveNr && st.nrSup.length) { parts.push(['NR_BAND_LOCK', 'nr_band_lock', R.bandText(st.nrSup)]); expect.nr = st.nrSup; }
     if (!parts.length) { toast('No band list to unlock with', 'red'); return; }
-    if (!(await askConfirm('Allow all bands?\n\n' + listText(parts) + '\n\nRadio restarts (~30 s).', 'Unlock all'))) return;
+    if (!(await askConfirm('Allow all bands?\n\n' + listText(parts) + '\n\n' + 'Radio restarts (~30 s).', 'Unlock all'))) return;
     await apply(parts, expect);
   }
   async function changeNet(sel) {
@@ -181,7 +168,7 @@ function mountDashRadio() {
     const done = R.beginBusy('Network mode changing…');
     try {
       setStatus('Changing network mode…');
-      const sr = await R.setNetMode(next);   // no radio restart here; an empty reply with no change is repeated after a fresh router sign-in
+      const sr = await R.setNetMode(next);
       const r = sr.read;
       if (sr.ok) { setStatus('Router now reports: ' + R.netLabel(next)); toast('Network mode: ' + R.netLabel(next), 'green'); }
       else if (sr.reply === 'empty') { const why = await R.emptyHint(); setStatus('Network mode not changed: the router answered with an empty reply ' + sr.attempts + ' times. ' + why); toast('Router ignored the network mode change', 'red'); }
@@ -199,7 +186,7 @@ function mountDashRadio() {
       tickInPlace(); return;
     }
     const a = e.target.closest && e.target.closest('[data-a]'); if (!a) return;
-    if (a.dataset.a === 'all' || a.dataset.a === 'none') {   // ticks only; nothing is sent until Lock ticked bands
+    if (a.dataset.a === 'all' || a.dataset.a === 'none') {
       if (R.isBusy()) return;
       [[st.pendLte, st.lteSup], [st.pendNr, st.nrSup]].forEach(([set, sup]) => { set.clear(); if (a.dataset.a === 'all') sup.forEach((b) => set.add(b)); });
       tickInPlace(); return;
@@ -211,8 +198,6 @@ function mountDashRadio() {
   };
   card.onchange = (e) => { if (e.target && e.target.dataset && e.target.dataset.a === 'net') changeNet(e.target); };
 
-  // Busy period: show the host as restarting (not red) and disable the controls. When it ends the router is read again
-  // (also covers a restart started from the AT & Radio window).
   R.onBusy((busy, reason) => {
     if (busy) { try { setHostStatus(true, 'Radio restarting'); } catch (_) { /* not fatal */ } paint(); }
     else { try { hostPing(); } catch (_) { /* not fatal */ } refresh(); }

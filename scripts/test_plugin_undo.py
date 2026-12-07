@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
-"""Runs the REAL undo script of PluginUndo.kt in a real sh, against a fake iptables / ip6tables (a state file) and a fake stat.
-The script text is read out of the Kotlin file (the raw string "template" in undoScript), so this tests what the app would send, not a copy.
-Needs sh and awk. The Kotlin unit tests (PluginUndoRunTest.kt) check the same things through the app code; this one runs without the Android build."""
+"""Runs the REAL undo script of PluginUndo.kt in a real sh, against a fake iptables / ip6tables (a state file) and a fake stat."""
 import re,os,subprocess,tempfile,shutil,sys
 import pathlib
 ROOT=pathlib.Path(__file__).resolve().parent.parent
@@ -45,6 +43,13 @@ def vrender(calls,pfx=''):
     return vt.replace('^','$').replace('@PFX@',pfx).replace('@CALLS@','\n'.join(calls))
 def render(calls,pfx=''):
     return tpl.replace('^','$').replace('@PFX@',pfx).replace('@MAXJUMPS@','40').replace('@CALLS@','\n'.join(calls))
+def sysbin():
+    d=tempfile.mkdtemp()
+    for b in ('/usr/bin','/bin'):
+        for n in os.listdir(b) if os.path.isdir(b) else []:
+            if n not in ('iptables','ip6tables') and not os.path.lexists(d+'/'+n): os.symlink(b+'/'+n,d+'/'+n)
+    return d
+SYSBIN=sysbin()
 class W:
     def __init__(s,ip6=True):
         s.d=tempfile.mkdtemp(); s.bin=s.d+'/bin'; os.makedirs(s.bin); s.root=s.d+'/root'; os.makedirs(s.root)
@@ -58,7 +63,7 @@ class W:
         try: return [x for x in open(s.fw4+'.calls').read().split('\n') if x]
         except OSError: return []
     def run(s,calls,v=False):
-        env=dict(os.environ,PATH=s.bin+':/usr/bin:/bin',FW4=s.fw4,FW6=s.fw6)
+        env=dict(os.environ,PATH=s.bin+':'+SYSBIN,FW4=s.fw4,FW6=s.fw6)
         if s.wait: env['FAKE_WAIT']='1'
         if s.lock: env['FAKE_LOCK']='1'
         if s.faild: env['FAIL_D']='1'
@@ -109,11 +114,9 @@ rc,out=w.run([B%'20-bypass-ttl.sh']); check('symlinked parent refused','refused-
 # 9 chain + boot in one run
 w=W(); w.v4("mangle|-P POSTROUTING ACCEPT","mangle|-N MY_CHAIN","mangle|-A POSTROUTING -j MY_CHAIN"); open(w.boot()+'/20-bypass-ttl.sh','w').write('x')
 rc,out=w.run([C,B%'20-bypass-ttl.sh']); check('both, END marker',out.strip().endswith('MTUNDO-END') and w.rules()==["mangle|-P POSTROUTING ACCEPT"],out)
-# 10 hostile rule text: command substitution in a comment must not run
 w=W(); marker=w.d+'/PWNED'
 w.v4("mangle|-P POSTROUTING ACCEPT","mangle|-N MY_CHAIN",f'mangle|-A POSTROUTING -m comment --comment "$(touch {marker})" -j MY_CHAIN')
 rc,out=w.run([C]); check('rule text never executed',not os.path.exists(marker) and '|removed' in out,(out,w.rules()))
-# 12 re-check: read-only, sees what is left, never takes an unreadable table for gone
 CK="chk_chain 'mangle' 'MY_CHAIN' 'iptables'"; BK="chk_boot '/data/local/matchitool/boot.d/20-bypass-ttl.sh'"
 w=W(); w.v4("mangle|-P POSTROUTING ACCEPT","mangle|-N MY_CHAIN","nat|-N OTHER"); open(w.boot()+'/20-bypass-ttl.sh','w').write('x'); b=w.rules()
 rc,out=w.run([CK,BK],v=True); check('re-check: both present','MTCHK|chain|mangle|MY_CHAIN|iptables|present' in out and '20-bypass-ttl.sh|present' in out and w.rules()==b and os.path.exists(w.boot()+'/20-bypass-ttl.sh'),out)
@@ -123,7 +126,6 @@ w.failS=True; rc,out=w.run([CK],v=True); check('re-check: unreadable table is "e
 w=W(ip6=False); rc,out=w.run(["chk_chain 'mangle' 'A' 'ip6tables'"],v=True); check('re-check: missing tool is notool','|notool' in out,out)
 w=W(); os.symlink(w.d+'/nowhere',w.boot()+'/20-bypass-ttl.sh'); rc,out=w.run([BK],v=True); check('re-check: dangling symlink is present','|present' in out,out)
 r=subprocess.run(['sh','-n','-c',vrender([CK,BK])],capture_output=True,text=True); check('re-check sh -n parses',r.returncode==0,r.stderr)
-# 13 xtables lock (review fix 4): -w 5 is used only where iptables knows it
 w=W(); w.wait=True; w.v4("mangle|-P POSTROUTING ACCEPT","mangle|-N MY_CHAIN","mangle|-A POSTROUTING -j MY_CHAIN")
 rc,out=w.run([C]); cs=w.calls()
 check('-w supported: every call waits for the lock and the chain is removed',cs and all(c.startswith('-w 5 ') for c in cs) and '|removed' in out and w.rules()==["mangle|-P POSTROUTING ACCEPT"],(out,cs))
@@ -137,11 +139,9 @@ rc,out=w.run([C]); rv,outv=w.run([CK],v=True)
 check('busy lock, no -w: nothing is changed and the re-check says error, never absent',w.rules()==b and '|error' in outv and '|absent' not in outv,(out,outv,w.rules()))
 w=W(); w.wait=True; w.lock=True; w.v4("mangle|-P POSTROUTING ACCEPT"); rc,out=w.run([CK],v=True)
 check('re-check waits for the lock when it can',"|absent" in out and all(c.startswith('-w 5 ') for c in w.calls()),(out,w.calls()))
-# 14 review fix 3: a command is written to the ledger only AFTER the filter let it through (source order, a tripwire)
 for fn,guard,rec in [('WebRoutesRoot.kt','commandBlocked(s, command)','traceCommand(s, command)'),('WebRoutesPlugins.kt','shellDanger(command, true)','traceStore.recordCommand(name, command)')]:
     src=(ROOT/'app/src/main/java/com/matchi/tool'/fn).read_text(); pos=[m.start() for m in re.finditer(re.escape(rec),src)]
     ok=bool(pos) and all(src.rfind(guard,0,p)!=-1 and p-src.rfind(guard,0,p)<900 for p in pos)
     check('ledger written after the filter in '+fn,ok,(fn,pos))
-# 11 dash syntax check of the template with busybox-ish strictness
 r=subprocess.run(['sh','-n','-c',render([C,B%'20-a.sh'])],capture_output=True,text=True); check('sh -n parses',r.returncode==0,r.stderr)
 print('plugin undo shell tests passed (%d checks)' % total if not fails else 'plugin undo shell tests FAILED: %d' % fails); sys.exit(1 if fails else 0)

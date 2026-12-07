@@ -1,5 +1,3 @@
-// Runs the Log basket page script (index.html) against a fake DOM and a fake api(): redaction on copy, the delete list,
-// the confirm text and the search box in View. The real page redaction function is used, not a copy.
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const html = fs.readFileSync(path.join(__dirname, '..', 'app/src/main/assets/web/index.html'), 'utf8');
 const ra = html.indexOf('/* REDACT-BEGIN'), rb = html.indexOf('/* REDACT-END */');
@@ -74,7 +72,6 @@ function env() {
   e.el('lbsearch').value = 'at'; e.el('lbsearch').oninput(); chip('plugins'); ok(e.el('lbout').textContent.includes('/api/AT') && !e.el('lbout').textContent.includes('root_shell'), 'chip and search work together');
   e.el('lbsearch').value = ''; chip('all'); e.tick(['session:done.log']); chip('plugins'); await e.el('lbview').onclick();
   ok(e.el('lbout').textContent.split('\n').length === 3, 'View opens already filtered by the chosen chip');
-  // Audit rows: every line is a root command. Boot rows: Errors uses the parsed level.
   e.el('lbsearch').value = ''; chip('all');
   e.tick(['audit:shell_audit.log']); await e.el('lbview').onclick(); chip('shell');
   ok(e.el('lbout').textContent.split('\n').length === 6, 'Root shell chip keeps every audit line');
@@ -89,12 +86,10 @@ function env() {
   ok(e.calls.some(c => c[0] === '/api/logs/basket'), 'list reloads after a snapshot so the new export row shows');
   ok(e.toasts.some(m => /Snapshot saved: matchitool_snapshot_before/.test(m)), 'snapshot toast names the file');
 
-  // The live panel is reached from inside the basket, not from the main screen.
   const mainBar = html.slice(html.indexOf('class="actions-buttons"'), html.indexOf('</div>', html.indexOf('class="actions-buttons"')));
   ok(!/openPop\('logcatcher'\)/.test(mainBar) && /openPop\('logbasket'\)/.test(mainBar), 'main screen has the Log Basket button and no direct Log Catcher button');
   ok(/id="lblive" onclick="openPop\('logcatcher'\)"/.test(html), 'basket has the Live view button');
   ok(/setInterval\(\(\)=>\{if\(panelOpen\(\)\|\|alertsOn\(\)\|\|stream\)syncStream\(\)\},2000\)/.test(html) && !/setInterval\(syncStream,2000\)/.test(html), 'stream check no longer runs on its own timer when nothing needs it');
-  // Redaction must fail closed: with the page redactor missing and the box ticked, nothing is shown or copied.
   {
     const f = env(); await f.win.lbOpen(); f.win.__lcRedact = undefined; f.st.clip = null;
     f.tick(['session:done.log']); await f.el('lbcopy').onclick();

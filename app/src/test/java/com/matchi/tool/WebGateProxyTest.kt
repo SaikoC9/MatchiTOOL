@@ -18,7 +18,6 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
-/** Runs the gate against a tiny fake web page on loopback. No Android classes. The clock is fake, so no test sleeps. */
 class WebGateProxyTest {
     private class Resp(val code: Int, val headers: List<Pair<String, String>>, val body: String) {
         fun h(n: String) = headers.filter { it.first.equals(n, true) }.map { it.second }
@@ -26,7 +25,7 @@ class WebGateProxyTest {
 
     private val now = AtomicLong(1_000_000L)
     private val valid = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
-    private val seen = CopyOnWriteArrayList<String>()          // "METHOD path | cookie" as the fake page received it
+    private val seen = CopyOnWriteArrayList<String>()
     private var upSrv: ServerSocket? = null
     private val upPool = Executors.newCachedThreadPool { r -> Thread(r).also { it.isDaemon = true } }
     private var proxy: WebGateProxy? = null
@@ -34,7 +33,6 @@ class WebGateProxyTest {
     @Before fun setUp() { valid.add("tok"); startUpstream() }
     @After fun tearDown() { proxy?.stop(); upSrv?.close(); upPool.shutdownNow() }
 
-    // ---- fake page ----
     private fun startUpstream() {
         val ss = ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1")); upSrv = ss
         Thread { while (!ss.isClosed) { try { val c = ss.accept(); upPool.execute { try { upstream(c) } catch (_: Exception) {} finally { c.close() } } } catch (_: Exception) {} } }.also { it.isDaemon = true }.start()
@@ -70,7 +68,6 @@ class WebGateProxyTest {
         assertNull(p.start()); proxy = p; return p
     }
 
-    // ---- tiny HTTP client ----
     private fun http(method: String, target: String, cookie: String? = null, body: String = "", extra: List<String> = emptyList(), raw: String? = null): Resp {
         Socket().use { s ->
             s.connect(InetSocketAddress("127.0.0.1", proxy!!.port), 3000); s.soTimeout = 5000
@@ -98,7 +95,6 @@ class WebGateProxyTest {
         return r.h("Set-Cookie").single().substringBefore(';')
     }
 
-    // ---- fail closed ----
     @Test fun noCookieIs403AndNeverReachesThePage() {
         gate(); assertEquals(403, http("GET", "/").code); assertTrue(seen.isEmpty())
     }
@@ -114,7 +110,7 @@ class WebGateProxyTest {
 
     @Test fun cookieOfAnotherAddressIs403() {
         val p = gate(); val t = p.newTicket("10.9.9.9", "tok")!!
-        assertEquals(403, http("GET", "/__matchi/enter?t=$t").code)   // the client here is 127.0.0.1, not 10.9.9.9
+        assertEquals(403, http("GET", "/__matchi/enter?t=$t").code)
     }
 
     @Test fun foreignOriginIs403AndOwnOriginPasses() {
@@ -134,7 +130,6 @@ class WebGateProxyTest {
         }
     }
 
-    // ---- tickets ----
     @Test fun ticketWorksOnce() {
         val p = gate(); val t = p.newTicket("127.0.0.1", "tok")!!
         assertEquals(200, http("GET", "/__matchi/enter?t=$t").code); assertEquals(403, http("GET", "/__matchi/enter?t=$t").code)
@@ -150,7 +145,6 @@ class WebGateProxyTest {
         assertEquals(403, http("GET", "/__matchi/enter?t=$t").code)
     }
 
-    // ---- cookies ----
     @Test fun targetCookiesStayOnTheRouterAndGoUpstreamNextTime() {
         val p = gate(); val c = enter(p)
         val r = http("POST", "/login", c, "pw")
@@ -171,7 +165,6 @@ class WebGateProxyTest {
         assertFalse(sc.contains("expires")); assertFalse(sc.contains("max-age")); assertTrue(sc.contains("httponly"))
     }
 
-    // ---- sign-out, idle, logout ----
     @Test fun sweepAfterSignOutLogsOutTheTargetOnceAndDropsTheGate() {
         val p = gate(); val c = enter(p); http("POST", "/login", c, "pw")
         valid.remove("tok"); p.sweep()
@@ -195,7 +188,6 @@ class WebGateProxyTest {
         assertEquals(0, seen.count { it.startsWith("GET /logout") })
     }
 
-    // ---- tab close ----
     @Test fun tabCloseOffLeavesHtmlAlone() {
         val p = gate(tabClose = false); val c = enter(p)
         assertFalse(http("GET", "/", c).body.contains("gate.js"))
@@ -232,7 +224,6 @@ class WebGateProxyTest {
         now.addAndGet(WebGateProxy.GRACE_MS + 1000); p.sweep(); assertFalse(p.anyCookie())
     }
 
-    // ---- http details ----
     @Test fun redirectsLoseTheTargetAddress() {
         val p = gate(); val c = enter(p); assertEquals("/next", http("GET", "/redir", c).h("Location").single())
     }
@@ -279,7 +270,6 @@ class WebGateProxyTest {
         val c = enter(p)
         assertTrue(c.startsWith("matchi_gate_3123="))
         assertEquals(200, http("GET", "/", c).code)
-        // a cookie with the default name (the one of another gate on the same host) opens nothing here
         assertEquals(403, http("GET", "/", "matchi_gate=" + c.substringAfter('=')).code)
     }
 
@@ -294,7 +284,6 @@ class WebGateProxyTest {
         assertTrue(p.isIdle())                        // console session gone, gate dropped
     }
 
-    /** True when the other side has closed the connection (read gives end-of-stream); false when it is still open after [ms]. */
     private fun closedWithin(c: Socket, ms: Int): Boolean {
         c.soTimeout = ms
         return try { c.getInputStream().read() < 0 } catch (_: java.net.SocketTimeoutException) { false } catch (_: java.io.IOException) { true }
@@ -306,7 +295,6 @@ class WebGateProxyTest {
         try {
             val start = System.nanoTime()
             var closed = false
-            // one byte every 150 ms keeps every single read alive, but the whole request may not take longer than 700 ms
             for (i in 0 until 40) {
                 try { c.getOutputStream().write('G'.code); c.getOutputStream().flush() } catch (_: java.io.IOException) { closed = true; break }
                 if (closedWithin(c, 150)) { closed = true; break }
@@ -326,7 +314,6 @@ class WebGateProxyTest {
             val ninth = Socket("127.0.0.1", p.port); held.add(ninth)
             assertTrue("the 11th connection from the same address is closed", closedWithin(ninth, 3_000))
             assertFalse("the first ones stay open", closedWithin(held[0], 300))
-            // the gate still answers somebody else's work: a normal request from a free slot is not starved
             held.removeAt(held.size - 1).close(); held.removeAt(0).close()
             Thread.sleep(300)
             val t = p.newTicket("127.0.0.1", "tok")!!

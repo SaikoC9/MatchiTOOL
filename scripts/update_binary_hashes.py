@@ -43,7 +43,6 @@ def main(argv):
         if old_h == new_h:
             report.append(f'{name}: unchanged')
             continue
-        # a first-time binary has a placeholder in the docs instead of an old hash
         mark = old_h if old_h is not None else f'{name}-hash-pending'
         if mark not in texts[notice]:
             what = 'the current hash' if old_h is not None else f'the text {mark}'

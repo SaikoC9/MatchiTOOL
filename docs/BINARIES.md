@@ -12,7 +12,10 @@ Files in `app/src/main/assets/bin/` are copied to the app's private folder at st
 | `matchi-guard` | Watches plugin processes (CPU per tag, stuck helpers, memory), writes JSON; `run` starts a command with limits; `size` is a bounded `du -skx`. Used only when the guard is on | `tools/guard/`, `build-guard.yml` | `d1da6209ec9206d2cb81cc3e8a17c240ff98d5d4c0f967214bc55e2d08f69d06` |
 | `matchi-sampler` | Reads `/proc` and `/sys` each second and prints the Live panel line (same as the shell loop in `LiveSampler.kt`). Used only when "Fast sampler" is on; app falls back to the shell loop if off, missing or refused | `tools/sampler/`, `build-sampler.yml` | `82bc92bc78e0afb55fc914a49d4885f2abddd02e9e2ad93b51f3ac40f1594cc6` |
 | `matchi-doctor` | One read-only command: root, SELinux, memory, /data, CA store, TLS, router, modem (`AT`), file hashes; prints JSON. Called by Full diagnose | `tools/doctor/`, `build-doctor.yml` | `5badac638d193d5cd96197b7d2f7ae813e2864fc6b1b27b45dd8a836c2030471` |
+| `socat` | socat 1.8.0.3, static arm64, no OpenSSL. GPL-2.0. Not used by the app yet (root shell, phases 18 to 27) | `build-socat.yml` (separate repo) | `08795b34246ffb90ad74c23b962313d9899e057c9fc91d9dc86d618efe46337e` |
 | `sha256` | Shell script: SHA-256 of a file's content or a text argument. Replaced an earlier packed binary with no source (1.4.1) | the file itself | see `NOTICE.md` |
+| `hook.sh` | Shell script: root job runner for the samba.sh hook (mounts on, mounts off, install APK). Written to `/data/local/matchitool/hook.sh` only when the Hook switch is on; the app does not run it | the file itself | `5d8c43ec7380459b3378e3e96726d8861032f1290f9b0101e45e26bb056004ab` |
+| `matchi_samba.sh` | Shell script: boot loop that runs `samba.sh` at boot and every 30 s while the Hook switch is on. Written to `/data/adb/service.d/matchi_samba.sh` only when the Hook switch is on; the app starts it once, Magisk starts it at boot | the file itself | `65f244d1e5a3bc035e56f7342280f9a79d1edb1298bbda8988392ad6bead9987` |
 
 Go tools: `CGO_ENABLED=0`, `-trimpath -buildvcs=false -ldflags "-s -w -buildid="` (same source and Go version give the same SHA-256).
 

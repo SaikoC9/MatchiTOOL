@@ -21,6 +21,8 @@ class FootprintTest {
     @Test fun bootStubsAndLegacyTmpAreRemovedByExactName() {
         for (p in Footprint.BOOT_STUBS + Footprint.LEGACY_TMP) assertEquals(p, Footprint.Class.REMOVE, Footprint.classify(p))
         assertEquals(Footprint.Class.UNKNOWN, Footprint.classify("/data/adb/service.d/other.sh"))
+        assertEquals(Footprint.Class.REMOVE, Footprint.classify(Footprint.SAMBA_LOOP))
+        assertEquals(SambaHook.LOOP_SH, Footprint.SAMBA_LOOP)
         assertEquals(Footprint.Class.UNKNOWN, Footprint.classify("/data/local/tmp/.matchi_out_x"))
     }
 

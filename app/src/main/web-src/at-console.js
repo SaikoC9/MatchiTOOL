@@ -1,25 +1,14 @@
-/* at-console.js: MatchiTOOL's own logic for the AT & Radio window. No DOM, no network: scripts/test_at_console.js runs this file as it is.
- *   cleanReply(raw)          modem text -> tidy lines (the closing OK / ERROR on its own line, no blank lines)
- *   checkCommand(text)       what the person typed -> {ok, cmd} or {ok:false, error}
- *   makeHistory(max)         sent commands, newest last; prev() / next() walk it like a shell
- *   SWITCHES                 the two voice switches: how each is read, written and parsed (the AT strings are the modem's own)
- *   readSwitch(def, raw)     reply to def.read -> true / false / null (null = could not tell)
- *   judgeSwitch(want, got)   after a write: 'confirmed' | 'differs' | 'unreadable'
- *   describeCsq / describeCesq / describeReg   one-line meanings for the numbers
- *   groups                   the quick-read buttons, in the order the window shows them */
 (() => {
   'use strict';
 
   const MAX_CMD = 200;
 
-  // The modem's closing word is printed right behind the data ("+CSQ: 99,99OK"): put it on its own line.
   function cleanReply(raw) {
     const t = String(raw == null ? '' : raw).replace(/\r/g, '').replace(/\u0000/g, '');
     return t.replace(/([^\n])(OK|ERROR|\+CM[ES] ERROR:[^\n]*)[ \t]*$/, '$1\n$2')
       .split('\n').map((l) => l.replace(/[ \t]+$/, '')).filter((l) => l !== '').join('\n');
   }
 
-  // Only a single line that starts with AT is ever sent. Control characters are refused, not removed.
   function checkCommand(text) {
     const s = String(text == null ? '' : text).trim();
     if (!s) return { ok: false, error: 'Type an AT command first.' };
@@ -40,7 +29,6 @@
     };
   }
 
-  // The first number after the colon of the first "+TAG:" line, or of a ',' separated list at an index.
   const nums = (raw, tag) => {
     const m = String(raw || '').match(new RegExp('\\' + tag + '\\s*:\\s*([^\\n]*)'));
     return m ? m[1].split(',').map((x) => parseInt(x.replace(/[^\d-]/g, ''), 10)) : [];
@@ -50,7 +38,6 @@
     { id: 'volte', label: 'VoLTE', note: 'Calls over 4G', read: 'AT+CAVIMS?', write: (on) => 'AT+CAVIMS=' + (on ? 1 : 0),
       parse: (raw) => { const n = nums(raw, '+CAVIMS')[0]; return n === 1 ? true : n === 0 ? false : null; } },
     { id: 'vonr', label: 'VoNR', note: 'Calls over 5G', read: 'AT+SP5GCMDS="get nr synch_param",42', write: (on) => 'AT+SP5GCMDS="set nr param",45,' + (on ? 1 : 0),
-      // Same reading the window has always used on the F50 (third comma field after the first colon); a "synch_param,42,<n>" pattern is the fallback.
       parse: (raw) => {
         const f = String(raw || '').split('OK')[0].split(':').slice(1).join(':').replace(/["\r\n]/g, ' ').split(',').map((x) => x.trim());
         let n = parseInt(f[2], 10);
@@ -79,9 +66,8 @@
     return m ? (REG[m[1]] || 'status ' + m[1]) : '';
   }
 
-  // Quick reads. A command with "|" is several commands run one after another; "@signal" is the window's own signal read.
   const groups = [
-    { name: 'This SIM', items: [['IMEI', 'AT+CGSN'], ['IMSI', 'AT+CIMI'], ['ICCID', 'AT+CCID'], ['Modem', 'AT+CGMI|AT+CGMM|AT+CGMR']] },
+    { name: 'This SIM', items: [['IMEI', 'AT+CGSN'], ['IMSI', 'AT+CIMI'], ['ICCID', 'AT+CCID'], ['Number', 'AT+CNUM'], ['Modem', 'AT+CGMI|AT+CGMM|AT+CGMR']] },
     { name: 'Network', items: [['Signal', '@signal'], ['Operator', 'AT+COPS?'], ['Registration', 'AT+CEREG?'], ['QoS', 'AT+CGEQOSRDP=1'], ['5G bands', '@nrbands']] },
   ];
 
