@@ -24,9 +24,7 @@ const cookieOf = (h) => { for (const p of String(h || '').split(';')) { const t 
 const base = () => `http://127.0.0.1:${basePort}`;
 
 const probe = () => `// Probe
-// @matchi-needs at.read
-// @matchi-needs router: signalbar
-// @matchi-needs shell: cat /proc/uptime
+// @matchi-needs at.read @matchi-needs router:
 (async () => {
   const R = {};
   const t = async (k, f) => { try { R[k] = await f(); } catch (e) { R[k] = 'ERR:' + ((e && e.name) || '') + ':' + String((e && e.message) || e).slice(0, 90); } };

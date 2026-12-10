@@ -102,12 +102,7 @@ object SpeedLimit {
         return sb.toString()
     }
 
-    /**
-     * Sets (or, for a null direction, clears) one device's limits. Null when the address or a value is not valid.
-     * With a valid [mac] the device's IPv6 traffic is limited too: its addresses rotate, so IPv6 is matched on the Ethernet
-     * MAC (destination on br0 egress, source on the hotspot ingress), both into the same class / the same rate. The IPv6 rules are
-     * reported through `step6` (MATCHI_V6 plus tc's message): the caller reads the result back and does not call the limit active without them.
-     */
+    /** Sets (or, for a null direction, clears) one device's limits. */
     fun applyScript(ip: String, limit: Limit, mac: String? = null): String? {
         val o = octetOf(ip) ?: return null
         if (limitError(limit.down, limit.up) != null) return null

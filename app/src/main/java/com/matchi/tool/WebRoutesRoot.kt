@@ -13,7 +13,16 @@ internal fun WebServer.routeRoot(s: Req, uri: String): Reply? = when {
             .put("uid", status.uid)
             .put("suPath", status.suPath)
             .put("manager", status.managerHint)
-            .put("detail", status.detail))
+            .put("detail", status.detail)
+            .put("sambaBootstrapActive", SaikoRoot.isActive(ctx)))
+    }
+    // Samba root-preexec bootstrap:
+    uri == "/api/root/samba-bootstrap" && s.method == Method.POST -> rootGate(s) ?: run {
+        val req = body(s)
+        val enable = req.optBoolean("enable", true)
+        auditShell(s.remoteIpAddress ?: "?", "samba-root-bootstrap enable=$enable", "root-bootstrap")
+        val result = if (enable) SaikoRoot.enable(ctx) else SaikoRoot.disable(ctx)
+        json(St.OK, JSONObject().put("ok", result.ok).put("message", result.message).put("active", SaikoRoot.isActive(ctx)))
     }
     uri == "/api/shell" && s.method == Method.POST -> rootGate(s) ?: run {
         val req = body(s)
@@ -26,6 +35,9 @@ internal fun WebServer.routeRoot(s: Req, uri: String): Reply? = when {
         else if (RootGate.isCpuLiveRead(command)) auditBusy(s.remoteIpAddress ?: "?", "cpu-live")
         else auditShell(s.remoteIpAddress ?: "?", command)
         traceCommand(s, command)
+        if (command.trim() == "reboot" || command.trim().startsWith("reboot ")) {
+            try { SaikoRoot.unlockBeforeShutdown(ctx) } catch (e: Exception) { Quiet.note("api/shell.unlockBeforeShutdown", e) }
+        }
         val r = RootShell.run(ctx, tagged(s, command), t)
         json(St.OK, JSONObject().put("success", r.success).put("content", r.content).put("matchiUserMode", RootShell.matchiUserMode(r)))
     }
@@ -70,7 +82,14 @@ internal fun WebServer.routeRoot(s: Req, uri: String): Reply? = when {
         BinaryCheck.problem(ctx, "sendat")?.let { why -> return@run json(St.OK, JSONObject().put("success", false).put("result", why)) }
         val q = "'" + cmd.replace("'", "'\\''") + "'"
         val r = RootShell.run(ctx, File(ctx.filesDir, "sendat").absolutePath + " -n $slot -c $q", 15000)
-        json(St.OK, JSONObject().put("success", r.success).put("result", r.content.trim()))
+        if (!r.success && RootShell.matchiUserMode(r)) {
+            val b = UserShell.run(ctx.filesDir, MatchiAt.command(cmd, slot), 15000)
+            val refused = MatchiAt.matchiUserMode(b.content)
+            return@run json(St.OK, JSONObject().put("success", b.success && !refused)
+                .put("result", if (refused) r.content.trim() else MatchiAt.decode(b.content))
+                .put("matchiUserMode", true))
+        }
+        json(St.OK, JSONObject().put("success", r.success).put("result", r.content.trim()).put("matchiUserMode", false))
     }
     uri == "/api/matchi_at" && s.method == Method.POST -> run {
         val req = body(s)

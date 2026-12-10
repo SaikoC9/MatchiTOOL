@@ -361,13 +361,50 @@ class SambaHookTest {
         assertEquals(1, f.calls.size)
     }
 
-    @Test fun setWithoutSambaShChangesNothing() {
+    @Test fun setOnStopsWhenSambaShCannotBeCreated() {
+        val calls = mutableListOf<String>()
+        val r = SambaHook.set(true, "echo hook\n", loop) {
+            calls += it
+            ShellResult(true, if (it == SambaHook.createScript()) "ERR create failed" else "h_uid=0\nh_sh=0\n")
+        }
+        assertEquals("create failed", r.error)
+        assertEquals(2, calls.size)
+    }
+
+    @Test fun setOnReportsNoSambaShWhenStillMissingAfterCreate() {
         val f = Fake("h_uid=0\nh_sh=0\n", null)
         assertEquals(SambaHook.NO_SH, SambaHook.set(true, "echo hook\n", loop, f::run).error)
+        assertEquals(listOf(SambaHook.statusScript(), SambaHook.createScript(), SambaHook.statusScript()), f.calls)
+    }
+
+    @Test fun setOnCreatesAMissingSambaShThenInstalls() {
+        val f = Fake(rootSt, stock)
+        var created = false
+        val r = SambaHook.set(true, "echo hook\n", loop) {
+            if (it == SambaHook.createScript()) created = true
+            if (it == SambaHook.statusScript() && !created) ShellResult(true, "h_uid=0\nh_sh=0\n") else f.run(it)
+        }
+        assertTrue(r.ok)
+        assertTrue(created)
+        assertTrue(f.calls.any { it.contains("MATCHI_HOOK_EOF") })
+    }
+
+    @Test fun createScriptMakesSambaShRootWritableOnly() {
+        val s = SambaHook.createScript()
+        assertTrue(s.contains("chmod 755 "))
+        assertFalse(s.contains("777"))
+    }
+
+    @Test fun setOffWithoutSambaShCreatesNothing() {
+        val f = Fake("h_uid=0\nh_sh=0\n", null)
+        assertEquals(SambaHook.NO_SH, SambaHook.set(false, "echo hook\n", loop, f::run).error)
         assertEquals(1, f.calls.size)
-        val g = Fake(rootSt, null)
-        assertEquals(SambaHook.NO_SH, SambaHook.set(true, "echo hook\n", loop, g::run).error)
-        assertTrue(g.calls.none { it.contains("MATCHI_HOOK_EOF") })
+    }
+
+    @Test fun setWithUnreadableSambaShInstallsNothing() {
+        val f = Fake(rootSt, null)
+        assertEquals(SambaHook.NO_SH, SambaHook.set(true, "echo hook\n", loop, f::run).error)
+        assertTrue(f.calls.none { it.contains("MATCHI_HOOK_EOF") })
     }
 
     @Test fun setWithBrokenMarkersChangesNothing() {

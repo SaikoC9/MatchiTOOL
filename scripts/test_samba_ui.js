@@ -21,6 +21,10 @@ t('norm: reason only when it is text', () => {
   assert.strictEqual(ui.norm({ reason: 'Needs root' }).reason, 'Needs root');
   for (const r of [null, '', 5, {}]) assert.strictEqual(ui.norm({ reason: r }).reason, null);
 });
+t('mount rows: folder names shown in English', () => {
+  const r = ui.mountRows(ui.norm(ans({ mounts: [{ name: 'Internal', source: true, mounted: true }, { name: 'External', source: true, mounted: true }, { name: 'SDCard', source: false, mounted: false }] })));
+  assert.deepStrictEqual(r.map((x) => x.name), ['Internal storage', 'External storage', 'SD card']);
+});
 t('status parts: every state in short words', () => {
   const sp = (x) => ui.statusParts(ui.norm(ans(x)));
   assert.deepStrictEqual(sp({}), { word: 'Off', tone: 'off', note: '' });
@@ -51,6 +55,19 @@ t('done text', () => {
   assert.strictEqual(ui.doneText('on', true), 'Shares on'); assert.strictEqual(ui.doneText('on', false), 'Shares off');
   assert.strictEqual(ui.doneText('hook', true), 'Hook on'); assert.strictEqual(ui.doneText('hook', false), 'Hook off');
   assert.strictEqual(ui.doneText('ro', true), 'Read-only'); assert.strictEqual(ui.doneText('ro', false), 'Read and write');
+});
+t('advanced word: starting, on, off', () => {
+  assert.strictEqual(ui.advWord({ on: false, wait: true }), 'Starting'); assert.strictEqual(ui.advWord({ on: true, wait: false }), 'On');
+  for (const a of [null, undefined, {}, { on: false, wait: false }]) assert.strictEqual(ui.advWord(a), 'Off');
+});
+t('share addresses: host IP, bad host falls back', () => {
+  const bs = String.fromCharCode(92);
+  assert.deepStrictEqual(ui.addr('10.1.2.3'), { win: bs + bs + '10.1.2.3', smb: 'smb://10.1.2.3' });
+  for (const h of ['', null, undefined, 'localhost', '1.2.3', 'a.b.c.d']) assert.strictEqual(ui.addr(h).smb, 'smb://192.168.0.1');
+});
+t('page: one Access button and modal, the two old cards are gone', () => {
+  assert.ok(src.includes("'accessBtn'") && src.includes("'accessModal'") && !src.includes('accessCard'));
+  assert.ok(!/sambaCard|advCard/.test(src) && !/id = 'sambaCard'|id = 'advCard'/.test(page));
 });
 t('page: included once, in sync with the source file', () => {
   const a = page.indexOf('/* @include web-src/samba-ui.js */\n'), b = page.indexOf('\n/* @end-include web-src/samba-ui.js */');

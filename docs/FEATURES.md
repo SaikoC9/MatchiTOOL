@@ -27,7 +27,7 @@ AT Radio, Network Diagnostics, Live Status, Memory Cleaner, Change IP, SMS, Scre
 - **Root terminal** and the `runShellWithRoot` plugin bridge.
 - **AT commands** via bundled `sendat` (must match the CPU architecture).
 - **Router API proxy** for SMS and live signal.
-- **Screen control:** screenshot stream (not video) using root `screencap` and `input`, viewable from a second phone.
+- **Screen control:** H.264 video (scrcpy server over local ADB, WebCodecs, HTTPS) and `input`, viewable from a second phone. Fps: Auto, 30, 60. Needs ADB on port 5555.
 - **Boot receiver:** restarts the web host after boot and runs the root startup script if present.
 
 ## Diagnostics (read-only)

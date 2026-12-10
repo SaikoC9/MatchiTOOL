@@ -43,7 +43,7 @@ Details: [`docs/BUILD.md`](docs/BUILD.md).
 
 ## Docs
 
-[Features](docs/FEATURES.md) | [Plugins](docs/PLUGINS.md) | [Uninstall wipe](docs/UNINSTALL_WIPE.md) | [Security](SECURITY.md) | [Changelog](CHANGELOG.md)
+[Features](docs/FEATURES.md) | [Plugins](docs/PLUGINS.md) | [Uninstall wipe](docs/UNINSTALL_WIPE.md) | [Security](SECURITY.md) | [Changelog](CHANGELOG.md) | [Smbd root](docs/SMBD_ROOT.md)
 
 ## License
 

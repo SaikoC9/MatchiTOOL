@@ -244,27 +244,25 @@ internal fun WebServer.controlUsb(req: JSONObject): Reply {
             .put("note", "USB gadget mode is firmware-dependent. Re-read USB status after switching; reconnect the cable if Android does not re-enumerate the USB device."))
 }
 
-internal fun WebServer.screenFrame(s: Req): Reply {
-    val scale = s.parameters["scale"]?.firstOrNull()?.toIntOrNull() ?: 50
-    val quality = s.parameters["q"]?.firstOrNull()?.toIntOrNull() ?: 60
-    val since = s.parameters["since"]?.firstOrNull()?.toLongOrNull() ?: 0L
-    return try {
-        val shot = ScreenStreamer.next(ctx, since, scale, quality, 3_500L, s.remoteIpAddress ?: "?")
-        if (shot == null) {
-            Reply(St.NO_CONTENT, "text/plain")
-        } else {
-            val f = shot.frame
-            Reply(St.OK, "image/jpeg", f.jpeg).also {
-                it.addHeader("X-Screen-W", f.width.toString())
-                it.addHeader("X-Screen-H", f.height.toString())
-                it.addHeader("X-Frame-Seq", shot.seq.toString())
-                it.addHeader("X-Capture-Mode", ScreenStreamer.modeName())
-                it.addHeader("X-Screen-Scale", ScreenStreamer.currentScale().toString())
-            }
-        }
-    } catch (e: Exception) {
-        json(St.INTERNAL_ERROR, JSONObject().put("error", e.message ?: "screen capture failed"))
+internal fun WebServer.screenVideo(s: Req): Reply {
+    val token = sessionToken(s)
+    val viewer = s.parameters["viewer"]?.firstOrNull()?.takeIf { it.length in 1..64 } ?: s.remoteIpAddress ?: "?"
+    val fps = s.parameters["fps"]?.firstOrNull()
+    val opened = ScreenVideoHub.open(ctx, viewer, fps) { Sessions.validate(ctx, token, touch = false) && RootGate.freshEnough(Sessions.ageMs(ctx, token)) }
+    val v = opened.viewer
+        ?: return json(if (opened.tooMany) St.TOO_MANY else St.CONFLICT, JSONObject().put("error", opened.error ?: "screen video could not start").put("mode", "off"))
+    auditBusy(s.remoteIpAddress ?: "?", "screen-video")
+    return Reply(St.OK, "application/octet-stream", stream = v).also {
+        it.addHeader("X-Accel-Buffering", "no")
+        it.addHeader("Cache-Control", "no-store")
+        it.addHeader("X-Screen-Stream", "matchi-video-1")
     }
+}
+
+internal fun WebServer.screenMode(): Reply {
+    val st = AdbInstall.probe(ctx.cacheDir, 1_500L)
+    val c = ScreenMode.choose(st != AdbInstall.State.OFF, st == AdbInstall.State.READY)
+    return json(St.OK, ScreenVideoHub.status().put("mode", c.mode).put("reason", c.reason))
 }
 
 internal fun WebServer.screenInput(req: JSONObject): Reply {
@@ -277,6 +275,7 @@ internal val liveHub: LiveHub by lazy {
     LiveHub(LiveSampler.forRoot(
         { RootShell.inMatchiUserMode() }, { RootShell.noteMatchiUserMode() },
         binaryPath = { LiveEngineSetting.binaryPath() },
+        socketPath = { LiveEngineSetting.socketPath() },
         onFallback = { LogCatcher.log("WARNING", "LiveSampler", it) }
     ))
 }
@@ -352,7 +351,9 @@ internal fun WebServer.routeDevice(s: Req, uri: String): Reply? = when {
     uri == "/api/matchi_probe" && s.method == Method.GET -> json(St.OK, MatchiProbe.report())
     uri == "/api/matchi_battery" && s.method == Method.GET -> json(St.OK, matchiBattery())
     uri == "/api/matchi_cpu" && s.method == Method.GET -> json(St.OK, JSONObject().put("text", MatchiCpu.read()))
-    uri == "/api/screen/frame" && s.method == Method.GET -> rootGate(s) ?: screenFrame(s)
+    uri == "/api/screen/video" && s.method == Method.GET -> rootGate(s) ?: screenVideo(s)
+    uri == "/api/screen/mode" && s.method == Method.GET -> rootGate(s) ?: screenMode()
+    uri == "/api/screen/video/probe" && s.method == Method.GET -> rootGate(s) ?: json(St.OK, ScreenVideo.probe(ctx, 3_000))
     uri == "/api/screen/input" && s.method == Method.POST -> rootGate(s) ?: run { auditBusy(s.remoteIpAddress ?: "?", "screen-input"); screenInput(body(s)) }
     uri == "/api/live/stream" && s.method == Method.GET -> rootGate(s) ?: liveStream(s)
     uri == "/api/live/view" && s.method == Method.POST -> rootGate(s) ?: liveView(s)

@@ -1,26 +1,6 @@
 package com.matchi.tool
 
-/*
- * Plugin snapshot for the uninstall reaper (docs/UNINSTALL_WIPE.md, plan Phase 5). Plain Kotlin, NO Android / JSON / web-server imports, so
- * scripts/kotlin_pure_tests.sh compiles it.
- *
- * When MatchiTOOL is uninstalled the app is gone, so it cannot ask its plugins anything. The app therefore writes what it already knows about
- * the installed plugins into two small text files next to the reaper (ReaperModel.snapshotCommand), and the reaper (assets/bin/matchi_reaper.sh)
- * reads them at wipe time. This file only BUILDS the text; nothing here runs anything.
- *
- * plugins.snap, one item per line, "KIND rest of the line" (lines starting with # are comments):
- *   T tag                                process tag (MATCHI_PLUGIN=tag): processes carrying it are ended
- *   P /data/local/...                    path to delete (ledger paths and @matchi-data paths)
- *   B /data/local/...                    boot file to delete
- *   C table chain tool                   firewall chain the plugin made (jump rules, flush, delete)
- *   R tool table chain rule...           rule the plugin put into a built-in chain, removed by exact text
- *   X command                            approved stop command (the same ones "Delete and stop" runs); runs only if its sha256 is in plugins.manifest
- * plugins.manifest: one sha256 (64 hex characters) per X command, nothing else (# lines are comments).
- *
- * Every line is checked HERE with the same rules the reaper applies again (snapPathOk = plugin_path_ok, snapChainOk = valid_chain, ruleEntry =
- * valid_rule_chain + valid_spec, snapTagOk = valid_tag), so a line the reaper would refuse is never written. The reaper does not trust this file
- * blindly either: it must be root-owned, not group/other writable, and not a symlink.
- */
+/* Plugin snapshot for the uninstall reaper (docs/UNINSTALL_WIPE.md, plan Phase 5). */
 
 internal const val SNAP_HEADER = "# MATCHI_PLUGIN_SNAP=1"
 internal const val MANIFEST_HEADER = "# MATCHI_PLUGIN_MANIFEST=1"

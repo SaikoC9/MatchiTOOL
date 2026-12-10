@@ -23,11 +23,7 @@ internal const val SWEEP_APP_PACKAGE = "com.matchi.tool"
 
 internal const val SWEEP_INIT_PID = 1
 
-/**
- * One running process as the probe saw it. [start] is the process start time exactly as the probe printed it; together with
- * [pid] and [args] it identifies the process, so a reused PID is not mistaken for the old one. [tagged] is the plugin name found
- * in the MATCHI_PLUGIN variable of /proc/PID/environ, or null when there is none or it could not be read.
- */
+/** One running process as the probe saw it. */
 internal class SweepProc(
     val pid: Int,
     val ppid: Int,
@@ -44,14 +40,7 @@ internal class SweepCandidate(
     val args: String,
 )
 
-/**
- * The text the host puts in front of a command that is attributed to a plugin, so every process that command
- * starts inherits MATCHI_PLUGIN=NAME in its environment (the probe reads it from /proc/PID/environ). Only a name that
- * passes tracePluginName (letters, digits, dot, dash, underscore, ending in .js or .html) gets a tag; those characters cannot end
- * the single quotes, and a second check below refuses anything else. A bad, empty or missing name gives "" (no tag, no error).
- * The tag is added AFTER shellDanger, traceCommand and the sandbox exact match, which keep seeing the original text, and never
- * on the plugin's own stop commands (they must not tag themselves).
- */
+/** The text the host puts in front of a command that is attributed to a plugin, so every process that command starts inherits MATCHI_PLUGIN=NAME in its environm... */
 internal fun tagPrefix(plugin: String?): String {
     val name = tracePluginName(plugin) ?: return ""
     if (name.any { it == '\'' || it == '\\' || it == '\n' || it == '\r' || it == '\u0000' }) return ""
@@ -69,27 +58,7 @@ internal class SweepProbe(
     val skipped: Int,
 )
 
-/**
- * The READ-ONLY probe script. It lists the processes that have a command line and prints one line per process:
- *   MTSWEEP|PID|PPID|START|UID|TAG|ARGS
- * START is field 22 of /proc/PID/stat (start time in clock ticks since boot): one token, and with PID it tells a reused PID from the
- * old process. TAG is the value of MATCHI_PLUGIN in /proc/PID/environ ("" when there is none or it cannot be read). ARGS is the
- * command line with NUL and tab turned into spaces, the lines of a multi-line command joined with one space; the script keeps about
- * SWEEP_ARGS_MAX + 60 characters per line and parseSweepProbe cuts ARGS at [SWEEP_ARGS_MAX], so a line is always one line.
- * ARGS is last, so a "|" inside it cannot shift a column. Kernel threads have no command line and are NOT listed (they are never candidates).
- * SPEED (device test, F50, 496 processes): the first version started about 8 programs per process and took 19 s, over the 15 s limit.
- * The command lines come from `ps -A -o PID,ARGS` (a direct read of /proc/PID/cmdline by grep or tr never reached end-of-file on the MU300 kernel and
- * left a tr at 100% CPU), the tags from one grep over every environ; both are bulk commands under `timeout`
- * and then walks the result with shell built-ins only, so it starts no program per process. The UID column is always EMPTY (parsed as -1): nothing
- * uses it. SPEED (device test, F50, 150 processes with a command line, 490 in /proc): a lookup of each PID in one 15 KB "stat -c %n %u" string
- * (a prefix pattern on that string, once per process) made the loop take 27-29 s, over the 15 s limit; without it the loop takes 0.2 s.
- * Never search a big string once per process in this loop. The first-line match of environ needs a name
- * boundary in front of MATCHI_PLUGIN= so a longer variable name does not count.
- * It writes nothing and kills nothing: the only redirects are inputs and 2>/dev/null. Needs root to read other users' environ.
- * [pidfiles] (paths from sweepPidfilePaths) are read too, before the END line, one line each: MTSWEEP-PID|PATH|DIGITS. Only a REGULAR file that
- * is not a symlink is read (a FIFO would block the probe), only its first line, only digits, at most 9. parseSweepProbe ignores these lines.
- * [UNVERIFIED] on the F50: the whole script in its current form (before the change: bulk part 0.06 s, loop 28 s; the variant without the UID lookup ran in 0.5 s).
- */
+/** The READ-ONLY probe script. */
 internal fun sweepProbeScript(pidfiles: List<String> = emptyList()): String = (listOf(
     "echo \"$SWEEP_LINE_PREFIX-SELF \$\$\"",
     "n=0",
@@ -249,27 +218,7 @@ private class SweepClaim(val proc: SweepProc, val how: String, val used: List<St
 
 private val SWEEP_HOW_RANK = mapOf(SWEEP_HOW_TAG to 0, SWEEP_HOW_PIDFILE to 1, SWEEP_HOW_CMDLINE to 2)
 
-/**
- * The candidate rules for plugin [plugin]. Pure; it reads nothing and kills nothing.
- *  - [probe] is parseSweepProbe(...) of the read-only probe. Without the sweep's own PID the sweep cannot tell itself from a plugin's
- *    process, so it lists nothing and says so.
- *  - [ledgerPaths] are the plugin's ledger "P" paths. [pidfilePids] is "pidfile path -> the PID it holds", read by the caller;
- *    only paths that sweepPidfilePaths accepts are used.
- *  - [others] maps every OTHER installed plugin to the paths it uses (ledger, "@matchi-data", commandPaths): the shared guard.
- * Ways, strongest first (a process gets only the strongest):
- *  tag      the process carries this plugin's MATCHI_PLUGIN marker.
- *  pidfile  a pidfile holds its PID AND it still fits the plugin (PID reuse!): the command line names one of the plugin's file paths.
- *  cmdline  the command line names one of the plugin's file paths (sweepCmdlinePaths).
- * A process tagged with ANOTHER plugin is never claimed by pidfile or cmdline: it belongs to that plugin.
- * After the rules: never-kill list (sweepNeverKill), then the shared guard for every way (a command line that names a path another
- * installed plugin uses is left alone and listed in [SweepResult.notStopped]), then the cap.
- * Found in a device test on the F50 (2026-11-13): what a guarded process started is covered by the guard. A process with a GUARDED ancestor (a process
- * this plugin claims and the shared guard leaves running on purpose) is neither a candidate nor a notStopped line of its own: it is not ended
- * (it belongs to a process that must keep running), it is not counted by the re-scan after the stop, and the person sees one line for the
- * parent. Before this, the loop "while :; do ...; sleep 30; done" of a guarded parent started a NEW tagged "sleep 30" after the listed one
- * was ended; the re-scan found it as a leftover and "Delete and stop" could never succeed. Only a CLAIMED and guarded process covers its
- * descendants: a parent that belongs to another plugin (its tag) or that this plugin does not claim covers nothing, and PID 1 never does.
- */
+/** The candidate rules for plugin [plugin]. */
 internal fun classifySweep(
     plugin: String,
     probe: SweepProbe,

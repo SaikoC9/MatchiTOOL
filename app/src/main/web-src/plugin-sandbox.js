@@ -1,24 +1,3 @@
-/* ===== Sandboxed plugins ================================================================================================
- * A plugin the person switched to "sandbox" does not run in this page. It runs in an <iframe sandbox="allow-scripts"> (no allow-same-origin), so
- * it has an opaque origin: it cannot read this page or its DOM, has no cookie and no storage of its own, and a request it sends to this host
- * carries "Origin: null" (refused by the host) and no session. Its only way out is a MessageChannel bridge whose other end is here.
- *
- * What the bridge offers (window.matchi inside the frame; docs/PLUGIN_SANDBOX.md):
- *   always:      toast(text,color)  info()  close()  storage.get/set/remove/keys (a small private area)
- *   when granted (the file declared it with "// @matchi-needs ..." and the person approved it; the host sends the approved list as p.grant):
- *   at.read      at(command)            only pure AT reads (the same rule as the host's own: __matchiAtIsRead)
- *   router: a,b  router.get(['a','b'])  only these router fields, read-only
- *   shell: CMD   shell(command)         only this exact command, nothing added to it
- *   net: host    (no call)              the frame's own Content-Security-Policy lets it contact https://host
- *   always:      onUninstall(fn)        registers a stop hook. The page runs it, 15 s at most, when the person chooses "Delete and stop".
- *                                       It can use only what was approved for the plugin (the same checks as any other call). Its result is never believed:
- *                                       a scan afterwards decides, and a hook that fails or does not finish keeps the plugin.
- * Every bridge call is checked here against the grant first (early, clear errors), then relayed to the host, which checks the stored approval again
- * on every call (POST /api/plugins/call, sandboxCallError in PluginSandbox.kt), so a bug here or a file changed after the page loaded cannot grant
- * more. Limits, stated plainly: the host cannot tell which page code relays a call, so a trusted plugin (already root) could name a sandboxed one
- * and use that plugin's narrow list; the page's own policy keeps the frame from navigating to another site (frame-src falls back to default-src 'self';
- * seen in Chromium, other browsers may differ); an approved "net:" host is a place data can go; a plugin that has NOT been switched to sandbox
- * is unchanged and still runs with the whole page. */
 const SBX_MAX_MSG=65536,SBX_MAX_TEXT=300,SBX_MAX_FIELDS=20,SBX_STORE_ITEM=32768,SBX_STORE_TOTAL=262144,SBX_STORE_KEYS=100;
 const SBX_HOST_RX=/^[a-z0-9](?:[a-z0-9.-]{0,98}[a-z0-9])?$/;
 function sbxGrants(grant){

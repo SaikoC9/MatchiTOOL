@@ -341,10 +341,6 @@ const matchiRouter={
     return r&&r.data;
   }
 };
-/* matchi.gate.open(name): opens a plugin's protected web page (the plugin declares it with a "@matchi-gate" header line) in a new tab.
-   Call it straight from the click handler, before any await: the tab has to be opened inside the click or the browser blocks it as a popup.
-   Resolves to '' when the tab was pointed at the page, otherwise to a short error text (nothing is thrown). The ticket in the link works once,
-   for this device only, for 60 seconds; the page's own login cookie never reaches the browser (see WebGateProxy). The gate speaks plain HTTP. */
 const matchiGate=Object.freeze({
   open:async(name)=>{
     let w=null;

@@ -79,6 +79,8 @@ object Prefs {
     fun setSambaRo(c: Context, v: Boolean) { sp(c).edit().putBoolean("samba_ro", v).apply() }
     fun hookOn(c: Context): Boolean = sp(c).getBoolean("hook_on", false)
     fun setHookOn(c: Context, v: Boolean) { sp(c).edit().putBoolean("hook_on", v).apply() }
+    fun sambaBootstrapWanted(c: Context): Boolean = sp(c).getBoolean("samba_bootstrap_wanted", false)
+    fun setSambaBootstrapWanted(c: Context, v: Boolean) { sp(c).edit().putBoolean("samba_bootstrap_wanted", v).commit() }
     fun wifiAutoTether(c: Context): Boolean = sp(c).getBoolean("wifi_auto_tether", false)
     fun setWifiAutoTether(c: Context, v: Boolean) { sp(c).edit().putBoolean("wifi_auto_tether", v).apply() }
     fun speedLimits(c: Context): String? = sp(c).getString("speed_limits", null)

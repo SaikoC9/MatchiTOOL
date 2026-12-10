@@ -84,15 +84,15 @@ class KtorReplyTest {
 
     @Test fun noContentHasNoBody() = testApplication {
         setup { Reply(St.NO_CONTENT, "text/plain") }
-        val r = client.get("/api/screen/frame") { session() }
+        val r = client.get("/api/x") { session() }
         assertEquals(HttpStatusCode.NoContent, r.status)
         assertEquals("", r.bodyAsText())
     }
 
     @Test fun binaryBodyAndCustomHeadersArrive() = testApplication {
-        setup { Reply(St.OK, "image/jpeg", byteArrayOf(1, 2, 3)).also { it.addHeader("X-Screen-W", "720") } }
-        val r = client.get("/api/screen/frame") { session() }
-        assertEquals("720", r.headers["X-Screen-W"])
+        setup { Reply(St.OK, "image/jpeg", byteArrayOf(1, 2, 3)).also { it.addHeader("X-Test-W", "720") } }
+        val r = client.get("/api/x") { session() }
+        assertEquals("720", r.headers["X-Test-W"])
         assertEquals("image/jpeg", r.headers["Content-Type"])
         assertEquals(3, r.bodyAsText().length)
     }

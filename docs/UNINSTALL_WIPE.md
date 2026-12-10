@@ -26,6 +26,7 @@ Home button **Wipe on uninstall**, ON by default.
 | `/data/adb/service.d/matchi_logd.sh`, `matchi_reaper.sh` | removed |
 | `/data/adb/service.d/matchi_samba.sh` | removes itself within 30 s once `hook.sh` is gone |
 | `/data/local/tmp/`: `matchi_jobs`, `matchi_memory_clean`, `mt_isms.sh`, `matchi_update.log`, `.matchi_out_prev.apk` | removed |
+| `/data/local/tmp/`: `scrcpy-server.jar`, `scrcpy-server.pid`, `scrcpy-server.log` | removed |
 | Port 2334 rules on `br*` `ap*` `swlan*` `usb*` `rndis*` `ecm*` (IPv4, IPv6) | removed |
 | Chain `AGH_UI` and its jump | removed |
 | Plugin chains and plugin rules in built-in chains (ledger `C`, `R`) | removed |

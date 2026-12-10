@@ -25,3 +25,11 @@ MatchiTOOL uses an existing `su`. It does not root the F50. No universal method 
 
 Implemented: root client and management UI.
 Planned, not built: A) read-only preflight, B) backup-manifest hash check, C) post-root read-only checks, D) per-feature enabling with rollback notes.
+
+## Alternative: no root manager at all
+
+If flashing the toolkit above isn't an option, [`docs/SMBD_ROOT.md`](SMBD_ROOT.md)
+covers a fallback that gets `RootShell` a root channel
+on stock firmware without installing Magisk/KernelSU/APatch first — at the
+cost of a weaker trust model than a real root manager gives you. Read it
+before enabling `/api/root/samba-bootstrap`.

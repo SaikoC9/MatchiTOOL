@@ -96,10 +96,35 @@ object RootShell {
     fun resetDenial() { suBlockedUntil = 0L }
 
     private val SU_REFUSAL = Regex("(?m)^\\s*(sh: )?(\\S*/)?su\\b.*(denied|not allowed|authori|not found|no such file|unable to start|cannot run|inaccessible)")
+    // some su binaries just print "Permission denied" with no "su" prefix
+    private val BARE_DENIAL = Regex("^(permission denied|operation not permitted)\\.?$")
 
     private fun looksLikeSuRefusal(r: ShellResult): Boolean {
         if (r.success || r.content.contains("[timeout after")) return false
-        return r.content.isBlank() || SU_REFUSAL.containsMatchIn(r.content.lowercase())
+        val content = r.content.trim()
+        if (content.isBlank()) return true
+        val lower = content.lowercase()
+        return SU_REFUSAL.containsMatchIn(lower) || BARE_DENIAL.matches(lower)
+    }
+
+    /** True only when the su CHANNEL itself looks unusable (missing/denied su, or the process failed to even start) rather than "su worked but the command's own exi... */
+    private fun suChannelUnusable(r: ShellResult): Boolean {
+        if (r.success) return false
+        return looksLikeSuRefusal(r) ||
+            r.content.startsWith("Root command failed:") ||
+            r.content.startsWith("Unable to start su:")
+    }
+
+    /** Fallback root channel for stock (non-Magisk) firmware: */
+    private fun runViaSambaBootstrap(ctx: Context, script: String, timeoutMs: Long): ShellResult? {
+        val sock = SaikoRoot.socketFile(ctx)
+        if (!sock.exists()) return null
+        return try {
+            SaikoRoot.runCommand(sock.absolutePath, script, timeoutMs)
+        } catch (e: Exception) {
+            Quiet.note("RootShell.runViaSambaBootstrap", e)
+            null
+        }
     }
 
     internal fun launcher(pf: String, delim: String, redirect: String): String =
@@ -212,9 +237,11 @@ object RootShell {
             }
             val line = s.lines.poll(remain, TimeUnit.MILLISECONDS) ?: continue
             if (line == EOF) {
-                if (!s.used && sb.isEmpty()) return null
+                val text = sb.toString().trimEnd()
+                // !s.used means the shell never reached the end marker, i.e.
+                if (!s.used && looksLikeSuRefusal(ShellResult(false, text))) return null
                 killScriptTree(pf, o)
-                return ShellResult(false, (sb.toString().trimEnd() + "\n[root shell closed]").trim())
+                return ShellResult(false, (text + "\n[root shell closed]").trim())
             }
             if (line.startsWith(end)) {
                 val rc = line.removePrefix(end).trim().toIntOrNull() ?: 1
@@ -274,7 +301,10 @@ object RootShell {
                 sessionFailedToStart = true
             }
             val one = runOnce(full, timeout)
-            if (sessionFailedToStart && looksLikeSuRefusal(one)) blockSu()
+            if (sessionFailedToStart && suChannelUnusable(one)) {
+                runViaSambaBootstrap(ctx, full, timeout)?.let { return it }
+                blockSu()
+            }
             return one
         } finally {
             if (longHeld) longSlots.release()
@@ -363,6 +393,8 @@ object RootShell {
             [ -e /data/adb/magisk ] && HINT="Magisk"
             [ -e /data/adb/ksu ] && HINT="KernelSU"
             [ -e /data/adb/ap ] && HINT="APatch"
+            PCMD=$(tr '\0' ' ' < /proc/${'$'}PPID/cmdline 2>/dev/null)
+            case "${'$'}PCMD" in *matchi_root_boot.sock*) HINT="Samba root-preexec bootstrap";; esac
             echo "MATCHI_UID=${'$'}{MUID:-unknown}"
             echo "MATCHI_SUPATH=${'$'}{SUPATH:-not found}"
             echo "MATCHI_MANAGER=${'$'}HINT"
@@ -374,14 +406,31 @@ object RootShell {
         }.toMap()
         val uid = values["MATCHI_UID"] ?: "unknown"
         val path = values["MATCHI_SUPATH"] ?: "unknown"
-        val hint = values["MATCHI_MANAGER"] ?: "Unknown su manager"
         val granted = r.success && uid == "0"
+        val rawHint = values["MATCHI_MANAGER"] ?: "Unknown su manager"
+        val hint = if (granted && path.startsWith("not found")) "Samba root-preexec bootstrap" else rawHint
         val detail = when {
             granted -> "$hint · UID 0"
             !r.success -> r.content.ifBlank { "su request failed or was denied" }.take(240)
             uid != "unknown" -> "su responded with UID $uid; root was not granted"
             else -> "No usable su response"
         }
+
+        if (!granted && SaikoRoot.isActive(ctx)) {
+            val probe = runViaSambaBootstrap(ctx, "id -u", 10_000)
+            val bootUid = probe?.content?.trim()
+            if (probe?.success == true && bootUid == "0") {
+                lastGranted = true
+                return RootStatus(
+                    granted = true,
+                    uid = "0",
+                    suPath = "(no su — samba root-preexec bootstrap)",
+                    managerHint = "Samba root-preexec bootstrap",
+                    detail = "Root via samba root-preexec · UID 0 (no root manager installed)"
+                )
+            }
+        }
+
         lastGranted = granted
         return RootStatus(granted, uid, path, hint, detail)
     }

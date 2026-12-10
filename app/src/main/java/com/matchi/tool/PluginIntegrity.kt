@@ -10,7 +10,7 @@ internal const val CAP_UNINSTALL_PREFIX = "unin:"
 
 internal class PluginRecord(val sha: String, val caps: List<String>)
 
-private val CAP_ROOT_RX = Regex("""runShellWithRoot|/api/shell\b|/api/matchi_shell\b""")
+private val CAP_ROOT_RX = Regex("""runShellWithRoot|\bmatchi\.root\b|/api/shell\b|/api/matchi_shell\b""")
 private val CAP_NET_RX = Regex("""\b(?:fetch|XMLHttpRequest|sendBeacon|WebSocket|EventSource|importScripts)\b""")
 private val CAP_TOKEN_RX = Regex("""matchi_token|\bTOKEN\b|x-token""")
 

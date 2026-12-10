@@ -1,6 +1,9 @@
 package com.matchi.tool
 
 import java.io.File
+import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 
 object SambaHook {
@@ -74,29 +77,61 @@ object SambaHook {
     fun hookDir(files: File) = File(files, "hook")
     fun jobsDir(files: File) = File(hookDir(files), "jobs")
 
-    @Synchronized
-    fun submit(files: File, job: Job, sha: String? = null): String {
+    /** Guards the job and APK files in the hook folder. Not the object lock: set() and reapply() hold that while a root command runs (up to 60 s). */
+    private val fileLock = Any()
+
+    /** Atomic rename that replaces the target in one step and throws if it cannot. */
+    fun atomicMove(from: File, to: File) {
+        Files.move(from.toPath(), to.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+    }
+
+    private fun writeSynced(f: File, bytes: ByteArray) {
+        FileOutputStream(f).use { o -> o.write(bytes); o.flush(); o.fd.sync() }
+    }
+
+    /**
+     * One critical section covers the job-count check, the id, the temp write and the rename, so concurrent callers can't pass the
+     * limit together or share an id. The job appears under its final name only when complete and on disk. Only *.job files are read by the hook.
+     */
+    fun submit(files: File, job: Job, sha: String? = null, move: (File, File) -> Unit = ::atomicMove): String = synchronized(fileLock) {
         val dir = jobsDir(files)
         dir.mkdirs()
+        // temp files left by a crashed attempt: nothing else writes here while we hold the lock
+        dir.listFiles { f -> f.name.endsWith(".tmp") }?.forEach { it.delete() }
         if ((dir.listFiles { f -> f.name.endsWith(".job") }?.size ?: 0) >= MAX_JOBS) throw IllegalStateException("Too many jobs")
         val text = jobText(job, sha)
         var id = System.currentTimeMillis()
         while (File(dir, "$id.job").exists() || File(dir, "$id.res").exists()) id++
-        val tmp = File(dir, "$id.tmp")
-        tmp.writeText(text)
-        if (!tmp.renameTo(File(dir, "$id.job"))) { tmp.delete(); throw IllegalStateException("Could not write the job") }
-        return id.toString()
+        val tmp = File.createTempFile("job", ".tmp", dir)
+        try {
+            writeSynced(tmp, text.toByteArray(Charsets.UTF_8))
+            move(tmp, File(dir, "$id.job"))
+        } catch (e: Exception) {
+            tmp.delete()
+            throw IllegalStateException("Could not write the job: ${e.message}")
+        }
+        id.toString()
     }
 
-    fun stageApk(files: File, src: File): String {
+    /**
+     * Copies the APK to a temp file, syncs it, hashes the temp file and renames it over pending.apk in one step.
+     * The old pending.apk is never deleted first, so a failure at any point leaves it as it was. Returns the hash of the file that was put in place.
+     */
+    fun stageApk(files: File, src: File, move: (File, File) -> Unit = ::atomicMove): String = synchronized(fileLock) {
         val dir = hookDir(files)
         dir.mkdirs()
+        dir.listFiles { f -> f.name.startsWith("$APK_NAME.") && f.name.endsWith(".tmp") }?.forEach { it.delete() }
         val out = File(dir, APK_NAME)
-        val tmp = File(dir, "$APK_NAME.tmp")
-        src.inputStream().use { i -> tmp.outputStream().use { o -> i.copyTo(o) } }
-        out.delete()
-        if (!tmp.renameTo(out)) { tmp.delete(); throw IllegalStateException("Could not stage the APK") }
-        return sha256(out)
+        val tmp = File.createTempFile("$APK_NAME.", ".tmp", dir)
+        try {
+            src.inputStream().use { i -> FileOutputStream(tmp).use { o -> i.copyTo(o); o.flush(); o.fd.sync() } }
+            val sha = sha256(tmp)
+            try { move(tmp, out) } catch (e: Exception) { throw IllegalStateException("Could not stage the APK: ${e.message}") }
+            sha
+        } catch (e: Exception) {
+            tmp.delete()
+            throw e
+        }
     }
 
     fun result(files: File, id: String): String? {
@@ -111,7 +146,7 @@ object SambaHook {
     }
 
     fun clearJobs(files: File) {
-        hookDir(files).deleteRecursively()
+        synchronized(fileLock) { hookDir(files).deleteRecursively() }
     }
 
     fun statusScript(): String = """
@@ -136,6 +171,31 @@ object SambaHook {
     fun needsFix(want: Boolean, s: Status, sha: String, lsha: String): Boolean = want && s.root && s.sh && !isOn(s, sha, lsha)
 
     private fun stopLoop(): String = "p=§(head -n 1 ${SambaShares.q(PID)} 2>/dev/null); case §p in ''|*[!0-9]*) ;; *) ps -A -o pid,args 2>/dev/null | grep -q \"^ *§p .*matchi_samba\" && kill §p 2>/dev/null;; esac; rm -f ${SambaShares.q(PID)}".replace("§", "$")
+
+    /**
+     * Some firmware (seen on ZTE builds that launch smbd straight from
+     * /system/etc/init/samba.rc -> /system/bin/smbd.sh) never ships
+     * /data/samba/samba.sh at all - there's nothing broken, the vendor
+     * just doesn't create that file. matchi_samba.sh (the loop installed
+     * by [installScript]) only needs it to exist as a plain, readable,
+     * non-symlink file; it doesn't need to be wired into init/smbd in any
+     * way. So when it's missing, create an empty placeholder matching the
+     * surrounding /data/samba ownership/context instead of refusing with
+     * [NO_SH]. A pre-existing symlink is left alone and reported as an
+     * error rather than papered over, since the loop refuses to run a
+     * symlinked samba.sh.
+     */
+    fun createScript(): String = listOf(
+        "f=${SambaShares.q(SAMBA_SH)}",
+        "d=${SambaShares.q("/data/samba")}",
+        "[ -L \"\$f\" ] && { echo \"ERR samba.sh is a symlink\"; exit 1; }",
+        "[ -f \"\$f\" ] && { echo OK; exit 0; }",
+        ": > \"\$f\" || { echo \"ERR create failed\"; exit 1; }",
+        "chown --reference=\"\$d\" \"\$f\" 2>/dev/null || chown root:root \"\$f\" 2>/dev/null",
+        "chmod 755 \"\$f\" || { rm -f \"\$f\"; echo \"ERR chmod failed\"; exit 1; }",
+        "chcon --reference=\"\$d\" \"\$f\" 2>/dev/null",
+        "[ -f \"\$f\" ] && [ ! -L \"\$f\" ] && echo OK || echo \"ERR verify failed\""
+    ).joinToString("\n")
 
     fun installScript(body: String, loop: String): String {
         require(body.split("\n").none { it == DELIM }) { "content holds the here-doc marker" }
@@ -170,8 +230,12 @@ object SambaHook {
 
     @Synchronized
     fun set(on: Boolean, body: String, loop: String, run: (String) -> ShellResult): SambaShares.Result {
-        val st = parseStatus(run(statusScript()).content)
+        var st = parseStatus(run(statusScript()).content)
         if (!st.root) return SambaShares.Result(false, SambaShares.NEEDS_ROOT)
+        if (!st.sh && on) {
+            SambaShares.failure(run(createScript()).content)?.let { return SambaShares.Result(false, it) }
+            st = parseStatus(run(statusScript()).content)
+        }
         if (!st.sh) return SambaShares.Result(false, NO_SH)
         val conf = SambaShares.parseConf(run(SambaShares.readScript(SAMBA_SH)).content) ?: return SambaShares.Result(false, NO_SH)
         val e = apply(conf, on)

@@ -265,7 +265,7 @@ window.MatchiRadio = (() => {
     'if [ "$anyon" != 1 ]; then echo DATA:skip');
   async function radioResend(ui) {
     const log = (ui && ui.log) || (() => {}), toast = (ui && ui.toast) || (() => {});
-    log('> Radio restart needs root. Without root the current network mode is sent again and the router is checked.');
+    log('> Sending the current network mode again and checking the router.');
     let cur = null;
     try { cur = (await readRadio()).net; } catch (_) { /* reported below */ }
     if (!cur) { log('The router did not report the network mode. Nothing was changed.'); toast('Could not confirm, nothing changed', 'red'); return false; }
@@ -279,7 +279,7 @@ window.MatchiRadio = (() => {
       live = liveNetType(type);
       if (!live) await pause(3000);
     }
-    if (live) { log('The router reports ' + type + '. The radio itself was not restarted (needs root).'); toast('Network mode sent again, router shows ' + type, 'green'); return true; }
+    if (live) { log('The router reports ' + type + '. The radio itself was not restarted.'); toast('Network mode sent again, router shows ' + type, 'green'); return true; }
     log('Could not confirm: the router does not report a live network' + (type ? ' (' + type + ')' : '') + '. Check Live Status, or reboot the device.');
     toast('Could not confirm the restart', 'red'); return false;
   }

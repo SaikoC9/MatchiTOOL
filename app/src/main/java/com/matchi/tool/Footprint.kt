@@ -12,6 +12,11 @@ object Footprint {
         "/data/local/tmp/matchi_update.log", "/data/local/tmp/.matchi_out_prev.apk"
     )
 
+    /** Screen control server files, pushed over ADB (ScrcpyServer). */
+    val SCRCPY_TMP = listOf(
+        "/data/local/tmp/scrcpy-server.jar", "/data/local/tmp/scrcpy-server.pid", "/data/local/tmp/scrcpy-server.log"
+    )
+
     val BYPASS_DIRS = listOf(
         "/data/local/matchi_ttl", "/data/local/matchi_dpi", "/data/local/matchi_lock", "/data/local/matchi_boot"
     )
@@ -62,7 +67,7 @@ object Footprint {
         path.contains("..") || path.contains("//") || !path.startsWith("/") -> Class.UNKNOWN
         path in NOT_OURS -> Class.LEAVE
         path == BASE_DIR || path.startsWith("$BASE_DIR/") -> Class.REMOVE
-        path in BOOT_STUBS || path == SAMBA_LOOP || path in LEGACY_TMP || path == REAPER_LOG || (BYPASS_DIRS + PLUGIN_KNOWN_DIRS).any { path == it || path.startsWith("$it/") } -> Class.REMOVE
+        path in BOOT_STUBS || path == SAMBA_LOOP || path in LEGACY_TMP || path in SCRCPY_TMP || path == REAPER_LOG || (BYPASS_DIRS + PLUGIN_KNOWN_DIRS).any { path == it || path.startsWith("$it/") } -> Class.REMOVE
         else -> Class.UNKNOWN
     }
 

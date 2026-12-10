@@ -3009,10 +3009,10 @@ rm -f $P.g $P.4 $P.6 $P.d
 
   async function changeNoRoot() {
     const R = window.MatchiRadio, N = window.MatchiNetCore;
-    if (!R || !N) { toast('Root access needed', 'red'); return; }
+    if (!R || !N) { toast('Radio tools not loaded, reload the page', 'red'); return; }
     const pubUser = async (quick) => C.ipOf((await shUser(C.publicScript(quick, true), quick ? 25000 : 60000)).text);
     const readState = async () => { const q = N.parseData(await R.zte('get', { multi_data: '1', cmd: N.READ.data })); return q ? q.state : null; };
-    toast('Changing IP (no root)…', 'blue');
+    toast('Changing IP…', 'blue');
     const before = await pubUser(true);
     let onTry = 0;
     const io = {
@@ -3982,157 +3982,180 @@ html body #matchi_sms_modal .sx-cbox textarea:focus:not(#n0):not(#n1):not(#n2):n
   const BTN_ID = 'matchi_screen_btn';
   if (document.getElementById(BTN_ID)) return;
 
-  const PRESETS = { low: { scale: 30, q: 45 }, med: { scale: 50, q: 60 }, high: { scale: 80, q: 75 } };
-  const LADDER = [{ scale: 25, q: 40 }, { scale: 35, q: 50 }, { scale: 45, q: 58 }, { scale: 55, q: 62 }, { scale: 70, q: 70 }, { scale: 85, q: 75 }];
-  const COARSE = !!(window.matchMedia && window.matchMedia('(pointer:coarse)').matches);
-  const auto = { level: COARSE ? 1 : 3, ema: 45, n: 0, up: 0 };
   const KEYS = { back: 4, home: 3, recents: 187, power: 26, volup: 24, voldown: 25 };
-  const st = { run: false, loopId: 0, W: 0, H: 0, quality: 'auto', frames: 0, t0: 0, fps: 0, fails: 0, paused: false, chain: Promise.resolve(), lastWheel: 0, seq: 0, mode: '', lastMsg: 0, ctx: null, ctxFor: null, insecureOk: false };
+  const st = { run: false, loopId: 0, W: 0, H: 0, frames: 0, t0: 0, fps: 0, fails: 0, paused: false, chain: Promise.resolve(), lastWheel: 0, lastMsg: 0, ctx: null, ctxFor: null };
   const $ = (id) => document.getElementById(id);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const setMsg = (t, bad) => { const m = $('matchi_scr_msg'); if (m) { m.textContent = t; m.style.color = bad ? '#ff647c' : ''; } };
   const syncBtn = () => { const b = $('matchi_scr_toggle'); if (b) b.textContent = st.run ? 'Pause' : 'Start'; };
 
-  async function decode(blob) {
-    if (typeof createImageBitmap === 'function') {
-      const bmp = await createImageBitmap(blob);
-      return { img: bmp, w: bmp.width, h: bmp.height, done: () => { if (bmp.close) bmp.close(); } };
-    }
-    const url = URL.createObjectURL(blob);
-    try {
-      const img = new Image();
-      await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('frame could not be decoded')); img.src = url; });
-      return { img, w: img.naturalWidth, h: img.naturalHeight, done: () => {} };
-    } finally { URL.revokeObjectURL(url); }
-  }
-
-  async function fetchFrame() {
-    const p = st.quality === 'auto' ? LADDER[auto.level] : (PRESETS[st.quality] || PRESETS.med);
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 12000);
-    try {
-      const url = '/api/screen/frame?scale=' + p.scale + '&q=' + p.q + '&since=' + st.seq + '&t=' + Date.now();
-      const go = () => fetch(url, { headers: st.insecureOk ? { 'x-token': TOKEN, 'x-insecure-ok': '1' } : { 'x-token': TOKEN }, cache: 'no-store', signal: ctl.signal });
-      let r = await go();
-      if (r.status === 403 && !st.insecureOk) {
-        let d = {}; try { d = await r.clone().json(); } catch (_) { /* not JSON */ }
-        if (d.code === 'insecure') {
-          if (!(await insecureOk())) throw new Error('Screen view cancelled: the connection is not encrypted (HTTP). Reload the page to be asked again.');
-          st.insecureOk = true;
-          r = await go();
-        }
-      }
-      if (r.status === 204) return { same: true };
-      if (!r.ok) {
-        let m = 'HTTP ' + r.status;
-        try { m = (await r.json()).error || m; } catch (_) { /* keep the status */ }
-        throw new Error(m);
-      }
-      const t1 = performance.now();
-      const blob = await r.blob();
-      const dl = performance.now() - t1;
-      return { blob, dl, w: parseInt(r.headers.get('X-Screen-W'), 10), h: parseInt(r.headers.get('X-Screen-H'), 10), seq: parseInt(r.headers.get('X-Frame-Seq'), 10) || 0, mode: r.headers.get('X-Capture-Mode') || '' };
-    } catch (e) {
-      throw new Error(e.name === 'AbortError' ? 'no answer from the device (timeout)' : e.message);
-    } finally { clearTimeout(timer); }
-  }
-
-  async function show(f) {
-    const t0 = performance.now();
-    const d = await decode(f.blob);
-    const c = $('matchi_scr_canvas');
-    if (!c) { d.done(); return false; }
-    if (c.width !== d.w || c.height !== d.h) { c.width = d.w; c.height = d.h; st.ctx = null; }
+  function ctx2d(c) {
     if (!st.ctx || st.ctxFor !== c) {
       st.ctx = c.getContext('2d', { alpha: false, desynchronized: true }) || c.getContext('2d');
       st.ctxFor = c;
       st.ctx.imageSmoothingEnabled = true;
       st.ctx.imageSmoothingQuality = 'low';
     }
-    st.ctx.drawImage(d.img, 0, 0);
-    d.done();
-    f.ms = (f.dl || 0) + (performance.now() - t0);
-    if (f.w > 0 && f.h > 0) { if (st.W !== f.w || st.H !== f.h) { st.W = f.w; st.H = f.h; fit(); } }
-    if (f.mode) st.mode = f.mode;
-    return true;
+    return st.ctx;
   }
 
-  function adapt(ms) {
-    if (st.quality !== 'auto') return;
-    auto.ema = auto.ema * 0.8 + ms * 0.2;
-    if (++auto.n < 10) return;
-    auto.n = 0;
-    if (auto.ema > 70 && auto.level > 0) { auto.level--; auto.up = 0; auto.ema = 45; st.seq = 0; }
-    else if (auto.ema < 26 && auto.level < LADDER.length - 1) { if (++auto.up >= 3) { auto.level++; auto.up = 0; auto.ema = 45; st.seq = 0; } }
-    else auto.up = 0;
+  const vid = { id: Math.random().toString(36).slice(2, 12), ctl: null, dec: null, cfg: null, key: false, err: null, pend: null, raf: 0, frames: 0, t0: 0, fps: 0, last: 0, on: false, pref: 'auto', redo: false };
+  const VID_OPTS = [['auto', 'Auto fps'], ['30', '30 fps'], ['60', '60 fps']];
+  function fillSel(items, val) {
+    const q = $('matchi_scr_q'); if (!q) return;
+    q.textContent = '';
+    for (const [v, t] of items) { const o = document.createElement('option'); o.value = v; o.textContent = t; q.appendChild(o); }
+    q.value = val; q.disabled = false;
   }
 
-  function dotEl() {
-    const c = $('matchi_scr_canvas'); if (!c || !c.parentNode) return null;
-    let d = $('matchi_scr_dot');
-    if (!d) {
-      d = document.createElement('div'); d.id = 'matchi_scr_dot';
-      d.style.cssText = 'position:absolute;left:0;top:0;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;border:2px solid rgba(120,190,255,.95);background:rgba(120,190,255,.28);pointer-events:none;opacity:0;will-change:transform,opacity;z-index:2';
-      c.parentNode.appendChild(d);
+  function whyNoVideo() {
+    if (!window.isSecureContext) return 'Video needs HTTPS';
+    if (!window.VideoDecoder || !window.EncodedVideoChunk) return 'This browser has no WebCodecs';
+    return '';
+  }
+
+  async function videoMode() {
+    const w = whyNoVideo();
+    if (w) return { ok: false, why: w };
+    try {
+      const r = await fetch('/api/screen/mode?t=' + Date.now(), { headers: { 'x-token': TOKEN }, cache: 'no-store' });
+      const d = await r.json();
+      if (r.ok && d.mode === 'video') return { ok: true };
+      return { ok: false, why: d.reason || d.error || 'HTTP ' + r.status };
+    } catch (e) { return { ok: false, why: e.message }; }
+  }
+
+  function avcCodec(cfg) {
+    for (let i = 0; i + 5 < cfg.length; i++) {
+      if (cfg[i] !== 0 || cfg[i + 1] !== 0) continue;
+      const n = cfg[i + 2] === 1 ? i + 3 : (cfg[i + 2] === 0 && cfg[i + 3] === 1 ? i + 4 : 0);
+      if (n && (cfg[n] & 31) === 7 && n + 3 < cfg.length) return 'avc1.' + [cfg[n + 1], cfg[n + 2], cfg[n + 3]].map((v) => v.toString(16).padStart(2, '0')).join('');
     }
-    return d;
-  }
-  function dotAt(cx, cy, visible) {
-    const d = dotEl(); if (!d) return;
-    const r = d.parentNode.getBoundingClientRect();
-    d.style.transform = 'translate(' + Math.round(cx - r.left) + 'px,' + Math.round(cy - r.top) + 'px)';
-    d.style.opacity = visible ? '1' : '0';
-  }
-  function pulse(cx, cy) {
-    const d = dotEl(); if (!d) return;
-    dotAt(cx, cy, true);
-    if (d.animate) d.animate([{ opacity: 1, scale: '1' }, { opacity: 0, scale: '1.7' }], { duration: 260, easing: 'ease-out' });
-    d.style.opacity = '0';
+    return '';
   }
 
-  async function loop(id) {
+  function makeParser(onMsg) {
+    let buf = new Uint8Array(0);
+    return (chunk) => {
+      if (buf.length) { const n = new Uint8Array(buf.length + chunk.length); n.set(buf); n.set(chunk, buf.length); buf = n; } else buf = chunk;
+      let p = 0;
+      while (buf.length - p >= 13) {
+        const dv = new DataView(buf.buffer, buf.byteOffset + p, 13);
+        const len = dv.getUint32(9);
+        if (len > 8000000) throw new Error('bad video data');
+        if (buf.length - p - 13 < len) break;
+        onMsg(buf[p], dv.getUint32(1) * 4294967296 + dv.getUint32(5), buf.subarray(p + 13, p + 13 + len));
+        p += 13 + len;
+      }
+      buf = p ? buf.slice(p) : buf;
+    };
+  }
+
+  function paint() {
+    vid.raf = 0;
+    const f = vid.pend; vid.pend = null;
+    if (!f) return;
+    const c = $('matchi_scr_canvas');
+    if (!c) { f.close(); return; }
+    const w = f.displayWidth, h = f.displayHeight;
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; st.ctx = null; }
+    ctx2d(c).drawImage(f, 0, 0);
+    f.close();
+    vid.frames++;
+    if (st.W !== w || st.H !== h) { st.W = w; st.H = h; fit(); }
+  }
+
+  function newDecoder() {
+    vid.dec = new VideoDecoder({
+      output: (f) => { if (vid.pend) vid.pend.close(); vid.pend = f; if (!vid.raf) vid.raf = requestAnimationFrame(paint); },
+      error: (e) => { vid.err = e; },
+    });
+  }
+
+  function onVideoMsg(type, pts, d) {
+    if (type === 1) {
+      const dv = new DataView(d.buffer, d.byteOffset, 8);
+      st.W = dv.getUint32(0); st.H = dv.getUint32(4); fit();
+    } else if (type === 2) {
+      vid.cfg = d.slice(); vid.key = false;
+      const codec = avcCodec(vid.cfg);
+      if (!codec) throw new Error('no H.264 header in the stream');
+      if (vid.dec.state === 'configured') vid.dec.reset();
+      vid.dec.configure({ codec, optimizeForLatency: true, avc: { format: 'annexb' } });
+    } else if (type === 3 && vid.cfg && vid.dec.state === 'configured') {
+      const data = new Uint8Array(vid.cfg.length + d.length);
+      data.set(vid.cfg); data.set(d, vid.cfg.length);
+      vid.dec.decode(new EncodedVideoChunk({ type: 'key', timestamp: pts, data }));
+      vid.key = true;
+    } else if (type === 4 && vid.key && vid.dec.state === 'configured') {
+      if (vid.dec.decodeQueueSize > 6) { vid.key = false; return; }
+      vid.dec.decode(new EncodedVideoChunk({ type: 'delta', timestamp: pts, data: d }));
+    }
+  }
+
+  function videoStop() {
+    if (vid.ctl) { try { vid.ctl.abort(); } catch (_) { /* gone */ } vid.ctl = null; }
+    if (vid.raf) { cancelAnimationFrame(vid.raf); vid.raf = 0; }
+    if (vid.pend) { try { vid.pend.close(); } catch (_) { /* gone */ } vid.pend = null; }
+    if (vid.dec) { try { if (vid.dec.state !== 'closed') vid.dec.close(); } catch (_) { /* gone */ } vid.dec = null; }
+  }
+
+  async function videoLoop(id) {
     const live = () => st.run && st.loopId === id;
-    st.frames = 0; st.t0 = performance.now(); st.fails = 0;
-    let pending = fetchFrame();
-    pending.catch(() => {});
+    let fails = 0;
     while (live()) {
-      let f;
-      try { f = await pending; } catch (e) {
-        st.fails++;
-        setMsg(e.message, true);
-        if (st.fails >= 5) { stop(); setMsg('Stopped after repeated errors: ' + e.message, true); break; }
-        await sleep(1200);
+      const ctl = new AbortController();
+      vid.ctl = ctl; vid.err = null; vid.cfg = null; vid.key = false; vid.frames = 0; vid.t0 = vid.last = performance.now();
+      const dog = setInterval(() => { if (performance.now() - vid.last > 8000) ctl.abort(); }, 2000);
+      let shown = false;
+      try {
+        newDecoder();
+        const r = await fetch('/api/screen/video?fps=' + vid.pref + '&viewer=' + vid.id, { headers: { 'x-token': TOKEN }, cache: 'no-store', signal: ctl.signal });
+        if (!r.ok) {
+          let m = 'HTTP ' + r.status;
+          try { m = (await r.json()).error || m; } catch (_) { /* keep the status */ }
+          throw new Error(m);
+        }
+        const rd = r.body.getReader();
+        const feed = makeParser(onVideoMsg);
+        while (live()) {
+          const { value, done } = await rd.read();
+          if (done) break;
+          vid.last = performance.now();
+          feed(value);
+          if (vid.err) throw vid.err;
+          if (vid.frames) { shown = true; fails = 0; }
+          const secs = (vid.last - vid.t0) / 1000;
+          if (secs >= 2) vid.fps = vid.frames / secs;
+          if (secs >= 6) { vid.frames = 0; vid.t0 = vid.last; }
+          if (vid.last - st.lastMsg > 700) { st.lastMsg = vid.last; setMsg(st.W + 'x' + st.H + ' screen, ' + vid.fps.toFixed(1) + ' frames/s (video)'); }
+        }
+        if (live()) throw new Error('video stream ended');
+      } catch (e) {
         if (!live()) break;
-        pending = fetchFrame(); pending.catch(() => {});
-        continue;
-      }
-      st.fails = 0;
-      if (!live()) break;
-      if (f.same) { pending = fetchFrame(); pending.catch(() => {}); continue; }   // nothing changed on the screen
-      st.seq = f.seq;
-      pending = fetchFrame(); pending.catch(() => {});
-      try { if (!(await show(f))) { stop(); break; } } catch (e) { setMsg(e.message, true); continue; }
-      st.frames++;
-      const now = performance.now();
-      const secs = (now - st.t0) / 1000;
-      if (secs >= 2) st.fps = st.frames / secs;
-      if (secs >= 6) { st.frames = 0; st.t0 = now; }
-      adapt(f.ms || 0);
-      if (now - st.lastMsg > 700) {
-        st.lastMsg = now;
-        setMsg(st.W + 'x' + st.H + ' screen, ' + st.fps.toFixed(1) + ' frames/s' + (st.mode ? ' (' + st.mode + ')' : '') + (st.quality === 'auto' ? ', auto ' + (auto.level + 1) + '/' + LADDER.length : ''));
-      }
+        if (vid.redo) { vid.redo = false; continue; }
+        if (!shown) fails++;
+        setMsg(e.name === 'AbortError' ? 'no video from the device (timeout)' : (e.message || 'video error'), true);
+        if (fails >= 3) {
+          videoStop();
+          st.why = 'Video failed: ' + (e.message || 'error');
+          vid.on = false; stop(); setMsg(st.why, true);
+          return;
+        }
+        await sleep(900);
+      } finally { clearInterval(dog); videoStop(); }
     }
   }
 
-  async function snapshot() {
-    st.seq = 0;
-    const f = await fetchFrame();
-    if (f && !f.same) await show(f);
+  async function begin(id) {
+    const m = await videoMode();
+    if (!st.run || st.loopId !== id) return;
+    if (m.ok) { st.why = ''; vid.on = true; fillSel(VID_OPTS, vid.pref); videoLoop(id); return; }
+    st.why = m.why; vid.on = false; stop(); setMsg(m.why, true);
   }
 
-  function start() { if (st.run) return; st.run = true; st.seq = 0; const id = ++st.loopId; syncBtn(); loop(id); }
-  function stop() { st.run = false; st.loopId++; syncBtn(); }
+  function start() { if (st.run) return; st.run = true; const id = ++st.loopId; syncBtn(); begin(id); }
+  function stop() { st.run = false; st.loopId++; videoStop(); syncBtn(); }
 
   function send(o) {
     st.chain = st.chain.then(async () => {
@@ -4141,7 +4164,6 @@ html body #matchi_sms_modal .sx-cbox textarea:focus:not(#n0):not(#n1):not(#n2):n
         if (!r.success) setMsg('Input failed: ' + (r.output || 'unknown error'), true);
       } catch (e) { setMsg('Input failed: ' + e.message, true); }
     });
-    if (!st.run) st.chain = st.chain.then(async () => { await sleep(350); try { await snapshot(); } catch (_) { /* shown on next try */ } });
     return st.chain;
   }
   const key = (name) => send({ type: 'key', code: KEYS[name] });
@@ -4188,29 +4210,19 @@ html body #matchi_sms_modal .sx-cbox textarea:focus:not(#n0):not(#n1):not(#n2):n
       e.preventDefault();
       try { c.setPointerCapture(e.pointerId); } catch (_) { /* not fatal */ }
       down = { x: e.clientX, y: e.clientY, t: performance.now() };
-      dotAt(e.clientX, e.clientY, true);
       if (e.pointerType === 'mouse') { const kb = $('matchi_scr_kb'); if (kb && document.activeElement !== kb) kb.focus({ preventScroll: true }); }
-    });
-    let mv = null;
-    c.addEventListener('pointermove', (e) => {
-      if (!down) return;
-      if (mv) { mv.x = e.clientX; mv.y = e.clientY; return; }
-      mv = { x: e.clientX, y: e.clientY };
-      requestAnimationFrame(() => { const m = mv; mv = null; if (m && down) dotAt(m.x, m.y, true); });
     });
     c.addEventListener('pointerup', (e) => {
       if (!down) return;
       const d = down; down = null;
       e.preventDefault();
-      dotAt(e.clientX, e.clientY, false);
-      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 10) pulse(e.clientX, e.clientY);
       const a = map(d.x, d.y), b = map(e.clientX, e.clientY);
       const moved = Math.hypot(e.clientX - d.x, e.clientY - d.y);
       const held = performance.now() - d.t;
       if (moved < 10) send(held >= 500 ? { type: 'long', x: b.x, y: b.y } : { type: 'tap', x: b.x, y: b.y });
       else send({ type: 'swipe', x: a.x, y: a.y, x2: b.x, y2: b.y, dur: Math.min(Math.max(Math.round(held), 80), 1500) });
     });
-    c.addEventListener('pointercancel', () => { down = null; dotAt(0, 0, false); });
+    c.addEventListener('pointercancel', () => { down = null; });
     c.addEventListener('contextmenu', (e) => e.preventDefault());
     c.addEventListener('wheel', (e) => {
       e.preventDefault();
@@ -4265,7 +4277,7 @@ html body #matchi_sms_modal .sx-cbox textarea:focus:not(#n0):not(#n1):not(#n2):n
         '<button type="button" class="sk" data-k="voldown">Vol −</button><button type="button" class="sk" data-k="volup">Vol +</button></div>' +
         '<div style="display:flex;gap:6px;margin-top:6px;align-items:center;flex:0 0 auto">' +
         '<select id="matchi_scr_q" style="flex:1;min-width:0;background:#080f1c;color:var(--fg);border:1px solid #24405f;border-radius:8px;padding:5px 8px;font:inherit">' +
-        '<option value="auto" selected>Auto (smooth)</option><option value="low">Low quality (fastest)</option><option value="med">Medium quality</option><option value="high">High quality (slower)</option></select>' +
+        '<option value="auto" selected>Auto fps</option><option value="30">30 fps</option><option value="60">60 fps</option></select>' +
         '<button type="button" id="matchi_scr_kbtn">Keyboard</button><button type="button" id="matchi_scr_toggle">Pause</button></div>' +
         '<input id="matchi_scr_kb" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Keyboard input for the device" style="position:absolute;left:-9999px;top:0;width:1px;height:1px;opacity:0">',
     });
@@ -4274,8 +4286,11 @@ html body #matchi_sms_modal .sx-cbox textarea:focus:not(#n0):not(#n1):not(#n2):n
     root.querySelectorAll('[data-k]').forEach((b) => { b.onclick = () => key(b.dataset.k); });
     $('matchi_scr_wake').onclick = () => send({ type: 'wake' });
     $('matchi_scr_toggle').onclick = () => (st.run ? stop() : start());
-    $('matchi_scr_q').value = st.quality;
-    $('matchi_scr_q').onchange = (e) => { st.quality = (e.target.value === 'auto' || PRESETS[e.target.value]) ? e.target.value : 'auto'; st.seq = 0; };
+    $('matchi_scr_q').value = vid.pref;
+    $('matchi_scr_q').onchange = (e) => {
+      vid.pref = (e.target.value === '30' || e.target.value === '60') ? e.target.value : 'auto';
+      if (vid.ctl) { vid.redo = true; vid.ctl.abort(); }
+    };
     wireCanvas($('matchi_scr_canvas'));
     wireKeyboard($('matchi_scr_kb'));
     $('matchi_scr_kbtn').onclick = () => { $('matchi_scr_kb').focus(); setMsg('Keyboard is on: type to send text to the device. Esc = Back.'); };
@@ -4759,7 +4774,7 @@ window.MatchiRadio = (() => {
     'if [ "$anyon" != 1 ]; then echo DATA:skip');
   async function radioResend(ui) {
     const log = (ui && ui.log) || (() => {}), toast = (ui && ui.toast) || (() => {});
-    log('> Radio restart needs root. Without root the current network mode is sent again and the router is checked.');
+    log('> Sending the current network mode again and checking the router.');
     let cur = null;
     try { cur = (await readRadio()).net; } catch (_) { /* reported below */ }
     if (!cur) { log('The router did not report the network mode. Nothing was changed.'); toast('Could not confirm, nothing changed', 'red'); return false; }
@@ -4773,7 +4788,7 @@ window.MatchiRadio = (() => {
       live = liveNetType(type);
       if (!live) await pause(3000);
     }
-    if (live) { log('The router reports ' + type + '. The radio itself was not restarted (needs root).'); toast('Network mode sent again, router shows ' + type, 'green'); return true; }
+    if (live) { log('The router reports ' + type + '. The radio itself was not restarted.'); toast('Network mode sent again, router shows ' + type, 'green'); return true; }
     log('Could not confirm: the router does not report a live network' + (type ? ' (' + type + ')' : '') + '. Check Live Status, or reboot the device.');
     toast('Could not confirm the restart', 'red'); return false;
   }
@@ -8551,10 +8566,6 @@ const matchiRouter={
     return r&&r.data;
   }
 };
-/* matchi.gate.open(name): opens a plugin's protected web page (the plugin declares it with a "@matchi-gate" header line) in a new tab.
-   Call it straight from the click handler, before any await: the tab has to be opened inside the click or the browser blocks it as a popup.
-   Resolves to '' when the tab was pointed at the page, otherwise to a short error text (nothing is thrown). The ticket in the link works once,
-   for this device only, for 60 seconds; the page's own login cookie never reaches the browser (see WebGateProxy). The gate speaks plain HTTP. */
 const matchiGate=Object.freeze({
   open:async(name)=>{
     let w=null;
@@ -8597,8 +8608,6 @@ function loadBuiltin(){
   }
 }
 /* @include web-src/plugin-meta.js */
-/* Plugin facts read from a plugin's source before it is added: header lines (@matchi-name ...), a text-search summary of what it does,
-   and the stop declarations the Delete dialog uses. Pure functions, no DOM; scripts/test_plugin_meta.js runs them in Node. */
 function plugHash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)>>>0}return (h>>>0).toString(16).padStart(8,'0')}
 const plugClean=(v,n)=>String(v==null?'':v).replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,n);
 function plugScan(code){
@@ -8633,10 +8642,6 @@ function plugStopDecls(code){
   }
   return {commands,check,boot};
 }
-/* Optional header in a plugin's first 40 lines (same style as @matchi-data / @matchi-localstorage):
-     // @matchi-name Signal meter      // @matchi-version 1.2      // @matchi-author me
-     // @matchi-description One line   // @matchi-requires root, curl, jq
-   All fields are optional; values are cut to a safe length and control characters removed. */
 function plugMeta(code){
   const m={name:'',version:'',author:'',description:'',requires:[]};
   const lines=String(code).split('\n',40);
@@ -8673,27 +8678,6 @@ function plugSummary(name,scan,replaces,stop){
 
 /* @end-include web-src/plugin-meta.js */
 /* @include web-src/plugin-sandbox.js */
-/* ===== Sandboxed plugins ================================================================================================
- * A plugin the person switched to "sandbox" does not run in this page. It runs in an <iframe sandbox="allow-scripts"> (no allow-same-origin), so
- * it has an opaque origin: it cannot read this page or its DOM, has no cookie and no storage of its own, and a request it sends to this host
- * carries "Origin: null" (refused by the host) and no session. Its only way out is a MessageChannel bridge whose other end is here.
- *
- * What the bridge offers (window.matchi inside the frame; docs/PLUGIN_SANDBOX.md):
- *   always:      toast(text,color)  info()  close()  storage.get/set/remove/keys (a small private area)
- *   when granted (the file declared it with "// @matchi-needs ..." and the person approved it; the host sends the approved list as p.grant):
- *   at.read      at(command)            only pure AT reads (the same rule as the host's own: __matchiAtIsRead)
- *   router: a,b  router.get(['a','b'])  only these router fields, read-only
- *   shell: CMD   shell(command)         only this exact command, nothing added to it
- *   net: host    (no call)              the frame's own Content-Security-Policy lets it contact https://host
- *   always:      onUninstall(fn)        registers a stop hook. The page runs it, 15 s at most, when the person chooses "Delete and stop".
- *                                       It can use only what was approved for the plugin (the same checks as any other call). Its result is never believed:
- *                                       a scan afterwards decides, and a hook that fails or does not finish keeps the plugin.
- * Every bridge call is checked here against the grant first (early, clear errors), then relayed to the host, which checks the stored approval again
- * on every call (POST /api/plugins/call, sandboxCallError in PluginSandbox.kt), so a bug here or a file changed after the page loaded cannot grant
- * more. Limits, stated plainly: the host cannot tell which page code relays a call, so a trusted plugin (already root) could name a sandboxed one
- * and use that plugin's narrow list; the page's own policy keeps the frame from navigating to another site (frame-src falls back to default-src 'self';
- * seen in Chromium, other browsers may differ); an approved "net:" host is a place data can go; a plugin that has NOT been switched to sandbox
- * is unchanged and still runs with the whole page. */
 const SBX_MAX_MSG=65536,SBX_MAX_TEXT=300,SBX_MAX_FIELDS=20,SBX_STORE_ITEM=32768,SBX_STORE_TOTAL=262144,SBX_STORE_KEYS=100;
 const SBX_HOST_RX=/^[a-z0-9](?:[a-z0-9.-]{0,98}[a-z0-9])?$/;
 function sbxGrants(grant){
@@ -9735,12 +9719,9 @@ async function runSelfTest(onStep){
   }),30000);
 
   add(S7,'Screen Control',()=>toolCheck(ST_TOOLS[5],async()=>{
-    if(!X.rootOk)return R.fail('this tool needs the root shell, which is not working');
-    const r=await stSh('echo "cap=$(command -v screencap || echo MISSING)"; echo "inp=$(command -v input || echo MISSING)"; echo "disp=$(dumpsys power 2>/dev/null | grep -m1 -o \'mWakefulness=[A-Za-z]*\')"');
-    const k=stKV(r.text);
-    const miss=[k.cap==='MISSING'&&'screencap',k.inp==='MISSING'&&'input'].filter(Boolean);
-    if(miss.length)return R.fail('missing system command: '+miss.join(', '));
-    return R.ok('screencap and input available; '+(k.disp||'display state unknown')+'; not run (it only streams while its window is open)');
+    const m=await api('/api/screen/mode');
+    if(m.mode!=='video')return R.fail(m.reason||'video is off','Screen Control needs ADB on port 5555 allowed for MatchiTOOL, HTTPS and a browser with WebCodecs.');
+    return R.ok('video ready (ADB allowed); not run (it only streams while its window is open)');
   }),30000);
 
   /* 8. Firmware inspector */
@@ -10701,6 +10682,7 @@ setInterval(function(){if(!document.hidden)hostPing()},30000);
   'use strict';
   const REFRESH_MS = 30000;
   const WARN = 'Visible to the hotspot';
+  const SHARE = 'MatchiTOOL';
   const str = (v, n) => (typeof v === 'string' ? v : '').slice(0, n || 80);
 
   function norm(j) {
@@ -10718,8 +10700,9 @@ setInterval(function(){if(!document.hidden)hostPing()},30000);
     if (s.want) return { word: 'Restoring', tone: 'wait', note: '' };
     return { word: 'Off', tone: 'off', note: '' };
   }
+  const LABELS = { 'Internal': 'Internal storage', 'External': 'External storage', 'SDCard': 'SD card' };
   function mountRows(s) {
-    return s.mounts.map((m) => ({ name: m.name, text: !m.source ? 'Missing' : m.mounted ? 'Mounted' : 'Not mounted' }));
+    return s.mounts.map((m) => ({ name: LABELS[m.name] || m.name, text: !m.source ? 'Missing' : m.mounted ? 'Mounted' : 'Not mounted' }));
   }
   function act(s, kind, value) {
     const v = !!value;
@@ -10733,44 +10716,78 @@ setInterval(function(){if(!document.hidden)hostPing()},30000);
     if (kind === 'hook') return 'Hook ' + (value ? 'on' : 'off');
     return value ? 'Read-only' : 'Read and write';
   }
-  const H = { norm, statusParts, mountRows, act, doneText, WARN, REFRESH_MS };
+  // Advanced (root bootstrap) word; a is the MatchiAdvanced state.
+  function advWord(a) { return a && a.wait ? 'Starting' : a && a.on ? 'On' : 'Off'; }
+  // Share addresses for a connected device; host falls back to the usual hotspot IP.
+  function addr(host) {
+    const h = /^[0-9]{1,3}([.][0-9]{1,3}){3}$/.test(host || '') ? host : '192.168.0.1', bs = String.fromCharCode(92);
+    return { win: bs + bs + h, smb: 'smb://' + h };
+  }
+  const H = { norm, statusParts, mountRows, act, doneText, advWord, addr, WARN, SHARE, REFRESH_MS };
   if (typeof module !== 'undefined' && module.exports) { module.exports = H; return; }
   if (typeof document === 'undefined') return;
 
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const MODAL = 'accessModal';
   const css = document.createElement('style');
-  css.textContent = '#sambaCard{margin-top:12px;background:#0a1626;border:1px solid var(--bd);border-radius:12px;padding:10px 12px;font-size:12px}' +
-    '#sambaCard .sb-top{display:flex;align-items:center;justify-content:space-between;gap:8px}' +
-    '#sambaCard .sb-title{font-weight:800;font-size:13px}' +
-    '#sambaCard button{min-height:28px;padding:3px 10px;font-size:12px;border-radius:7px}' +
-    '#sambaCard .sb-stat{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;margin-top:6px}' +
-    '#sambaCard .sb-state{display:flex;align-items:center;gap:6px;font-weight:700;font-size:12px;color:var(--mut)}' +
-    '#sambaCard .sb-dot{width:7px;height:7px;border-radius:50%;background:var(--mut);box-shadow:0 0 0 2px rgba(145,165,194,.2)}' +
-    '#sambaCard .sb-state.ok{color:var(--good)}#sambaCard .sb-state.ok .sb-dot{background:var(--good);box-shadow:0 0 0 2px rgba(40,217,154,.22)}' +
-    '#sambaCard .sb-state.bad{color:var(--danger)}#sambaCard .sb-state.bad .sb-dot{background:var(--danger);box-shadow:0 0 0 2px rgba(255,100,124,.22)}' +
-    '#sambaCard .sb-state.wait .sb-dot{background:var(--acc2);box-shadow:0 0 0 2px rgba(85,182,255,.22)}' +
-    '#sambaCard .sb-note1{font-weight:500;font-size:11px;color:var(--mut)}' +
-    '#sambaCard .sb-sw{display:flex;gap:16px;flex-wrap:wrap;margin-top:8px}' +
-    '#sambaCard .sb-rows{margin-top:6px;font-size:11px;color:var(--mut)}#sambaCard .sb-rows div{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-top:1px solid var(--bd)}' +
-    '#sambaCard .sb-warn{font-size:10.5px;color:#f5a524;margin-top:6px;line-height:1.4}';
+  css.textContent = '.ac-line{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;margin-top:6px;font-size:12px;font-weight:700;color:var(--mut)}' +
+    '.ac-line .ac-k{color:var(--fg)}.ac-line .ac-n{font-weight:500;font-size:11px}' +
+    '.ac-dot{width:7px;height:7px;border-radius:50%;background:var(--mut);box-shadow:0 0 0 2px rgba(145,165,194,.2)}' +
+    '.ac-line.ok{color:var(--good)}.ac-line.ok .ac-dot{background:var(--good);box-shadow:0 0 0 2px rgba(40,217,154,.22)}' +
+    '.ac-line.bad{color:var(--danger)}.ac-line.bad .ac-dot{background:var(--danger);box-shadow:0 0 0 2px rgba(255,100,124,.22)}' +
+    '.ac-line.wait .ac-dot{background:var(--acc2);box-shadow:0 0 0 2px rgba(85,182,255,.22)}' +
+    '#accessModal h3.title{font-size:20px!important;margin:0 0 12px!important}' +
+    '#accessModal .ac-h{font-weight:800;font-size:12.5px;margin:9px 0 1px;color:var(--fg)}#accessModal .ac-h:first-of-type{margin-top:0}' +
+    '#accessModal .ac-p{color:var(--mut);font-size:10.5px;line-height:1.4}' +
+    '#accessModal .ac-addr{display:grid;grid-template-columns:auto 1fr;gap:2px 14px;margin:6px 0 2px;padding:7px 10px;font-size:10.5px;background:#102039;border:1px solid var(--bd);border-radius:10px;overflow-x:auto}' +
+    '#accessModal .ac-addr span{white-space:nowrap}#accessModal .ac-addr .l{color:var(--mut)}' +
+    '#accessModal .ac-addr .v{color:var(--acc2);font-family:ui-monospace,Menlo,Consolas,monospace}' +
+    '#accessModal .ac-pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}' +
+    '#accessModal .ac-pill.ac-pill.ac-pill{min-height:34px!important;padding:5px 15px!important;font-size:13px!important;font-weight:700!important;border-radius:11px!important;background:#0f1d33!important;border:1px solid var(--bd)!important;color:var(--fg)!important;box-shadow:none!important}' +
+    '#accessModal .ac-pill.ac-pill.ac-pill[aria-pressed=true]{background:rgba(40,217,154,.14)!important;border-color:var(--good)!important;color:#3be0a8!important}' +
+    '#accessModal .ac-pill.ac-pill.ac-pill.wait{background:rgba(85,182,255,.12)!important;border-color:var(--acc2)!important;color:var(--acc2)!important}' +
+    '#accessModal .ac-pill.ac-pill.ac-pill:disabled{opacity:.6}' +
+    '#accessModal .ac-rows{margin-top:8px;font-size:11px;color:var(--mut)}#accessModal .ac-rows div{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-top:1px solid var(--bd)}' +
+    '#accessModal .ac-warn{display:flex;gap:10px;align-items:flex-start;margin-top:12px;padding:10px 12px;border:1px solid rgba(245,165,36,.4);border-radius:11px;background:rgba(245,165,36,.07);color:#f5a524;line-height:1.5}' +
+    '#accessModal .ac-warn svg{flex:none;width:16px;height:16px;margin-top:2px}';
   document.head.appendChild(css);
 
-  let box = null, stBox = null, swBox = null, rows = null, warn = null, swOn = null, swRo = null, swHook = null, timer = 0, busy = false, loaded = false, pend = null, cur = norm(null);
+  const NS = 'http://www.w3.org/2000/svg';
+  function warnIcon() {
+    const svg = document.createElementNS(NS, 'svg');
+    for (const [n, v] of [['viewBox', '0 0 24 24'], ['fill', 'none'], ['stroke', 'currentColor'], ['stroke-width', '2'], ['stroke-linecap', 'round'], ['stroke-linejoin', 'round'], ['aria-hidden', 'true']]) svg.setAttribute(n, v);
+    for (const d of ['M12 4 21 19H3Z', 'M12 10v4', 'M12 16.6v.1']) { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); svg.appendChild(p); }
+    return svg;
+  }
+
+  let timer = 0, busy = false, pend = null, cur = norm(null);
+  let ui = null; // modal parts while it is open
+  const adv = () => (window.MatchiAdvanced ? window.MatchiAdvanced.get() : { on: false, wait: false });
+
+  function line(host, tone, key, word, note) {
+    host.textContent = ''; host.className = 'ac-line ' + tone;
+    host.appendChild(el('span', 'ac-dot')); host.appendChild(el('span', 'ac-k', key)); host.appendChild(el('span', '', word));
+    if (note) host.appendChild(el('span', 'ac-n', note));
+  }
+  function paint() {
+    const s = cur, p = statusParts(s), a = adv();
+    if (!ui) return;
+    ui.pills.on.setAttribute('aria-pressed', String(s.on));
+    ui.pills.ro.setAttribute('aria-pressed', String(s.ro));
+    ui.pills.hook.setAttribute('aria-pressed', String(s.hook));
+    ui.pills.adv.setAttribute('aria-pressed', String(!!(a.on || a.wait)));
+    ui.pills.adv.classList.toggle('wait', !!a.wait && !a.on);
+    line(ui.stat, p.tone, 'Shares', p.word, p.note);
+    ui.rows.textContent = '';
+    if (s.on) for (const r of mountRows(s)) { const d = el('div'); d.appendChild(el('span', '', r.name)); d.appendChild(el('span', '', r.text)); ui.rows.appendChild(d); }
+  }
   function draw(s) {
     if (s.on) pend = null; else if (pend !== null) s.ro = pend;
-    cur = s;
-    const p = statusParts(s);
-    stBox.textContent = '';
-    const line = el('div', 'sb-state ' + p.tone); line.appendChild(el('span', 'sb-dot')); line.appendChild(el('span', '', p.word));
-    stBox.appendChild(line);
-    if (p.note) stBox.appendChild(el('span', 'sb-note1', p.note));
-    swOn.update(s.on); swRo.update(s.ro); swHook.update(s.hook);
-    rows.textContent = '';
-    for (const r of mountRows(s)) { const d = el('div'); d.appendChild(el('span', '', r.name)); d.appendChild(el('span', '', r.text)); rows.appendChild(d); }
-    warn.textContent = s.warn;
+    cur = s; paint();
   }
   async function load(quiet) {
-    try { draw(norm(await api('/api/samba/status', { quiet: true }))); loaded = true; } catch (e) { if (!quiet) createToast('Shares: ' + String((e && e.message) || e).slice(0, 100), 'red'); }
+    try { draw(norm(await api('/api/samba/status', { quiet: true }))); } catch (e) { if (!quiet) createToast('Shares: ' + String((e && e.message) || e).slice(0, 100), 'red'); }
+    if (window.MatchiAdvanced) window.MatchiAdvanced.load(true);
   }
   async function send(kind, value) {
     if (busy) { draw(cur); return; }
@@ -10783,30 +10800,107 @@ setInterval(function(){if(!document.hidden)hostPing()},30000);
     } catch (e) { createToast(String((e && e.message) || e).slice(0, 120), 'red'); load(true); }
     finally { busy = false; }
   }
-  function arm() { clearTimeout(timer); timer = setTimeout(() => { if (!document.hidden && box.offsetParent !== null) load(true); arm(); }, REFRESH_MS); }
-  function mount() {
-    const home = document.getElementById('home'); if (!home || document.getElementById('sambaCard')) return;
-    box = el('div'); box.id = 'sambaCard';
-    const top = el('div', 'sb-top'); top.appendChild(el('span', 'sb-title', 'Shares'));
-    const rf = el('button', '', 'Refresh'); rf.type = 'button'; top.appendChild(rf);
-    stBox = el('div', 'sb-stat'); const st0 = el('div', 'sb-state wait'); st0.appendChild(el('span', 'sb-dot')); st0.appendChild(el('span', '', 'Loading')); stBox.appendChild(st0);
-    swOn = createSwitch({ text: 'On', value: false, onChange: (v) => send('on', v) });
-    swRo = createSwitch({ text: 'Read-only', value: true, onChange: (v) => send('ro', v) });
-    swHook = createSwitch({ text: 'Hook', value: false, onChange: (v) => send('hook', v) });
-    swBox = el('div', 'sb-sw'); swBox.appendChild(swOn); swBox.appendChild(swRo); swBox.appendChild(swHook);
-    rows = el('div', 'sb-rows'); warn = el('div', 'sb-warn', WARN);
-    box.appendChild(top); box.appendChild(stBox); box.appendChild(swBox); box.appendChild(rows); box.appendChild(warn); home.appendChild(box);
-    const place = () => { const g = document.getElementById('guardCard') || document.getElementById('dash_radio'); if (g && g.parentNode === home && g.nextElementSibling !== box) g.after(box); };
-    place();
-    try { new MutationObserver(place).observe(home, { childList: true }); } catch (e) { setTimeout(place, 1500); setTimeout(place, 5000); }
-    rf.onclick = () => load(false);
-    load(true); arm();
-    const first = setInterval(() => { if (loaded) clearInterval(first); else if (!document.hidden && box.offsetParent !== null) load(true); }, 3000);
+  // refresh only while the modal is open
+  function arm() { clearTimeout(timer); timer = setTimeout(() => { if (!ui) return; if (!document.hidden) load(true); arm(); }, REFRESH_MS); }
+
+  function section(parent, title, text) { parent.appendChild(el('div', 'ac-h', title)); parent.appendChild(el('div', 'ac-p', text)); }
+  function pill(label, onClick) {
+    const b = el('button', 'ac-pill', label); b.type = 'button'; b.setAttribute('aria-pressed', 'false');
+    b.onclick = () => onClick(b.getAttribute('aria-pressed') !== 'true');
+    return b;
   }
-  window.addEventListener('load', () => { if (typeof TOKEN === 'string' && typeof api === 'function') setTimeout(mount, 900); });
+  function openModal() {
+    createModal({ name: MODAL, title: 'Access', maxWidth: '460px', showConfirm: false, onClose: () => { ui = null; clearTimeout(timer); return true; }, content: '' });
+    const body = document.querySelector('#' + MODAL + ' .content'); if (!body) return;
+    const a = addr(location.hostname);
+    section(body, 'Shares', "Lets devices on the hotspot open this device's storage. On a connected device, go to:");
+    const ad = el('div', 'ac-addr');
+    for (const [l, v] of [['Windows', a.win], ['Android, Mac, Linux', a.smb]]) { ad.appendChild(el('span', 'l', l)); ad.appendChild(el('span', 'v', v)); }
+    body.appendChild(ad);
+    section(body, 'Read-only', 'On: others can only view and copy files. Off: they can also edit and delete.');
+    section(body, 'Hook', 'Mounts the folders again each time Samba starts.');
+    section(body, 'Advanced', 'Gives MatchiTOOL root when there is no Magisk. Works only on some firmware.');
+    const pills = { on: pill('Shares', (v) => send('on', v)), ro: pill('Read-only', (v) => send('ro', v)), hook: pill('Hook', (v) => send('hook', v)), adv: pill('Advanced', (v) => { if (window.MatchiAdvanced) window.MatchiAdvanced.send(v); }) };
+    const row = el('div', 'ac-pills'); for (const k of ['on', 'ro', 'hook', 'adv']) row.appendChild(pills[k]);
+    body.appendChild(row);
+    const stat = el('div', 'ac-line off'), rows = el('div', 'ac-rows');
+    body.appendChild(stat); body.appendChild(rows);
+    const warn = el('div', 'ac-warn'); warn.appendChild(warnIcon());
+    const wt = el('div'); wt.appendChild(el('div', '', 'Shares are visible to the hotspot. Needs root.')); wt.appendChild(el('div', '', 'Advanced opens a root channel without Magisk.'));
+    warn.appendChild(wt); body.appendChild(warn);
+    ui = { pills, stat, rows };
+    showModal('#' + MODAL); paint(); load(true); arm();
+  }
+
+  // Access button goes in the Home button grid, after the other buttons.
+  function mount() {
+    const host = document.querySelector('.actions-buttons'); if (!host || document.getElementById('accessBtn')) return;
+    const b = el('button', '', 'Access'); b.id = 'accessBtn'; b.type = 'button'; b.onclick = openModal;
+    host.appendChild(b);
+    // other scripts add their buttons later: keep Access last
+    try { new MutationObserver(() => { if (host.lastElementChild !== b) host.appendChild(b); }).observe(host, { childList: true }); } catch (e) { /* stays where it landed */ }
+    if (window.MatchiAdvanced) window.MatchiAdvanced.subscribe(paint);
+  }
+  // Mount at once so the button is there on the first paint. The old load + 1.5 s delay made it pop in late after every reload.
+  // Late buttons from other scripts are handled by the observer in mount(), which keeps Access last.
+  const boot = () => { if (typeof api === 'function') mount(); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+  window.addEventListener('load', boot); // safety net: mount() ignores a second call
 })();
 
 /* @end-include web-src/samba-ui.js */
+/* @include web-src/root-advanced.js */
+(function () {
+  'use strict';
+  // Advanced (root bootstrap) logic only. The Access card in samba-ui.js draws it.
+  // State: on = socket is up; wait = staged, socket not up yet (shown as "Starting").
+  let st = { on: false, wait: false, granted: false, manager: '' }, subs = [], busy = false, pollTimer = 0;
+  const emit = () => { for (const f of subs) { try { f(st); } catch (e) { /* a bad listener must not stop the rest */ } } };
+  function put(s, wait) {
+    st = { on: !!(s && s.sambaBootstrapActive), wait: !!wait, granted: !!(s && s.granted), manager: String((s && s.manager) || '').slice(0, 24) };
+    emit();
+  }
+  async function load(quiet) {
+    try { put(await api('/api/root/status', { quiet: true })); }
+    catch (e) { if (!quiet) createToast('Advanced: ' + String((e && e.message) || e).slice(0, 100), 'red'); }
+  }
+
+  function pollUntilActive() {
+    clearTimeout(pollTimer);
+    let tries = 0, warned = false;
+    const tick = async () => {
+      tries++;
+      try {
+        const s = await api('/api/root/status', { quiet: true });
+        if (s && s.sambaBootstrapActive) { put(s); createToast('Root bootstrap is now active.', 'green'); return; }
+      } catch (e) { /* quiet: keep polling */ }
+      if (!st.wait) return;
+      if (tries === 30 && !warned) {
+        warned = true;
+        createToast('Still starting. This can take longer right after a reboot. It will flip on by itself once ready.', 'orange');
+      }
+      pollTimer = setTimeout(tick, tries < 30 ? 3000 : 15000);
+    };
+    pollTimer = setTimeout(tick, 3000);
+  }
+
+  async function send(value) {
+    if (busy) { emit(); return; }
+    busy = true;
+    try {
+      const r = await api('/api/root/samba-bootstrap', { method: 'POST', body: JSON.stringify({ enable: value }) });
+      // staged ok but the root socket isn't up yet: keep it on as "Starting"
+      if (value && r.ok && !r.active) { put({ sambaBootstrapActive: false }, true); pollUntilActive(); }
+      else { put({ sambaBootstrapActive: r.active }); clearTimeout(pollTimer); }
+      createToast(String(r.message || '').slice(0, 160), r.ok ? 'green' : 'red');
+    } catch (e) { createToast(String((e && e.message) || e).slice(0, 120), 'red'); load(true); }
+    finally { busy = false; }
+  }
+
+  window.MatchiAdvanced = { get: () => st, load, send, subscribe: (f) => { if (typeof f === 'function') subs.push(f); } };
+})();
+
+/* @end-include web-src/root-advanced.js */
 /* @include web-src/cmd-card.js */
 (function () {
   'use strict';

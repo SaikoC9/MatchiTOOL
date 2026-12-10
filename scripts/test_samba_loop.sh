@@ -57,5 +57,10 @@ chk "stale pid: loop starts" "$([ "$(cnt)" -gt "$reset_ran" ] && echo y || echo 
 cp "$w/pid" "$w/pid.new"; chk "stale pid replaced" "$([ "$(cat "$w/pid.new")" != 999999 ] && echo y || echo n)" "y"
 kill "$(cat "$w/pid")"
 
+reset; sh "$w/matchi_samba.sh" run & old=$!
+sleep 1; echo 4242 > "$w/pid"; kill "$old"; wait "$old" 2>/dev/null
+chk "old loop keeps a newer pid file" "$(cat "$w/pid" 2>/dev/null)" "4242"
+rm -f "$w/pid"
+
 ok_n=$(grep -c eval "$w/matchi_samba.sh"); chk "no eval" "$ok_n" "0"
 [ $fail -eq 0 ] && echo "all pass" || { echo "FAILED"; exit 1; }

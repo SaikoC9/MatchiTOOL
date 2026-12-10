@@ -21,6 +21,19 @@ class HostService : Service() {
     private var lanTicks = 0                      // same: only that task
     private val workers: ScheduledExecutorService by lazy { Executors.newScheduledThreadPool(4) }
 
+    // catches power-menu reboot; /api/shell's own reboot path is handled in WebRoutesRoot.kt
+    private var shutdownReceiver: android.content.BroadcastReceiver? = null
+    private fun registerShutdownReceiver() {
+        if (shutdownReceiver != null) return
+        val r = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                try { SaikoRoot.unlockBeforeShutdown(applicationContext) } catch (e: Exception) { Quiet.note("HostService.shutdownReceiver", e) }
+            }
+        }
+        shutdownReceiver = r
+        registerReceiver(r, android.content.IntentFilter(Intent.ACTION_SHUTDOWN))
+    }
+
     override fun onStartCommand(i: Intent?, f: Int, id: Int): Int {
         LogCatcher.initialize(applicationContext)
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -39,6 +52,7 @@ class HostService : Service() {
         }
 
         if (initialized.compareAndSet(false, true)) {
+            registerShutdownReceiver()
             workers.execute { startWebHost() }
             val notificationHidden = AtomicBoolean(false)
             for (delay in longArrayOf(6, 45, 120)) {
@@ -101,6 +115,9 @@ class HostService : Service() {
                     }
                 } catch (e: Exception) { LogCatcher.log("WARNING", "HostService", "LAN interface watch failed: ${e.message}") }
             }, 45, 45, TimeUnit.SECONDS)
+            workers.scheduleWithFixedDelay({
+                try { SaikoRoot.rearm(applicationContext) } catch (e: Exception) { LogCatcher.log("WARNING", "HostService", "Root bootstrap re-arm failed: ${e.message}") }
+            }, 20, 30, TimeUnit.SECONDS)
             try { WifiAutoLoop.sync(applicationContext) } catch (e: Exception) { LogCatcher.log("WARNING", "HostService", "Wi-Fi auto switch start failed: ${e.message}") }
             try { SpeedLimitLoop.sync(applicationContext) } catch (e: Exception) { LogCatcher.log("WARNING", "HostService", "Speed limit loop start failed: ${e.message}") }
             workers.scheduleWithFixedDelay({
@@ -201,6 +218,7 @@ class HostService : Service() {
     }
 
     private fun sambaBoot() {
+        try { SaikoRoot.rearm(this) } catch (e: Exception) { Quiet.note("HostService.sambaBoot", e) }
         if (Prefs.hookOn(this)) {
             val h = SambaHook.reapply(true, HookAsset.body(this), HookAsset.loopBody(this)) { RootShell.run(this, it, 60_000L) }
             LogCatcher.log("INFO", "HostService", "Hook boot: ${if (h?.ok == true) "ok" else h?.error}")
@@ -224,6 +242,9 @@ class HostService : Service() {
     override fun onDestroy() {
         destroyed = true
         Tls.ready = false
+        try { shutdownReceiver?.let { unregisterReceiver(it) } } catch (e: Exception) { Quiet.note("HostService.shutdownReceiver.unregister", e) }
+        shutdownReceiver = null
+        try { SaikoRoot.unlockBeforeShutdown(applicationContext) } catch (e: Exception) { Quiet.note("HostService.onDestroy.unlockBeforeShutdown", e) }
         try { workers.shutdownNow() } catch (e: Exception) { Quiet.note("HostService.onDestroy", e) }
         try { WifiAutoLoop.shutdown() } catch (e: Exception) { Quiet.note("HostService.onDestroy", e) }
         try { SpeedLimitLoop.stop() } catch (e: Exception) { Quiet.note("HostService.onDestroy", e) }
@@ -231,6 +252,10 @@ class HostService : Service() {
         host = null
         if (h != null) Thread({ stopQuietly(h) }, "host-stop").apply { isDaemon = true }.start()
         try { stopLiveHub() } catch (e: Exception) { Quiet.note("HostService.liveHub", e) }
+        try {
+            val video = Thread { try { ScreenVideoHub.shutdown(applicationContext) } catch (e: Exception) { Quiet.note("HostService.screenVideo", e) } }
+            video.isDaemon = true; video.start(); video.join(3000)
+        } catch (e: Exception) { Quiet.note("HostService.onDestroy", e) }
         try {
             val closer = Thread { try { HostControl.closeLanFirewall(applicationContext) } catch (e: Exception) { Quiet.note("HostService.closeFirewall", e) } }
             closer.isDaemon = true; closer.start(); closer.join(3000)

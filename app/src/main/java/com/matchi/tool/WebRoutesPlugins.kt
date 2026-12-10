@@ -221,7 +221,7 @@ internal fun WebServer.routePlugins(s: Req, uri: String): Reply? = when {
                     .put("added", JSONArray(added.map { describeCap(it) })))
         }
         auditShell(s.remoteIpAddress ?: "?", name + "\n" + code, "plugin-upload")
-        target.writeText(code)
+        AtomicWrite.write(target, newBytes)
         Prefs.setPluginRecord(ctx, name, PluginRecord(newSha, caps))
         Reaper.scheduleSnapshot(ctx)
         if (req.has("title")) Prefs.setPluginTitle(ctx, name, cleanPluginTitle(req.optString("title")).ifBlank { null })

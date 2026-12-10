@@ -1,95 +1,10 @@
 package com.matchi.tool
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.util.Base64
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
-import java.io.File
 
 object ScreenCapture {
-    class Frame(val jpeg: ByteArray, val width: Int, val height: Int, val srcHash: Long = 0L)
-
-    private val lock = Any()
     private fun q(s: String) = "'" + s.replace("'", "'\\''") + "'"
-
-    fun frame(ctx: Context, scalePct: Int, quality: Int): Frame =
-        frameIfChanged(ctx, scalePct, quality, null) ?: throw IllegalStateException("screenshot unchanged")
-
-    fun frameIfChanged(ctx: Context, scalePct: Int, quality: Int, previousHash: Long?): Frame? {
-        val scale = scalePct.coerceIn(15, 100)
-        val qual = quality.coerceIn(20, 90)
-        return synchronized(lock) {
-            val dir = ctx.cacheDir
-            val file = File(dir, "screen.png")
-            val uid = ctx.applicationInfo.uid
-            val script = """
-                F=${q(file.absolutePath)}
-                D=${q(dir.absolutePath)}
-                rm -f "§F"
-                screencap -p "§F" 2>&1 || exit 1
-                chown $uid:$uid "§F" 2>/dev/null
-                chmod 600 "§F" 2>/dev/null
-                chcon --reference="§D" "§F" 2>/dev/null
-                exit 0
-            """.trimIndent().replace('§', '$')
-            val r = RootShell.run(ctx, script, 15_000)
-            if (!r.success) {
-                throw IllegalStateException("screencap failed (is the display off? press Wake): " + r.content.take(200))
-            }
-            val png = readPng(ctx, file)
-            try { file.delete() } catch (e: Exception) { Quiet.note("ScreenCapture.frameIfChanged", e) }
-            val crc = java.util.zip.CRC32().also { it.update(png, 0, png.size) }.value
-            if (previousHash != null && previousHash == crc) null
-            else encode(png, scale, qual, crc)
-        }
-    }
-
-    private fun readPng(ctx: Context, file: File): ByteArray {
-        try {
-            val b = file.readBytes()
-            if (b.isNotEmpty()) return b
-        } catch (e: Exception) { Quiet.note("ScreenCapture.readPng", e) }
-        val path = file.absolutePath
-        val size = RootShell.run(ctx, "stat -c %s ${q(path)}", 5_000).content.trim().toLongOrNull()
-            ?: throw IllegalStateException("screenshot file missing")
-        if (size <= 0L || size > 40_000_000L) throw IllegalStateException("screenshot has an odd size ($size bytes)")
-        val chunk = 393_216L
-        val out = ByteArrayOutputStream(size.toInt())
-        var i = 0L
-        while (i * chunk < size) {
-            val r = RootShell.run(ctx, "dd if=${q(path)} bs=$chunk skip=$i count=1 2>/dev/null | base64 -w 0", 15_000)
-            if (!r.success || r.content.isBlank()) throw IllegalStateException("cannot read the screenshot through root")
-            out.write(Base64.decode(r.content.trim(), Base64.DEFAULT))
-            i++
-        }
-        return out.toByteArray()
-    }
-
-    private fun encode(png: ByteArray, scalePct: Int, quality: Int, srcHash: Long): Frame {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(png, 0, png.size, bounds)
-        val w = bounds.outWidth
-        val h = bounds.outHeight
-        if (w <= 0 || h <= 0) throw IllegalStateException("screenshot could not be decoded")
-
-        val target = scalePct / 100.0
-        var sample = 1
-        while (1.0 / (sample * 2) >= target) sample *= 2
-        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-        val decoded = BitmapFactory.decodeByteArray(png, 0, png.size, opts)
-            ?: throw IllegalStateException("screenshot could not be decoded")
-        val tw = (w * target).toInt().coerceAtLeast(1)
-        val th = (h * target).toInt().coerceAtLeast(1)
-        val bmp = if (decoded.width == tw && decoded.height == th) decoded
-                  else Bitmap.createScaledBitmap(decoded, tw, th, true)
-        if (bmp !== decoded) decoded.recycle()
-        val out = ByteArrayOutputStream(64 * 1024)
-        bmp.compress(Bitmap.CompressFormat.JPEG, quality, out)
-        bmp.recycle()
-        return Frame(out.toByteArray(), w, h, srcHash)
-    }
 
     private fun coord(o: JSONObject, k: String): Int {
         val v = o.optInt(k, -1)
@@ -128,8 +43,9 @@ object ScreenCapture {
             "wake" -> "input keyevent 224; wm dismiss-keyguard 2>/dev/null; true"
             else -> throw IllegalArgumentException("unsupported input type: $type")
         }
-        val r = RootShell.run(ctx, script, 10_000)
-        ScreenStreamer.kick()
+        val viaAdb = RootShell.inMatchiUserMode()
+        var r = if (viaAdb) ScreenAdb.run(ctx.filesDir, script, 10_000) else RootShell.run(ctx, script, 10_000)
+        if (!viaAdb && !r.success && RootShell.matchiUserMode(r)) r = ScreenAdb.run(ctx.filesDir, script, 10_000)
         return r
     }
 }

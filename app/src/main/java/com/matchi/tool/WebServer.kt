@@ -11,7 +11,7 @@ import android.util.Xml
 import java.security.MessageDigest
 
 class WebServer(internal val ctx: Context) {
-    internal val pluginDir = File(ctx.filesDir, "plugins").apply { mkdirs() }
+    internal val pluginDir = File(ctx.filesDir, "plugins").apply { mkdirs(); AtomicWrite.cleanStale(this) }
     internal val nameRx = Regex("^[A-Za-z0-9._-]{1,80}\\.(js|html)$")
     internal val uploadDir = File(ctx.filesDir, "uploads").apply { mkdirs() }
     internal val traceStore = PluginTraceStore(File(ctx.filesDir, "plugin_trace"))

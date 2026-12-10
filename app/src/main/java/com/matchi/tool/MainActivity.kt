@@ -294,12 +294,12 @@ class MainActivity : Activity() {
                 if (!visible || isFinishing) return@runOnUiThread
                 hostPill.set(if (up) "Host running" else "Host stopped", if (up) Ui.ok else Ui.bad)
                 Prefs.setUserMode(this, !root.granted)
-                rootBadge.text = if (root.granted) "Granted" else "Not granted"
-                setBadge(rootBadge, if (root.granted) Ui.ok else Ui.bad)
+                rootBadge.text = if (root.granted) "Granted" else "User mode"
+                setBadge(rootBadge, if (root.granted) Ui.ok else Ui.blueLight)
                 rootSub.text = if (root.granted) {
-                    "${root.managerHint} · UID 0 · Tap to re-check"
+                    (if (root.managerHint.startsWith("Samba")) "Advanced" else root.managerHint) + " · UID 0 · Tap to re-check"
                 } else {
-                    root.detail.take(100) + " · Tap to retry"
+                    "No root · Tap to retry"
                 }
                 if (!root.granted) askPrompts()
             }

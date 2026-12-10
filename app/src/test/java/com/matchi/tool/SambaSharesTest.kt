@@ -107,6 +107,46 @@ class SambaSharesTest {
         assertFalse(SambaShares.apply(stockNoGuest, true, true, here).text!!.contains("guest ok"))
     }
 
+    @Test fun guestInAnotherShareIsIgnored() {
+        val conf = "[global]\n    workgroup = SAMBA\n\n[docs]\n    path = /tmp\n\n[other]\n    path = /tmp\n    guest ok = yes\n"
+        assertFalse(SambaShares.guestAllowed(conf))
+        assertFalse(SambaShares.apply(conf, true, true, here).text!!.substringAfter(SambaShares.BEGIN).contains("guest ok"))
+    }
+
+    @Test fun globalGuestIsTheDefaultForTheStockShare() {
+        val conf = "[global]\n    guest ok = yes\n\n[docs]\n    path = /tmp\n"
+        assertTrue(SambaShares.guestAllowed(conf))
+    }
+
+    @Test fun stockShareSettingBeatsTheGlobalDefault() {
+        val conf = "[global]\n    guest ok = yes\n\n[docs]\n    path = /tmp\n    guest ok = no\n"
+        assertFalse(SambaShares.guestAllowed(conf))
+    }
+
+    @Test fun guestParsingIgnoresCaseSpacingAndComments() {
+        val on = "[GLOBAL]\n\n[F50]\n    # guest ok = no\n    Guest   OK = Yes\n"
+        assertTrue(SambaShares.guestAllowed(on))
+        val commented = "[global]\n\n[docs]\n    ; guest ok = yes\n    # public = yes\n"
+        assertFalse(SambaShares.guestAllowed(commented))
+        assertTrue(SambaShares.guestAllowed("[global]\n\n[docs]\n    public = true\n"))
+    }
+
+    @Test fun lastGuestLineInTheStockShareWins() {
+        val conf = "[global]\n\n[docs]\n    guest ok = yes\n    guest ok = no\n"
+        assertFalse(SambaShares.guestAllowed(conf))
+    }
+
+    @Test fun printerSectionsAreNotTheStockShare() {
+        val conf = "[global]\n\n[printers]\n    guest ok = yes\n\n[docs]\n    path = /tmp\n"
+        assertFalse(SambaShares.guestAllowed(conf))
+    }
+
+    @Test fun missingSectionsOrDirectivesMeanNoGuest() {
+        assertFalse(SambaShares.guestAllowed(""))
+        assertFalse(SambaShares.guestAllowed("guest ok = yes\n"))
+        assertFalse(SambaShares.guestAllowed("[global]\n    workgroup = X\n"))
+    }
+
     @Test fun ourOwnGuestLineDoesNotCountAsStock() {
         val on = SambaShares.apply(stock, true, true, here).text!!
         assertFalse(SambaShares.guestAllowed(SambaShares.apply(stockNoGuest, true, true, here).text!!))
@@ -116,9 +156,9 @@ class SambaSharesTest {
     @Test fun sourcesAreTheFixedList() {
         assertEquals(
             listOf(
-                "/sdcard/DCIM" to "/data/SAMBA_SHARE/机内存储",
-                "/mnt/media_rw" to "/data/SAMBA_SHARE/外部存储",
-                "/storage/sdcard0" to "/data/SAMBA_SHARE/SD卡"
+                "/sdcard/DCIM" to "/data/SAMBA_SHARE/Internal",
+                "/mnt/media_rw" to "/data/SAMBA_SHARE/External",
+                "/storage/sdcard0" to "/data/SAMBA_SHARE/SDCard"
             ),
             SambaShares.SOURCES.map { it.src to it.dir }
         )
@@ -266,13 +306,13 @@ class SambaSharesTest {
     }
 
     @Test fun statusParsesAF50Output() {
-        val out = "uid=0\nsmbd=1\nchecker=0\nconf=1\nlocked=1\nblock=1\nm|/data/SAMBA_SHARE/机内存储|1|1|1\nm|/data/SAMBA_SHARE/外部存储|0|0|0\nm|/data/SAMBA_SHARE/SD卡|1|1|1\n"
+        val out = "uid=0\nsmbd=1\nchecker=0\nconf=1\nlocked=1\nblock=1\nm|/data/SAMBA_SHARE/Internal|1|1|1\nm|/data/SAMBA_SHARE/External|0|0|0\nm|/data/SAMBA_SHARE/SDCard|1|1|1\n"
         val s = SambaShares.parse(out)
         assertTrue(s.root && s.smbd && s.conf && s.locked)
         assertFalse(s.checker)
         assertEquals(1, s.block)
         assertEquals(3, s.mounts.size)
-        assertEquals(SambaShares.Mount("/data/SAMBA_SHARE/机内存储", true, true, true), s.mounts[0])
+        assertEquals(SambaShares.Mount("/data/SAMBA_SHARE/Internal", true, true, true), s.mounts[0])
         assertFalse(s.mounts[1].source)
         assertTrue(SambaShares.isOn(s))
         assertNull(SambaShares.reason(s, false))

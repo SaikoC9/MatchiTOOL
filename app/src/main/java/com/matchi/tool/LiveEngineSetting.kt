@@ -13,6 +13,13 @@ object LiveEngineSetting {
         return BinaryGuard.verdict(LiveEngine.BINARY, BinaryGuard.hashFile(File(c.filesDir, LiveEngine.BINARY))) == BinaryGuard.Verdict.OK
     }
 
+    /** The root socket path when something is listening on it, else null (then su is used). */
+    fun socketPath(): String? {
+        val c = app ?: return null
+        if (!SaikoRoot.isActive(c)) return null
+        return SaikoRoot.socketFile(c).absolutePath
+    }
+
     fun binaryPath(): String? {
         val c = app ?: return null
         val on = Prefs.liveBinary(c)

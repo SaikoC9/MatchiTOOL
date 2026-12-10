@@ -26,6 +26,18 @@ class PluginIntegrityTest {
         assertTrue(pluginCaps("api('/api/user_shell')", emptyList()).isEmpty())
     }
 
+    @Test fun matchiRootCounts() {
+        assertEquals(listOf("root"), pluginCaps("matchi.root('id')", emptyList()))
+        assertTrue(pluginCaps("matchi.rootless()", emptyList()).isEmpty())
+        assertTrue(pluginCaps("xmatchi.root2", emptyList()).isEmpty())
+    }
+
+    @Test fun updateAddingMatchiRootIsReported() {
+        val v1 = "// @matchi-name U5 Probe\nconsole.log(1);\n"
+        val v2 = v1 + "matchi.root('id');\n"
+        assertEquals(listOf("root"), addedCaps(pluginCaps(v1, emptyList()), pluginCaps(v2, emptyList())))
+    }
+
     @Test fun hostsAreSortedAndDistinct() {
         assertEquals(listOf("host:a.com", "host:b.com"), pluginCaps("x", listOf("b.com", "a.com", "B.com")))
     }

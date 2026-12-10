@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# MATCHI_LOGD_VERSION=7
+# MATCHI_LOGD_VERSION=11
 
 D=${MATCHI_DIR:-/data/local/matchitool}
 L=$D/bootlogs
@@ -43,7 +43,10 @@ OLDPID=$(cat "$L/logd.pid" 2>/dev/null)
 if [ -n "$OLDPID" ] && is_logd "$OLDPID"; then exit 0; fi
 echo $$ > "$L/logd.pid"
 
-note() { echo "$(date '+%F %T') $*" >> "$L/events.log" 2>/dev/null; }
+# note: events.log is a file and cannot be written on a full disk, so every note
+# also goes to the logcat ring buffer (tag MatchiLogd), which survives ENOSPC.
+note() { echo "$(date '+%F %T') $*" >> "$L/events.log" 2>/dev/null; log -p i -t MatchiLogd "$*" 2>/dev/null; }
+STEP=init; CLEAN=0
 VER=$(sed -n 's/^# MATCHI_LOGD_VERSION=//p' "$SELF" 2>/dev/null | head -n 1)
 STARTED=$(date '+%F %T')
 LC_RESTARTS=0; DM_RESTARTS=0; LAST_RESTART=-
@@ -59,8 +62,13 @@ thermal_zones() {
   done
   echo
 }
-note "capture started (script v${VER:-?}, pid $$, ${FILES} x ${FILE_KB} KB per source)"
+note "capture started (script v${VER:-?}, pid $$, ppid $PPID, ${FILES} x ${FILE_KB} KB per source)"
 [ -n "$OLDPID" ] && note "logd.pid held $OLDPID, which is not a running copy of this script: ignored"
+# .paused only means something while a running copy holds LOW_SPACE=1. One left by a
+# copy that died (or by a reboot) while paused would keep both loops idle forever,
+# because a fresh copy starts with LOW_SPACE=0 and never reaches the resume branch.
+# If space is still low, the first tick pauses again.
+if [ -f "$L/.paused" ]; then rm -f "$L/.paused"; note "stale .paused from an earlier copy removed at start"; fi
 
 {
   echo "started=$STARTED"
@@ -81,8 +89,13 @@ note "capture started (script v${VER:-?}, pid $$, ${FILES} x ${FILE_KB} KB per s
   ls -1 /data/adb/service.d /data/adb/post-fs-data.d 2>/dev/null | head -n 40
 } > "$L/context.txt" 2>/dev/null
 
+# A copy that ends without cleanup() (crash, SIGKILL cannot be caught, a failing
+# builtin) leaves a note saying which step it was in.
+on_exit() { rc=$?; [ "$CLEAN" = 1 ] || note "capture script exiting without cleanup: rc=$rc step=$STEP"; }
+trap on_exit EXIT
 kids=""
 fill_app_version() {
+  trap - EXIT
   n=0
   while [ $n -lt 60 ]; do
     v=$(dumpsys package com.matchi.tool 2>/dev/null | sed -n 's/^ *versionName=//p' | head -n 1)
@@ -95,12 +108,21 @@ fill_app_version() {
   sed -i "s/^app=pending/app=unknown (package service not ready after 5 min)/" "$L/context.txt" 2>/dev/null
 }
 fill_app_version & kids="$kids $!"
-cleanup() { for p in $kids; do kill "$p" 2>/dev/null; done; for f in "$L"/.cap.*; do [ -f "$f" ] && kill "$(cat "$f")" 2>/dev/null; done; rm -f "$L"/.cap.* "$L/logd.pid"; note "capture stopped"; exit 0; }
-trap cleanup TERM INT HUP
+# On a signal, list who is around (the sender is not known to a shell script, but the
+# parent and the other root shells alive at that moment narrow it down).
+snapshot() { ps -A -o PID,PPID,ARGS 2>/dev/null | grep -v grep | grep -E 'matchi_logd|logcat|dmesg|su -c| su$|sh -c|\.sh' | head -n 15 | while IFS= read -r l; do note "  ps: $l"; done; }
+# TERM on one of this script's own subshells makes Android's sh signal the whole process
+# group, this script included (seen on the F50). Those get KILL; logcat and dmesg get TERM.
+stop_cap() { case $(cat /proc/$1/cmdline 2>/dev/null | tr '\0' ' ') in *matchi_logd.sh*) kill -9 "$1" 2>/dev/null;; *) kill "$1" 2>/dev/null;; esac; }
+cleanup() { CLEAN=1; note "signal $1 received (step=$STEP, pid $$, ppid $PPID)"; snapshot; for p in $kids; do kill "$p" 2>/dev/null; done; for f in "$L"/.cap.*; do [ -f "$f" ] && stop_cap "$(cat "$f")"; done; rm -f "$L"/.cap.* "$L/logd.pid"; note "capture stopped"; exit 0; }
+trap 'cleanup TERM' TERM
+trap 'cleanup INT' INT
+trap 'cleanup HUP' HUP
 
 free_mb() { df -k /data 2>/dev/null | tail -n 1 | awk '{ print int($4/1024) }' 2>/dev/null; }
 
 logcat_loop() {
+  trap - EXIT
   back=2; try=0
   while :; do
     if [ -f "$L/.paused" ]; then sleep 10 & wait $!; continue; fi
@@ -153,6 +175,7 @@ kernel_src() {
   esac
 }
 dmesg_loop() {
+  trap - EXIT
   back=2; try=0
   while :; do
     if [ -f "$L/.paused" ]; then sleep 10 & wait $!; continue; fi
@@ -206,13 +229,14 @@ collect_extras() {
     } > "$L/.modules.tmp" 2>/dev/null && mv "$L/.modules.tmp" "$L/modules.txt"
   fi
 }
-( sleep "${EXTRAS_DELAY:-45}" & wait $!; collect_extras ) & kids="$kids $!"
+( trap - EXIT; sleep "${EXTRAS_DELAY:-45}" & wait $!; collect_extras ) & kids="$kids $!"
 
 logcat_loop & kids="$kids $!"
 dmesg_loop & kids="$kids $!"
 
 SE=$(getenforce 2>/dev/null); WTICK=0; XT=0; SIG=""; STALE=0
 while :; do
+  STEP=size
   used=$(du -sk "$L" 2>/dev/null | awk '{ print $1 }'); used=${used:-0}
   cap=$(( (FILE_KB*FILES*2) + 2048 ))
   if [ "$used" -gt "$cap" ]; then
@@ -225,16 +249,32 @@ while :; do
       rm -f "$f" && note "retention: removed $(basename "$f") (older than ${RETAIN_DAYS} days)"
     done
   fi
+  STEP=free
   fm=$(free_mb); fm=${fm:-0}
   if [ "$fm" -lt "$MIN_FREE_MB" ] && [ "$fm" -gt 0 ]; then
     if [ "$LOW_SPACE" = 0 ]; then
+      STEP=pause
+      # Say what is about to happen before doing it: if this copy gets a signal in the
+      # middle, the notes show how far it got.
+      note "low space: ${fm} MB free on /data (minimum ${MIN_FREE_MB} MB), pausing capture (pid $$)"
       LOW_SPACE=1; touch "$L/.paused"
-      for f in "$L"/.cap.*; do [ -f "$f" ] && kill "$(cat "$f")" 2>/dev/null; done
+      STEP=pause-kill
+      for f in "$L"/.cap.*; do
+        [ -f "$f" ] || continue
+        cp=$(cat "$f" 2>/dev/null)
+        case $cp in ''|*[!0-9]*) note "pause: ${f##*/} holds '$cp', not a pid: skipped"; continue;; esac
+        if [ "$cp" -le 1 ] || [ "$cp" = "$$" ]; then note "pause: ${f##*/} holds $cp (init or this script): skipped"; continue; fi
+        note "pause: stopping ${f##*/} pid $cp ($(cat /proc/$cp/cmdline 2>/dev/null | tr '\0' ' ' | cut -c1-60))"
+        stop_cap "$cp"
+      done
+      STEP=pause-done
       note "capture paused: only ${fm} MB free on /data (minimum ${MIN_FREE_MB} MB)"
     fi
   elif [ "$LOW_SPACE" = 1 ] && [ "$fm" -ge $((MIN_FREE_MB+50)) ]; then
+    STEP=resume
     LOW_SPACE=0; rm -f "$L/.paused"; note "capture resumed: ${fm} MB free"
   fi
+  STEP=misc
   se_now=$(getenforce 2>/dev/null)
   [ "$se_now" != "$SE" ] && { note "SELinux changed: ${SE:-?} -> ${se_now:-?}"; SE=$se_now; }
   WTICK=$((WTICK+1))
@@ -251,6 +291,7 @@ while :; do
     SIG=$sig
   fi
   [ "$(wc -c < "$L/events.log" 2>/dev/null || echo 0)" -gt 262144 ] && { tail -n 500 "$L/events.log" > "$L/events.tmp" && mv "$L/events.tmp" "$L/events.log"; }
+  STEP=status
   {
     echo "version=${VER:-?}"; echo "pid=$$"; echo "started=$STARTED"; echo "heartbeat=$(date '+%F %T')"
     echo "selinux=${se_now:-?}"; echo "state=$([ "$LOW_SPACE" = 1 ] && echo paused-low-space || echo running)"
@@ -259,5 +300,6 @@ while :; do
     echo "used_kb=$used"; echo "free_mb=$fm"; echo "file_kb=$FILE_KB"; echo "files=$FILES"; echo "retain_days=$RETAIN_DAYS"
     echo "thermal=$(thermal_zones)"
   } > "$L/status.tmp" 2>/dev/null && mv "$L/status.tmp" "$L/status"
+  STEP=sleep
   sleep "$TICK" & wait $!
 done

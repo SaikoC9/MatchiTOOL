@@ -12,16 +12,16 @@ mt() { [ -d "$1" ] || return 0; grep -q " $2 " "$MNT" && return 0; e=$(mkdir -p 
 um() { grep -q " $1 " "$MNT" || return 0; umount "$1" 2>/dev/null || umount -l "$1" || { echo "umount $1"; return 1; }; }
 mounts_on() {
   rc=0
-  mt /sdcard/DCIM "/data/SAMBA_SHARE/机内存储" || rc=1
-  mt /mnt/media_rw "/data/SAMBA_SHARE/外部存储" || rc=1
-  mt /storage/sdcard0 "/data/SAMBA_SHARE/SD卡" || rc=1
+  mt /sdcard/DCIM "/data/SAMBA_SHARE/Internal" || rc=1
+  mt /mnt/media_rw "/data/SAMBA_SHARE/External" || rc=1
+  mt /storage/sdcard0 "/data/SAMBA_SHARE/SDCard" || rc=1
   return $rc
 }
 mounts_off() {
   rc=0
-  um "/data/SAMBA_SHARE/机内存储" || rc=1
-  um "/data/SAMBA_SHARE/外部存储" || rc=1
-  um "/data/SAMBA_SHARE/SD卡" || rc=1
+  um "/data/SAMBA_SHARE/Internal" || rc=1
+  um "/data/SAMBA_SHARE/External" || rc=1
+  um "/data/SAMBA_SHARE/SDCard" || rc=1
   return $rc
 }
 install_apk() {

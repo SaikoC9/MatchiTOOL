@@ -191,12 +191,13 @@ class LiveSampler(
             inUserMode: () -> Boolean,
             onUserMode: () -> Unit,
             binaryPath: () -> String? = { null },
+            socketPath: () -> String? = { null },
             onFallback: (String) -> Unit = {}
         ): LiveSampler = LiveSampler(
-            launch = { RootLiveShell.start(binaryPath()) },
+            launch = { RootLiveShell.start(binaryPath(), socketPath()) },
             inUserMode = inUserMode,
             onUserMode = onUserMode,
-            safeLaunch = { RootLiveShell.start(null) },
+            safeLaunch = { RootLiveShell.start(null, socketPath()) },
             onFallback = onFallback
         )
     }
@@ -326,8 +327,18 @@ private class RootLiveShell(private val p: Process, override val engine: String 
     @Volatile private var closed = false
 
     companion object {
-        fun start(binary: String? = null): LiveShell {
+        fun start(binary: String? = null, socketPath: String? = null): LiveShell {
             val run = binary?.let { LiveEngine.command(it) }
+            // Root socket first: Magisk can reject su for the app uid while the app still has root
+            // through the bootstrap socket (advanced root). If nothing listens, fall through to su.
+            if (socketPath != null) {
+                val engine = if (run != null) LiveEngine.ENGINE_BINARY else LiveEngine.ENGINE_SHELL
+                try {
+                    return SaikoRoot.openStream(socketPath, run ?: LiveScript.launch(), engine)
+                } catch (e: IOException) {
+                    Quiet.note("LiveSampler.socket", e)
+                }
+            }
             if (run != null) {
                 val p = ProcessBuilder("su", "-c", run).redirectErrorStream(true).start()
                 try { p.outputStream.close() } catch (e: IOException) {

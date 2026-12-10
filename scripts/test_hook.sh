@@ -136,7 +136,7 @@ mkdir "$w/app/jobs"
 chk "empty jobs folder: exits clean" "$(run; echo $?)" "0"
 
 chk "hook.sh parses" "$(sh -n "$src" && echo y)" "y"
-for p in '/sdcard/DCIM|/data/SAMBA_SHARE/机内存储' '/mnt/media_rw|/data/SAMBA_SHARE/外部存储' '/storage/sdcard0|/data/SAMBA_SHARE/SD卡'; do
+for p in '/sdcard/DCIM|/data/SAMBA_SHARE/Internal' '/mnt/media_rw|/data/SAMBA_SHARE/External' '/storage/sdcard0|/data/SAMBA_SHARE/SDCard'; do
   a=${p%%|*}; b=${p##*|}
   chk "fixed pair $a" "$(grep -c "^  mt $a \"$b\" || rc=1" "$src") $(grep -c "^  um \"$b\" || rc=1" "$src")" "1 1"
 done

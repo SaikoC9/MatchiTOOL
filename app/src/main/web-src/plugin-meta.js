@@ -1,5 +1,3 @@
-/* Plugin facts read from a plugin's source before it is added: header lines (@matchi-name ...), a text-search summary of what it does,
-   and the stop declarations the Delete dialog uses. Pure functions, no DOM; scripts/test_plugin_meta.js runs them in Node. */
 function plugHash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)>>>0}return (h>>>0).toString(16).padStart(8,'0')}
 const plugClean=(v,n)=>String(v==null?'':v).replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,n);
 function plugScan(code){
@@ -34,10 +32,6 @@ function plugStopDecls(code){
   }
   return {commands,check,boot};
 }
-/* Optional header in a plugin's first 40 lines (same style as @matchi-data / @matchi-localstorage):
-     // @matchi-name Signal meter      // @matchi-version 1.2      // @matchi-author me
-     // @matchi-description One line   // @matchi-requires root, curl, jq
-   All fields are optional; values are cut to a safe length and control characters removed. */
 function plugMeta(code){
   const m={name:'',version:'',author:'',description:'',requires:[]};
   const lines=String(code).split('\n',40);

@@ -1,7 +1,7 @@
 package com.matchi.tool
 
 object SambaShares {
-    const val CONF = "/data/samba/etc/smb.conf"
+    const val CONF = SmbConf.CONF
     const val BASE = "/data/SAMBA_SHARE"
     const val NAME = "MatchiTOOL"
     const val BEGIN = "# MatchiTOOL begin"
@@ -10,7 +10,6 @@ object SambaShares {
     const val NEEDS_ROOT = "Needs root"
     const val NO_SMBD = "No smbd"
     const val NO_CONF = "No smb.conf"
-    private const val DELIM = "MATCHI_EOF"
 
     data class Source(val src: String, val dir: String)
     data class Edit(val text: String?, val error: String?)
@@ -29,9 +28,9 @@ object SambaShares {
     enum class Check { TESTPARM, SH }
 
     val SOURCES = listOf(
-        Source("/sdcard/DCIM", "$BASE/机内存储"),
-        Source("/mnt/media_rw", "$BASE/外部存储"),
-        Source("/storage/sdcard0", "$BASE/SD卡")
+        Source("/sdcard/DCIM", "$BASE/Internal"),
+        Source("/mnt/media_rw", "$BASE/External"),
+        Source("/storage/sdcard0", "$BASE/SDCard")
     )
 
     fun block(ro: Boolean, guest: Boolean): String {
@@ -41,26 +40,43 @@ object SambaShares {
         return l.joinToString("\n") + "\n"
     }
 
-    fun strip(conf: String): String? {
-        val out = mutableListOf<String>()
-        var inside = false
-        for (line in conf.split("\n")) {
-            val t = line.trim()
-            when {
-                t == BEGIN -> { if (inside) return null; inside = true }
-                t == END -> { if (!inside) return null; inside = false }
-                !inside -> out += line
-            }
-        }
-        return if (inside) null else out.joinToString("\n")
-    }
+    fun strip(conf: String): String? = SmbConf.strip(conf, BEGIN, END)
 
     fun sections(conf: String): List<String> =
         Regex("^\\s*\\[([^\\]]+)]\\s*$", RegexOption.MULTILINE).findAll(conf).map { it.groupValues[1].trim().lowercase() }.toList()
 
+    private val NOT_A_SHARE = setOf("global", "printers", "homes", "print$")
+
+    private fun guestValue(v: String): Boolean? = when (v) {
+        "yes", "true", "1" -> true
+        "no", "false", "0" -> false
+        else -> null
+    }
+
     fun guestAllowed(conf: String): Boolean {
-        val base = strip(conf) ?: conf
-        return Regex("^\\s*(guest ok|public)\\s*=\\s*(yes|true|1)\\s*$", setOf(RegexOption.MULTILINE, RegexOption.IGNORE_CASE)).containsMatchIn(base)
+        val own = strip(conf) ?: conf
+        val base = BootBlock.strip(own) ?: own
+        var cur: String? = null
+        var first: String? = null
+        var global: Boolean? = null
+        var firstValue: Boolean? = null
+        for (line in base.split("\n")) {
+            val t = line.trim()
+            if (t.isEmpty() || t.startsWith("#") || t.startsWith(";")) continue
+            if (t.startsWith("[") && t.endsWith("]")) {
+                cur = t.substring(1, t.length - 1).trim().lowercase()
+                if (first == null && cur !in NOT_A_SHARE) first = cur
+                continue
+            }
+            val i = t.indexOf('=')
+            if (i < 0) continue
+            val key = t.substring(0, i).trim().lowercase().replace(Regex("\\s+"), " ")
+            if (key != "guest ok" && key != "public") continue
+            val v = guestValue(t.substring(i + 1).trim().lowercase()) ?: continue
+            if (cur == "global") global = v
+            else if (cur != null && cur == first) firstValue = v
+        }
+        return firstValue ?: global ?: false
     }
 
     private fun blockPaths(conf: String): List<String> {
@@ -97,47 +113,16 @@ object SambaShares {
         return if (err != null) Edit(null, err) else Edit(text, null)
     }
 
-    fun q(s: String): String = "'" + s.replace("'", "'\\''") + "'"
+    fun q(s: String): String = SmbConf.q(s)
 
-    fun writeScript(file: String, content: String, check: Check, reload: Boolean): String {
-        require(content.split("\n").none { it == DELIM }) { "content holds the here-doc marker" }
-        val body = content.removeSuffix("\n")
-        val chk = when (check) {
-            Check.TESTPARM -> "command -v testparm >/dev/null 2>&1 && { testparm -s \"§t\" >/dev/null 2>&1 || fail 'testparm rejected it'; }"
-            Check.SH -> "sh -n \"§t\" 2>/dev/null || fail 'sh -n rejected it'"
-        }
-        val rl = if (reload) "if command -v smbcontrol >/dev/null 2>&1; then smbcontrol smbd reload-config >/dev/null 2>&1; else kill -HUP §(pidof smbd) 2>/dev/null; fi" else ":"
-        val reloadStep = if (reload) "rl || fail 'Reload failed'" else ":"
-        val head = """
-        f=${q(file)}; t="§f.matchi.tmp"; pre=''; imm=0; did=0
-        sig() { set -- §(ls -lZ "§1" 2>/dev/null); echo "§1 §3 §4 §5"; }
-        rl() { $rl; }
-        lock() { [ "§imm" = 1 ] && chattr +i "§f" 2>/dev/null; return 0; }
-        fail() { rm -f "§t"; if [ "§did" = 1 ]; then chattr -i "§f" 2>/dev/null; [ -n "§pre" ] && cp -p "§pre" "§f" 2>/dev/null; fi; lock; [ "§did" = 1 ] && rl >/dev/null 2>&1; echo "ERR §1"; exit 1; }
-        [ -f "§f" ] || fail "No §f"
-        a=§(lsattr "§f" 2>/dev/null | cut -d' ' -f1); case "§a" in ????i*) imm=1;; esac
-        s0=§(sig "§f"); set -- §(ls -lZ "§f"); own=§3; grp=§4; ctx=§5; mode=§(stat -c %a "§f" 2>/dev/null)
-        if [ -e "§f.matchi.bak" ]; then pre="§f.matchi.prev"; else pre="§f.matchi.bak"; fi
-        cp -p "§f" "§pre" || fail 'Backup failed'
-        [ "§pre" = "§f.matchi.bak" ] && ls -lZ "§f" > "§f.matchi.meta"
-        [ "§imm" = 1 ] && { chattr -i "§f" || fail 'Cannot unlock'; }
-        """.trimIndent().replace("§", "$")
-        val tail = """
-        chown --reference="§f" "§t" 2>/dev/null || chown "§own:§grp" "§t" || fail 'chown failed'
-        chmod --reference="§f" "§t" 2>/dev/null || chmod "§mode" "§t" || fail 'chmod failed'
-        chcon --reference="§f" "§t" 2>/dev/null || [ "§ctx" = '?' ] || chcon "§ctx" "§t" || fail 'chcon failed'
-        $chk
-        mv "§t" "§f" || fail 'Rename failed'
-        did=1
-        [ "§(sig "§f")" = "§s0" ] || fail 'Permissions changed'
-        lock
-        $reloadStep
-        echo OK
-        """.trimIndent().replace("§", "$")
-        return head + "\ncat > \"\$t\" <<'$DELIM'\n" + body + "\n$DELIM\n" + tail
-    }
+    fun writeScript(file: String, content: String, check: Check, reload: Boolean): String =
+        SmbConf.writeScript(file, content, SmbConf.Check.valueOf(check.name), reload)
+
+    /** Folder names used before the English ones. Written as escapes so only cleanup refers to them. */
+    private val OLD_DIRS = listOf("$BASE/\u673a\u5185\u5b58\u50a8", "$BASE/\u5916\u90e8\u5b58\u50a8", "$BASE/SD\u5361")
 
     fun mountScript(): String {
+        val old = OLD_DIRS.joinToString(" ") { q(it) }
         val calls = SOURCES.joinToString("\n") { "mt ${q(it.src)} ${q(it.dir)}" }
         return """
         rc=0; err=''
@@ -149,6 +134,11 @@ object SambaShares {
           fi
           echo "ok §d"
         }
+        for o in $old; do
+          [ -d "§o" ] || continue
+          grep -q " §o " /proc/mounts && { umount "§o" 2>/dev/null || umount -l "§o"; }
+          rmdir "§o" 2>/dev/null
+        done
         $calls
         [ "§rc" = 0 ] && echo OK || echo "ERR §err"
         """.trimIndent().replace("§", "$")
@@ -237,21 +227,19 @@ object SambaShares {
 
     fun waitable(error: String?): Boolean = error == NO_SMBD || error == NO_CONF
 
-    @Synchronized
-    fun reapply(want: Boolean, ro: Boolean, hook: Boolean, run: (String) -> ShellResult): Result? {
-        if (!want) return null
+    fun reapply(want: Boolean, ro: Boolean, hook: Boolean, run: (String) -> ShellResult): Result? = SmbConf.locked {
+        if (!want) return@locked null
         val st = parse(run(statusScript()).content)
-        if (isOn(st)) return Result(true, null)
-        return set(true, ro, hook, run)
+        if (isOn(st)) return@locked Result(true, null)
+        set(true, ro, hook, run)
     }
 
-    @Synchronized
-    fun set(on: Boolean, ro: Boolean, hook: Boolean, run: (String) -> ShellResult): Result {
+    fun set(on: Boolean, ro: Boolean, hook: Boolean, run: (String) -> ShellResult): Result = SmbConf.locked {
         val st = parse(run(statusScript()).content)
-        reason(st, hook)?.let { return Result(false, it) }
-        if (!st.root) return Result(false, NEEDS_ROOT)
-        val conf = parseConf(run(readScript()).content) ?: return Result(false, NO_CONF)
-        return if (on) enable(st, conf, ro, run) else disable(conf, run)
+        reason(st, hook)?.let { return@locked Result(false, it) }
+        if (!st.root) return@locked Result(false, NEEDS_ROOT)
+        val conf = parseConf(run(readScript()).content) ?: return@locked Result(false, NO_CONF)
+        if (on) enable(st, conf, ro, run) else disable(conf, run)
     }
 
     private fun enable(st: Status, conf: String, ro: Boolean, run: (String) -> ShellResult): Result {

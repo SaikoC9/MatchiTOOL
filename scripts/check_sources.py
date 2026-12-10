@@ -39,12 +39,11 @@ assert 'id="selftest"' in html and 'runSelfTest' in html and 'copyText' in html,
 assert 'refreshBusy' in html and 'setInterval(()=>{if(!historyMode && !document.hidden' in html, 'Log Catcher polling must be visibility-aware and overlap-safe'
 assert 'setTimeout(()=>URL.revokeObjectURL(url),3000)' in html, 'export download URL must remain available briefly for mobile browsers'
 screen = (root / 'app/src/main/java/com/matchi/tool/ScreenCapture.kt').read_text()
-assert '/api/screen/frame' in server and '/api/screen/input' in server, 'screen control routes missing'
-stream = (root / 'app/src/main/java/com/matchi/tool/ScreenStreamer.kt').read_text()
-assert 'screencap\\n' in stream and 'since' in server, 'smooth screen streamer missing'
-assert 'p.waitFor(250' in stream and 'errThread.join' in stream, 'screen capture process cleanup missing'
-assert 'screencap -p' in screen and 'input tap' in screen and 'input swipe' in screen, 'screen capture / input helpers missing'
+assert '/api/screen/video' in server and '/api/screen/input' in server, 'screen control routes missing'
+assert '/api/screen/frame' not in server and not (root / 'app/src/main/java/com/matchi/tool/ScreenStreamer.kt').exists(), 'PNG screen route must stay removed'
+assert 'input tap' in screen and 'input swipe' in screen, 'screen input helpers missing'
 assert 'Screen_Control.js' in dict(tools) or any(n == 'Screen_Control.js' for n, _ in tools), 'Screen Control tool missing'
+assert 'new VideoDecoder' in html and '/api/screen/video' in html and 'avc1.' in html, 'screen video decoder missing'
 assert 'Trusted hotspot only · HTTP is unencrypted' in main, 'native LAN warning missing'
 assert (root / 'app/src/main/java/com/matchi/tool/Tls.kt').exists() and 'softwareKeyStore' in host and 'sslConnector' in host, 'HTTPS support missing'
 upd = (root / 'app/src/main/java/com/matchi/tool/ApkUpdater.kt').read_text()
@@ -56,7 +55,16 @@ assert 'newCode <= oldCode' not in upd, 'same-version and rollback installs must
 assert 'ApkUpdater.MAX_BYTES + 1_000_000L' in server, 'upload size guard missing'
 assert 'legacySigners' in upd and 'looksSigned' in upd and 'GET_SIGNATURES' in upd, 'updater signature fallback missing'
 samba_files = {f.name for f in kt.glob('*.kt') if re.search(r'smb\.conf|/data/samba|samba\.sh|chattr', f.read_text())}
-assert samba_files <= {'SambaShares.kt', 'SambaHook.kt', 'HookAsset.kt', 'Footprint.kt'}, f'samba files are written only through SambaShares / SambaHook: {sorted(samba_files)}'
+assert samba_files <= {'SambaShares.kt', 'SambaHook.kt', 'SmbConf.kt', 'HookAsset.kt', 'Footprint.kt'}, f'samba files are written only through SambaShares / SambaHook: {sorted(samba_files)}'
+for name in ('SaikoRoot.kt', 'SaikoCore.kt'):
+    code = re.sub(r'/\*.*?\*/|//[^\n]*', '', (kt / name).read_text(), flags=re.S)
+    assert not re.search(r'chmod\s+(-\w+\s+)?0?777', code), f'{name}: no chmod 777 (the config keeps its owner and mode)'
+    assert 'chattr' not in code, f'{name}: locking goes only through SmbConf.lockScript / unlockScript'
+    if name == 'SaikoRoot.kt':
+        assert '/data/samba' not in code and 'smb.conf' not in code, 'SaikoRoot.kt: the config path comes only from SmbConf.CONF'
+        for line in code.split('\n'):
+            if re.search(r'\bCONF\b', line) and 'const val CONF' not in line:
+                assert 'BootBlock.' in line or 'SmbConf.' in line, f'SaikoRoot.kt: the config is touched only through BootBlock / SmbConf: {line.strip()}'
 hook_sh = (root / 'app/src/main/assets/bin/hook.sh').read_text()
 assert 'eval' not in hook_sh and 'pm install -r -S' in hook_sh and not re.search(r'pm install[^\n]*-d', hook_sh), 'hook.sh: no eval, plain pm install -r'
 assert re.findall(r'^    ([a-z_*]+)\) ', hook_sh, re.M) == ['mounts_on', 'mounts_off', 'install_apk', '*'], 'hook.sh runs only the fixed jobs'
@@ -125,7 +133,6 @@ assert 'ips.size >= MAX_TRACKED' in guard_src and 'MAX_TRACKED = 256' in guard_s
 assert 'login.retryAfterMs' in server and 'guard.mayAskRouter(ip)' in server and 'enterLoopbackDelay' in server, 'login must use LoginGuard (global back-off, router budget, bounded loopback delay)'
 assert 'RouterHost.isValid' in (root / 'app/src/main/java/com/matchi/tool/Prefs.kt').read_text(), 'router address must be validated as a local IPv4 address'
 assert 'ImeiGuard.apply' in service, 'the IMEI keeper must run at boot'
-assert 'CRC32' in (root / 'app/src/main/java/com/matchi/tool/ScreenStreamer.kt').read_text(), 'screen change detection must hash the whole frame'
 assert 'persistLocked' in (root / 'app/src/main/java/com/matchi/tool/SessionStore.kt').read_text(), 'session snapshots must be saved under the lock'
 assert 'for (attempt in 1..8)' in host and 'destroyed()' in host and 'destroyed' in service and host.index('Tls.active = true') < host.index('listen(keys'), 'web host start must be retried per server, set the scheme before listening and honour onDestroy'
 assert 'AtBatch.newMarker()' in server and "##AT" not in server, '/api/at/batch must use a random per-request marker'

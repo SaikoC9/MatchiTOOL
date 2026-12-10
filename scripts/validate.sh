@@ -66,6 +66,7 @@ if command -v node >/dev/null 2>&1; then
   node "$(dirname "$0")/test_plugin_sweep_ui.js" || exit 1
   node "$(dirname "$0")/test_guard_ui.js" || exit 1
   node "$(dirname "$0")/test_samba_ui.js" || exit 1
+  node "$(dirname "$0")/test_root_advanced.js" || exit 1
   node "$(dirname "$0")/test_cmd_card.js" || exit 1
   node "$(dirname "$0")/test_reaper_ui.js" || exit 1
   node "$(dirname "$0")/test_terms_ui.js" || exit 1
@@ -87,6 +88,7 @@ if command -v node >/dev/null 2>&1; then
   node "$(dirname "$0")/test_net_tools.js" || exit 1
   node "$(dirname "$0")/test_net_tools_ui.js" || exit 1   # the window itself against a fake DOM
   node "$(dirname "$0")/test_speed_test.js" || exit 1
+  node "$(dirname "$0")/test_screen_video.js" || exit 1
   node "$(dirname "$0")/test_network_diag.js" || exit 1
   node "$(dirname "$0")/test_sms_seen.js" || exit 1
   node "$(dirname "$0")/test_sms_findin.js" || exit 1

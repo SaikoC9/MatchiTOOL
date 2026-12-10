@@ -21,7 +21,7 @@ object AdbInstall {
     private val pool = Executors.newCachedThreadPool { r -> Thread(r, "matchi-adb").apply { isDaemon = true } }
     private val connecting = AtomicBoolean(false)
 
-    private fun keys(dir: File): AdbKeyPair {
+    internal fun keys(dir: File): AdbKeyPair {
         val d = File(dir, "adb").apply { mkdirs() }
         val priv = File(d, "adbkey")
         val pub = File(d, "adbkey.pub")
@@ -50,6 +50,29 @@ object AdbInstall {
         } catch (e: Exception) {
             Quiet.note("AdbInstall.probe", e)
             State.OFF
+        }
+    }
+
+    /** Runs one command over the localhost ADB connection. Best-effort: short timeout, never waits on an unauthorized key prompt. */
+    fun shell(dir: File, cmd: String, timeoutMs: Long = 8_000): Result {
+        if (!LocalPort.isOpen(HOST, PORT, CONNECT_MS)) return Result(false, "ADB not listening on $PORT")
+        val job = pool.submit<Result> {
+            try {
+                Dadb.create(HOST, PORT, keys(dir)).use {
+                    val r = it.shell(cmd)
+                    Result(r.exitCode == 0, r.output.trim())
+                }
+            } catch (e: Exception) {
+                Result(false, e.message ?: e.javaClass.simpleName)
+            }
+        }
+        return try {
+            job.get(timeoutMs, TimeUnit.MILLISECONDS)
+        } catch (_: TimeoutException) {
+            job.cancel(true)
+            Result(false, "ADB shell timed out")
+        } catch (e: Exception) {
+            Result(false, e.message ?: e.javaClass.simpleName)
         }
     }
 

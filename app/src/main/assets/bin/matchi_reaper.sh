@@ -10,6 +10,7 @@ RD=$B/reaper
 LOGF=/data/local/matchitool-uninstall.log
 LOGD=/data/adb/service.d/matchi_logd.sh
 STUB=/data/adb/service.d/matchi_reaper.sh
+SCRCPY="/data/local/tmp/scrcpy-server.jar /data/local/tmp/scrcpy-server.pid /data/local/tmp/scrcpy-server.log"
 LEGACY="/data/local/tmp/matchi_jobs /data/local/tmp/matchi_memory_clean /data/local/tmp/mt_isms.sh /data/local/tmp/matchi_update.log /data/local/tmp/.matchi_out_prev.apk"
 BYPASS="/data/local/matchi_ttl /data/local/matchi_dpi /data/local/matchi_lock /data/local/matchi_boot"
 PLUGDIRS="/data/local/adguardhome /data/local/matchi_owrt"
@@ -99,7 +100,7 @@ ok_remove() {
     "$B"|"$B"/*) return 0;;
     "$LOGD"|"$STUB") return 0;;
   esac
-  for p in $LEGACY $BYPASS $PLUGDIRS; do [ "$1" = "$p" ] && return 0; done
+  for p in $LEGACY $SCRCPY $BYPASS $PLUGDIRS; do [ "$1" = "$p" ] && return 0; done
   return 1
 }
 
@@ -461,7 +462,7 @@ step_files() {
     [ "${e##*/}" = reaper ] && continue
     rm -rf "$e" 2>/dev/null
   done
-  for p in $LEGACY $BYPASS $PLUGDIRS; do safe_rm "$p"; done
+  for p in $LEGACY $SCRCPY $BYPASS $PLUGDIRS; do safe_rm "$p"; done
   orphan_rm
   snap_each P | while read -r p; do
     case $p in "$B"|"$B"/*) continue;; esac
@@ -494,7 +495,7 @@ leftover() {
   [ -e "$R$LOGD" ] && echo "logd-stub"
   for p in /data/data/$PKG /data/user_de/0/$PKG; do { [ -e "$R$p" ] || [ -L "$R$p" ]; } && echo "app-data"; done
   for p in "$R"/data/system/graphicsstats/*/$PKG; do { [ -e "$p" ] || [ -L "$p" ]; } && echo "gfx-stats"; done
-  for p in $LEGACY $BYPASS $PLUGDIRS; do [ -e "$R$p" ] || [ -L "$R$p" ] && echo "tmp-file"; done
+  for p in $LEGACY $SCRCPY $BYPASS $PLUGDIRS; do [ -e "$R$p" ] || [ -L "$R$p" ] && echo "tmp-file"; done
   for e in "$R$B"/* "$R$B"/.[!.]* "$R$B"/..?*; do
     { [ -e "$e" ] || [ -L "$e" ]; } || continue
     [ "${e##*/}" = reaper ] && continue

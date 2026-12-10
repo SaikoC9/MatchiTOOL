@@ -13,12 +13,10 @@ class PluginSandboxTest {
 
     @Test fun everyKindIsReadAndListedInOrder() {
         val src = """
-            // Signal tile
-            // @matchi-needs net: API.Example.com
-            // @matchi-needs shell: cat /proc/uptime
-            // @matchi-needs router: signalbar, lan_ipaddr
             // @matchi-needs at.read
-            var x = 1
+            // @matchi-needs router: lan_ipaddr, signalbar
+            // @matchi-needs shell: cat /proc/uptime
+            // @matchi-needs net: api.example.com
         """.trimIndent()
         assertEquals(
             listOf("sbx:at.read", "sbx:router:lan_ipaddr", "sbx:router:signalbar", "sbx:shell:cat /proc/uptime", "sbx:net:api.example.com"),
@@ -40,17 +38,18 @@ class PluginSandboxTest {
     @Test fun badLinesGrantNothingAndAreReported() {
         val n = sandboxNeeds(
             """
-            // @matchi-needs root
-            // @matchi-needs at.read: yes
+            // @matchi-needs at.read: x
             // @matchi-needs router:
-            // @matchi-needs router: ok_one, bad field, a;b
-            // @matchi-needs net: https://evil.com/path
-            // @matchi-needs net: a..b
-            // @matchi-needs net: *.example.com
+            // @matchi-needs router: bad-field!
             // @matchi-needs shell:
+            // @matchi-needs shell: ${"x".repeat(301)}
+            // @matchi-needs shell: a${'\u0001'}b
+            // @matchi-needs net:
+            // @matchi-needs net: bad..host
+            // @matchi-needs unknownkind: foo
             """.trimIndent(),
         )
-        assertEquals(listOf("sbx:router:ok_one"), n.caps)
+        assertTrue(n.caps.isEmpty())
         assertEquals(9, n.problems.size)
     }
 

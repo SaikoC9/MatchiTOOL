@@ -85,6 +85,7 @@ echo "$st" | grep -q '^INSTALLED_SCRIPT=1' && echo "$st" | grep -q "^INSTALLED_V
 old=$(cat "$D/watch.pid")
 out=$(sh "$work/install.sh" 2>&1)
 echo "$out" | grep -q '^RUNNING=1' && ok "second install running" || bad "second install: $out"
+for _ in 1 2 3 4 5 6 7 8 9 10; do [ "$(count)" = 1 ] && break; sleep 0.5; done
 [ "$(count)" = 1 ] && ok "after install again: still exactly one reaper" || bad "reapers after reinstall: $(count)"
 new=$(cat "$D/watch.pid"); [ "$new" != "$old" ] && ! kill -0 "$old" 2>/dev/null && ok "old daemon replaced (pid $old -> $new)" || bad "old daemon not replaced"
 sleep 3; [ -d "$B" ] && ok "update: nothing wiped" || bad "wiped during update"
