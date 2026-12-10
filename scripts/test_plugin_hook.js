@@ -1,7 +1,4 @@
 #!/usr/bin/env node
-// The stop hook of a SANDBOXED plugin (matchi.onUninstall). Runs the real bridge text (SBX_PRELUDE) against a fake port, the page-side
-// runner sbxHookRun with fake timers, the authorization of the two new bridge operations, the dialog helpers, and checks the delete handler's order:
-// hook first, a failed hook keeps the plugin, the scan afterwards decides, the host is only told for its audit line.
 'use strict';
 const fs = require('fs'), vm = require('vm'), path = require('path'), assert = require('assert');
 const root = path.join(__dirname, '..');
@@ -14,11 +11,10 @@ const ctx = vm.createContext({ window: {}, console, Map, Set, Date, Math, Number
 const sbx = vm.runInContext(html.slice(a, b) + '\n;({sbxAuthorize,sbxGrants,sbxRun,sbxOnMessage,sbxHookRun,SBX_PRELUDE,SBX_HOOK_MS})', ctx);
 let n = 0;
 const tests = []; const test = (name, f) => tests.push([name, f]);
-const deq = (x, y, m) => assert.strictEqual(JSON.stringify(x), JSON.stringify(y), m);   // objects from the vm have another prototype
+const deq = (x, y, m) => assert.strictEqual(JSON.stringify(x), JSON.stringify(y), m);
 const tick = () => new Promise((r) => setImmediate(r));
 const flush = async () => { for (let i = 0; i < 6; i++) await tick(); };
 
-// ---- a fake frame running the REAL bridge text
 function frame() {
   const fw = { listeners: {}, addEventListener(type, f) { (this.listeners[type] = this.listeners[type] || []).push(f); }, parent: { id: 'parent' } };
   const sent = [];
@@ -66,7 +62,6 @@ test('frame: a long error message is cut to 200 characters', async () => {
   assert.strictEqual(f.sent[0].args[2].length, 200);
 });
 
-// ---- authorization of the two new operations
 const g0 = sbx.sbxGrants([]);
 test('authorize: hook.register needs no grant and carries no arguments', async () => {
   deq(sbx.sbxAuthorize(g0, 'hook.register', ['evil'], null), { ok: true, op: 'hook.register', args: [] });
@@ -84,7 +79,6 @@ test('authorize: the hook gets no new power (shell still needs the exact approve
   assert.ok(!sbx.sbxAuthorize(sbx.sbxGrants(['sbx:shell:pkill -f beat.sh']), 'shell', ['pkill -f beat.sh; reboot'], null).ok);
 });
 
-// ---- page side: sbxHookRun with fake timers
 function fakeTimers() { const q = []; return { q, set: (f, ms) => { q.push({ f, ms }); return q.length; }, clear: (id) => { if (q[id - 1]) q[id - 1].f = null; }, fire: () => q.forEach((x) => x.f && x.f()) }; }
 const entry = (o) => Object.assign({ hook: true, dead: false, hookWait: null, port: { sent: [], postMessage(m) { this.sent.push(m); } } }, o);
 test('run: no hook registered -> none, nothing sent (a plugin that never loaded has no entry at all)', async () => {
@@ -131,7 +125,6 @@ test('register: hook.register through the bridge marks the entry', async () => {
 });
 test('limit constant is 15 s', async () => { assert.strictEqual(sbx.SBX_HOOK_MS, 15000); });
 
-// ---- dialog helpers
 const sw = (o) => ui.sweepNorm({ sweep: Object.assign({ rootOk: true, candidates: [], notStopped: [], notes: [], found: 0, overCap: false, complete: true, sweepHash: '' }, o) });
 const cand = (pid, args) => ({ pid, start: 10 + pid, how: 'tag', args });
 test('mode: a registered hook turns "plain" into "hook"; everything else is unchanged', async () => {
@@ -183,7 +176,6 @@ test('request fields: only a tried hook is reported', async () => {
   deq(ui.hookRequestFields(null), {});
 });
 
-// ---- the delete handler and the host route
 const h = html.slice(html.indexOf('d.onclick=async()=>{\n      let failure=null'));
 test('page: handler order is hook -> failure keeps plugin -> scan -> request', async () => {
   const iHook = h.indexOf('sbxHookRun(ent,SBX_HOOK_MS)'), iFail = h.indexOf('failure=hookFailureReport(h);continue'), iScan = h.indexOf('hookAfterScan(sw,'), iReq = h.indexOf("api('/api/plugins/delete'");
@@ -212,7 +204,6 @@ test('host: hookRan / hookStatus go to the audit log only and cannot change the 
   assert.ok(!/stopMode\([^)]*hook/.test(kt) && !/stopHashMatches\([^)]*hook/.test(kt));
 });
 
-// ---- the REAL delete handler, run against scripted stubs (the closure text is cut out of the page)
 const hs = html.indexOf('d.onclick=async()=>{\n      let failure=null'), he = html.indexOf('\n    const free=shown.length', hs);
 assert.ok(hs > 0 && he > hs);
 const handlerSrc = html.slice(hs, he);
@@ -251,7 +242,7 @@ test('handler: hook ok, scan shows fewer processes -> ONE delete request with st
 });
 test('handler: hook ok and nothing left -> stop request with the empty hash; the toast does not claim "Stopped"', async () => {
   const r = await drive({ plugin: sbxP, entries: hooked(), hookResults: [{ status: 'ok', ran: true }], datas: [mkInfo([], ''), mkInfo([], '')], dialogs: [true] });
-  assert.strictEqual(r.dlgs[0].okText, 'Delete and stop');   // mode "hook": nothing found, but the plugin registered a stop hook
+  assert.strictEqual(r.dlgs[0].okText, 'Delete and stop');
   assert.strictEqual(r.deletes.length, 1); assert.strictEqual(r.deletes[0].sweepHash, ''); assert.strictEqual(r.deletes[0].stop, true);
   assert.ok(r.toasts.some((m) => /stop code ran and a scan found nothing/.test(m)) && !r.toasts.some((m) => /^Stopped/.test(m)));
 });
@@ -327,7 +318,7 @@ test('handler: refused commands -> skipStop, no undoHash, the items are listed a
 test('handler: shared copy -> default sends no stop (no undoHash); \"Delete and stop anyway\" sends it', async () => {
   const shared = mkInfo([], '', { undo: UNDO, stopPlan: { commands: ['pkill -f x'], refused: [], shared: ['Other.js'], planHash: 'P3' } });
   const a = await drive({ plugin: trustedP, entries: {}, hookResults: [], datas: [shared], dialogs: [true] });
-  assert.ok(!a.deletes[0].stop && !('undoHash' in a.deletes[0]) && !('sweepHash' in a.deletes[0]));   // the default button sends no stop at all (a plain delete) assert.ok(a.dlgs[0].message.includes('If the stop runs'));
+  assert.ok(!a.deletes[0].stop && !('undoHash' in a.deletes[0]) && !('sweepHash' in a.deletes[0]));
   const b = await drive({ plugin: trustedP, entries: {}, hookResults: [], datas: [shared], dialogs: ['stop'] });
   assert.strictEqual(b.deletes[0].stop, true); assert.strictEqual(b.deletes[0].undoHash, 'U1'); assert.ok(!b.deletes[0].skipStop);
 });

@@ -1,8 +1,3 @@
-/* Language switch. English is the text written in the page; a language is a dictionary English text -> translated text.
-   The page's fixed labels (header, sign-in, the home buttons, the popup titles, buttons and placeholders listed in TARGETS) follow the switch.
-   Also translated (exact DICT texts only): the built-in tools' windows and the fixed toasts. Not translated: messages with a changing value built while it runs (results, errors), log / terminal output and plugins. They stay English.
-   To add a language: add its code to LANGS and a dictionary to DICT with the same English keys as 'fil' (scripts/test_i18n.js lists what is missing).
-   The choice is kept in localStorage 'matchi_lang'; with none saved the browser language decides. */
 (function(){
   var LANGS={en:'English',fil:'Filipino'};
   var KEY='matchi_lang';
@@ -24,8 +19,6 @@
     'Export all':'I-export lahat','Import backup':'I-import ang backup','Refresh list':'I-refresh ang listahan',
     'Start logging':'Simulan ang pag-log','Stop logging':'Itigil ang pag-log','Pause':'I-pause','Copy':'Kopyahin','Log basket':'Basket ng log',
     'View':'Tingnan','Delete':'Burahin',
-    /* Dashboard under #home (Live device status, Radio settings, Cell lock) and the tool buttons added by the built-in tools. Exact texts;
-       tech terms (CPU, PCI, band names, RSRP...) stay English on purpose. */
     'Network Diagnostics':'Diagnostics ng network','Clean memory':'Linisin ang memory','Change IP':'Palitan ang IP','Screen control':'Kontrol ng screen',
     'Plugin actions':'Mga aksyon ng plugin','Live device status':'Live na status ng device','Connecting…':'Kumokonekta…',
     'Live refresh: On':'Live refresh: Naka-on','Live refresh: Off':'Live refresh: Naka-off',
@@ -40,7 +33,6 @@
     'Applies to the whole router, not one SIM. Loads on open and after changes.':'Para sa buong router, hindi sa isang SIM. Binabasa pagbukas at pagkatapos ng pagbabago.',
     'Green: locked. Yellow: not saved. Strikethrough: will be removed.':'Berde: naka-lock. Dilaw: hindi pa na-save. May guhit: tatanggalin.',
     'Warning: the wrong cell can cause no signal or an unstable one.':'Babala: ang maling cell ay maaaring magdulot ng walang signal o hindi stable na signal.',
-    /* Tool windows (AT & Radio, Screen control, Log basket, Diagnostics, USB, Firmware, Update, Plugins) and the Performance mode toasts. */
     'Performance mode':'Mode ng performance','Performance mode ON. Reboot to apply.':'Performance mode ON. I-reboot para ilapat.','Performance mode OFF. Reboot to apply.':'Performance mode OFF. I-reboot para ilapat.',
     'Performance mode not supported.':'Hindi suportado ang performance mode.',
     'Signal quality':'Kalidad ng signal','Registration':'Rehistrasyon','Modem info':'Impormasyon ng modem','NR bands':'Mga NR band','Restart modem':'I-restart ang modem',
@@ -54,7 +46,7 @@
     'Tests all functions in one run. Read-only. No SMS sent. The report has no passwords or tokens.':'Sinusuri ang lahat ng function sa isang takbo. Read-only. Walang SMS na ipinapadala. Walang password o token ang ulat.',
     'USB Ethernet (tethering) mode. Same as the router\'s USB Internet Protocol setting.':'USB Ethernet (tethering) mode. Kapareho ng USB Internet Protocol na setting ng router.',
     'Unknown':'Hindi alam','Enabled':'Naka-enable','Disabled':'Naka-disable','CDC-ECM active':'Aktibo ang CDC-ECM','RNDIS active':'Aktibo ang RNDIS','No USB Ethernet mode detected':'Walang nakitang USB Ethernet mode',
-    'Auto: the router chooses. Applies instantly, no restart. USB may drop briefly. Needs fresh sign-in and root.':'Auto: ang router ang pipili. Agad na inilalapat, walang restart. Maaaring maputol saglit ang USB. Kailangan ng bagong sign-in at root.',
+    'Auto: the router chooses. Applies instantly, no restart. USB may drop briefly. Needs fresh sign-in.':'Auto: ang router ang pipili. Agad na inilalapat, walang restart. Maaaring maputol saglit ang USB. Kailangan ng bagong sign-in.',
     'Reads XML/scatter metadata and SHA-256. No flashing.':'Binabasa ang XML/scatter metadata at SHA-256. Walang flashing.',
     'Or update online.':'O mag-update online.',
     'Add plugin (.js file)':'Magdagdag ng plugin (.js file)','Search plugins':'Maghanap ng plugin','On':'Naka-on','Off':'Naka-off',
@@ -62,13 +54,11 @@
     'Network rules…':'Mga network rule…','Root over HTTP…':'Root sa HTTP…',
     'Plugins run commands as root. Install only trusted code.':'Nagpapatakbo ng command bilang root ang mga plugin. Mag-install lang ng pinagkakatiwalaang code.'
   }};
-  /* Pieces of texts that carry a changing value (a number, a band list): replaced inside the text, in this order. */
   var SUBS={fil:[
     ['Live · updated','Live · na-update'],[' s ago',' s ang nakalipas'],
     ['LTE bands · locked now:','Mga LTE band · naka-lock ngayon:'],['5G NR bands · locked now:','Mga 5G NR band · naka-lock ngayon:'],
     ['none (all bands allowed)','wala (pinapayagan ang lahat ng band)']
   ]};
-  /* [selector, what to translate]: 'text' = the element's own text, otherwise the attribute name. The English comes from the page itself. */
   var TARGETS=[
     ['#logoutbtn','text'],['#logoutbtn','title'],['#rebootbtn','text'],['#rebootbtn','title'],
     ['#login .lg-title','text'],['#tok','placeholder'],['#tokbtn','text'],
@@ -78,7 +68,7 @@
     ['.card.pop .popx','text'],['#logcatcher .popfoot button:not(.popx)','text'],
     ['#diagnostics > .mut:first-child','text'],['#diagbtn','text'],
     ['#selftest > .mut:first-child','text'],['#stbtn','text'],['#stcopy','text'],['#stdl','text'],
-    ['#usbtools > .mut:first-child','text'],['#adbon','text'],['#adboff','text'],['#tetheroff','text'],
+    ['#usbtools > .mut:first-child','text'],['#usbdbgtog','text'],['#tetheroff','text'],
     ['#firmware > .mut:first-child','text'],['#fwinspect','text'],
     ['#updtitle','text'],['#updcheck','text'],['#updinstall','text'],['#updfetch','text'],['#updonline','text'],['#upddl','text'],
     ['#terminal > .mut:first-child','text'],['#cmd','placeholder'],['#cmdrun','text'],['#cmdclear','text'],['#cmdcopy','text'],
@@ -110,8 +100,6 @@
   var lang='en';
   function read(el,what){return what==='text'?(el.textContent||'').trim():(el.getAttribute(what)||'')}
   function write(el,what,v){if(what==='text'){if(!el.children.length)el.textContent=v}else el.setAttribute(what,v)}
-  /* Each target remembers its English text (data-mt-en-*) and what this script last wrote (data-mt-cur-*). If other code changed the text since
-     (a button that flips between Start and Resume), it is left alone. */
   function apply(){
     TARGETS.forEach(function(t){
       var els;try{els=document.querySelectorAll(t[0])}catch(_){return}
@@ -128,13 +116,6 @@
     var sel=document.getElementById('langsel');if(sel)sel.value=lang;
     walk();
   }
-  /* The dashboard, the tool windows (cards and modals) and the toasts are built, and rebuilt every second or so, by other scripts, so their text
-     cannot be listed in TARGETS. walkTree() translates the text nodes (and placeholder / title attributes) of the nodes it is given: exact
-     DICT texts everywhere; the SUBS pieces (texts with a changing number) only under #home. It remembers the English of each node it changed
-     (touched) so that switching back restores it. A node whose text the page changed since is treated as new English.
-     The MutationObserver translates what changed IN THE SAME MICROTASK, before the browser paints, so a text the page rewrites every second
-     ("Live · updated 3 s ago") never shows its English for one frame. Its own edits are discarded with takeRecords(), so it cannot loop.
-     Nodes that TARGETS already handles, and log or code areas, are skipped. */
   var touched=new Map(),atouched=new Map(),obs=null;
   var SKIP={SCRIPT:1,STYLE:1,TEXTAREA:1,PRE:1,CODE:1,INPUT:1};
   var ATTRS=['placeholder','title'];

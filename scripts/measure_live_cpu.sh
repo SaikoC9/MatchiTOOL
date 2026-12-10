@@ -1,25 +1,14 @@
 #!/bin/sh
-# CPU used by the Live panel's reader, and by the app, over a time window. Run it on the F50 as root (see
-# docs/dev-notes/binaries-phase4.txt, step 3):
-#
-#   adb push scripts/measure_live_cpu.sh /data/local/tmp/ && adb shell su -c 'sh /data/local/tmp/measure_live_cpu.sh 300'
-#
-# It reads /proc/<pid>/stat twice. For the shell loop the numbers are the loop's own time plus the time of every child it started and
-# waited for (sleep); for matchi-sampler they are its own time. Both are shown as "percent of one core". Keep the Live panel open in ONE
-# browser tab and leave plugins and the AT console alone while it runs, so nothing else uses the same process names.
-#   $1  seconds to measure (default 300)
 W="${1:-300}"
 case "$W" in ""|*[!0-9]*) echo "usage: $0 [seconds]"; exit 2;; esac
 HZ="$(getconf CLK_TCK 2>/dev/null || echo 100)"
 
-# ticks PID -> utime stime cutime cstime summed. stat has the command name in brackets, which can hold spaces: cut it off at the last ")".
 ticks() {
   s="$(cat "/proc/$1/stat" 2>/dev/null)" || return 1
   set -- ${s##*) }
   echo $(( ${12} + ${13} + ${14} + ${15} ))
 }
 
-# pids PATTERN -> every pid whose command line contains PATTERN (this script and grep excluded)
 pids() {
   for d in /proc/[0-9]*; do
     p="${d#/proc/}"; [ "$p" = "$$" ] && continue

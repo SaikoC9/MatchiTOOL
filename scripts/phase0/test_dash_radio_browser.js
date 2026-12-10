@@ -1,6 +1,3 @@
-// Browser test, dashboard "Radio settings" card against a fake router: chips show the router state, ticks stay pending, Lock sends BOTH lists,
-// Live Status stops polling during the restart and reads once afterwards, the host pill says "Radio restarting".
-// usage: node test_dash_radio_browser.js INDEX_HTML     (needs Playwright; not part of validate.sh)
 const { chromium } = require('playwright'); const fs = require('fs');
 const html = fs.readFileSync(process.argv[2], 'utf8');
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };

@@ -5,18 +5,14 @@ import (
 	"strconv"
 )
 
-// cgHost drives the Android cgroup v1 mounts found on the MU300: cpu (cpu.shares), memory, freezer.
-// There is no CFS bandwidth on this kernel, so there is no hard CPU percentage cap: shares only decide who wins when the CPU is busy.
 type cgHost struct{ cpu, mem, frz string }
 
 func defaultCg() cgHost { return cgHost{"/dev/cpuctl", "/dev/memcg", "/dev/cpufreezer"} }
 
 func (h cgHost) dir(root, name string) string { return root + "/matchi-" + name }
 
-// The mode only matters for a plain file (tests); real cgroup files already exist.
 func writeFile(path, val string) error { return os.WriteFile(path, []byte(val), 0o644) }
 
-// join puts pid in the group (created on demand). Errors are returned, never fatal: a missing cgroup only means less protection.
 func (h cgHost) join(root, name string, pid int) error {
 	d := h.dir(root, name)
 	if err := os.Mkdir(d, 0o755); err != nil && !os.IsExist(err) {

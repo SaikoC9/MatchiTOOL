@@ -1,9 +1,5 @@
-/* Plugin facts read from a plugin's source before it is added: header lines (@matchi-name ...), a text-search summary of what it does,
-   and the stop declarations the Delete dialog uses. Pure functions, no DOM; scripts/test_plugin_meta.js runs them in Node. */
-/* Short stable hash (FNV-1a, 8 hex digits) that keeps two different non-ASCII file names from sharing one safe name. */
 function plugHash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)>>>0}return (h>>>0).toString(16).padStart(8,'0')}
 const plugClean=(v,n)=>String(v==null?'':v).replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,n);
-/* A plain text search of the plugin's source. It is a hint for the person about to confirm, NOT a safety check: code can build commands at run time. */
 function plugScan(code){
   const s=String(code),uniq=(a)=>[...new Set(a)];
   const hasRoot=/matchi\.root|matchi\.sh\b|runShellWithRoot|\/api\/shell\b/.test(s),hasUser=/matchi\.user|runShellWithUser|\/api\/user_shell\b/.test(s);
@@ -15,11 +11,6 @@ function plugScan(code){
   const token=/matchi_token|\bTOKEN\b|x-token/.test(s),net=/\b(?:fetch|XMLHttpRequest|sendBeacon|WebSocket|EventSource|importScripts)\b/.test(s);
   return {root:hasRoot,user:hasUser,tools,risky,endpoints,hosts,token,net};
 }
-/* The stop header lines of a single .js plugin, read the way the host reads them (pluginUninstallDeclarations in PluginPaths.kt; scripts/test_plugin_meta.js runs the same cases as
-   PluginUninstallTest.kt). First 400 lines; a line must START with "//", so text inside code is no header. At most 10 commands (1-300 characters, no control characters,
-   duplicates dropped), one check (the first valid), at most 5 boot paths (plain absolute path, 200 characters at most, duplicates dropped). A line that breaks a rule is
-   dropped and does not use up a limit. Java's \s, \S and "." differ from JavaScript's, so they are written out here: \s = [ \t\n\x0B\f\r]; "." does not match \n \r \u0085 \u2028 \u2029;
-   one such character at the very end of a line counts as a line end for "$" in Java, so it is cut off first. Display only: whether a command may run is decided by the host. */
 const STOP_WS='[ \\t\\n\\x0B\\f\\r]',STOP_NWS='[^ \\t\\n\\x0B\\f\\r]',STOP_DOT='[^\\n\\r\\u0085\\u2028\\u2029]';
 const STOP_UNINSTALL_RX=new RegExp('^'+STOP_WS+'*//'+STOP_WS+'*@matchi-uninstall'+STOP_WS+'+('+STOP_NWS+STOP_DOT+'*?)'+STOP_WS+'*$');
 const STOP_CHECK_RX=new RegExp('^'+STOP_WS+'*//'+STOP_WS+'*@matchi-check'+STOP_WS+'+('+STOP_NWS+STOP_DOT+'*?)'+STOP_WS+'*$');
@@ -41,10 +32,6 @@ function plugStopDecls(code){
   }
   return {commands,check,boot};
 }
-/* Optional header in a plugin's first 40 lines (same style as @matchi-data / @matchi-localstorage):
-     // @matchi-name Signal meter      // @matchi-version 1.2      // @matchi-author me
-     // @matchi-description One line   // @matchi-requires root, curl, jq
-   All fields are optional; values are cut to a safe length and control characters removed. */
 function plugMeta(code){
   const m={name:'',version:'',author:'',description:'',requires:[]};
   const lines=String(code).split('\n',40);
@@ -66,7 +53,6 @@ function plugSummary(name,scan,replaces,stop){
   if(scan.token)L.push('Careful: it mentions the sign-in token.');
   if(scan.net&&!scan.hosts.length)L.push('Makes network requests. No host named.');
   if(scan.hosts.length)L.push('Web hosts it contacts or names: '+scan.hosts.join(', ')+'.');
-  /* Only given when the plugin declares them (plugin manager). Each command is cut at 120 characters and at most 10 are listed; the Delete dialog shows them in full. */
   if(stop&&(stop.commands.length||stop.check||stop.boot.length)){
     const cut=c=>c.length>120?c.slice(0,120)+'...':c,B=a=>a.map(x=>'\n\u2022 '+cut(x)).join('');
     let t='';

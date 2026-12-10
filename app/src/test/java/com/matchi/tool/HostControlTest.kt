@@ -7,8 +7,6 @@ import org.junit.Test
 class HostControlTest {
     private val script = HostControl.lanFirewallScript(2334)
 
-    // Regression: the sed group and the tr newline were doubled ("\\(", "\\n"), so the shell saw a literal backslash,
-    // sed matched nothing and the upstream interfaces were never skipped.
     @Test fun sedAndTrReachTheShellWithSingleEscapes() {
         assertTrue(script, script.contains("""sed -n 's/.* dev \([^ ]*\).*/\1/p'"""))
         assertTrue(script, script.contains("""tr '\n' ' '"""))

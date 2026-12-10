@@ -2,14 +2,6 @@ package com.matchi.tool
 
 import android.content.Context
 
-/**
- * Android side of the generic web gate. One [WebGateProxy] per gate NAME (the name a plugin declares with @matchi-gate), each on a port
- * MatchiTOOL picks from 3100-3199 ([GatePortTable]) and remembers per name. Nothing listens on any gate port until a plugin's first Open:
- * [open] starts that gate lazily. At most [GATE_MAX_OPEN] gates listen at once; a gate nobody is logged in to is stopped to make room.
- * Every gate ends its logins when the console session ends (sweep), so the hooks in AghDoor / the auth routes call [sweepAsync] and [closeAll].
- *
- * The declaration ([GateDecl]) always comes from the installed plugin file (see WebRoutesGate.kt), never from a request.
- */
 object WebGate {
     private class Running(val decl: GateDecl, val listen: Int, val proxy: WebGateProxy)
 
@@ -25,7 +17,7 @@ object WebGate {
         val toStop = ArrayList<WebGateProxy>()
         synchronized(lock) {
             val old = running[decl.name]
-            if (old != null && !old.decl.sameAs(decl)) { running.remove(decl.name); toStop.add(old.proxy) }   // the plugin was updated: new rules need a new gate
+            if (old != null && !old.decl.sameAs(decl)) { running.remove(decl.name); toStop.add(old.proxy) }
             if (!running.containsKey(decl.name) && running.size >= GATE_MAX_OPEN) {
                 val idle = running.entries.filter { it.value.proxy.isIdle() }.map { it.key }
                 for (k in idle) { running.remove(k)?.let { toStop.add(it.proxy) } }
@@ -60,14 +52,12 @@ object WebGate {
         return Opened(t, entry.listen, null)
     }
 
-    /** After a sign-out or a password change: end gates of dead sessions at once, off the request thread. */
     fun sweepAsync() {
         val all = synchronized(lock) { running.values.map { it.proxy } }
         if (all.isEmpty()) return
         Thread { for (p in all) try { p.sweep() } catch (e: Exception) { Quiet.note("WebGate.sweepAsync", e) } }.also { it.isDaemon = true }.start()
     }
 
-    /** Plugin deleted or switched off: log that gate out, close its port and forget its port number. */
     fun stop(ctx: Context, gateName: String) {
         val r = synchronized(lock) { running.remove(gateName) }
         try { r?.proxy?.stop() } catch (e: Exception) { Quiet.note("WebGate.stop", e) }
@@ -78,7 +68,6 @@ object WebGate {
         } catch (e: Exception) { Quiet.note("WebGate.forget", e) }
     }
 
-    /** The gate names that are listening now (for the stop hooks and the diagnostics). */
     fun openNames(): List<String> = synchronized(lock) { running.keys.toList() }
 
     fun closeAll() {

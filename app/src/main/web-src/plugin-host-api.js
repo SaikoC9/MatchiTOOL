@@ -1,21 +1,6 @@
-/* ===== MatchiTOOL plugin API ===================================================================
- * A plugin is one .js file. It reaches the console through window.matchi (defined at the end of this block):
- *   matchi.toast(text, color, ms, fn)      a popup at the top (color: red, orange, green, blue, or any CSS colour for the text)
- *   matchi.modal.create / show / close     dialogs: footer buttons are #NAME_confirm and #NAME_close
- *   matchi.root(cmd, timeoutMs)            root shell, resolves {success, content}
- *   matchi.user(cmd)                       shell as the app's own user, resolves {success, content}
- *   matchi.hasRoot()                       true when the root shell answers as root
- *   matchi.copy(text)                      copy to the clipboard, resolves true or false
- *   matchi.menu()                          the "Plugin actions" box on the home page (put your buttons in it)
- *   matchi.status(button, true|false|null) colours the dot on a Plugin actions button: green = running, red = not running, null = unknown
- *   matchi.router.get(cmd) / .set(params)  read or write the router through the host's saved sign-in
- *   matchi.sh                              shell helpers: q, run (long jobs), upload, download, lanIp, paths
- *   matchi.escapeHtml, formatBytes, wait, debounce, interval, base64, panel, switch, loading, form
- * The page's own helpers below (createToast, createModal ...) are used by the built-in tools; plugins should call matchi.*. */
 const wait=(ms)=>new Promise((r)=>setTimeout(r,ms));
 const debounce=(func,delay)=>{let timer;return function(...args){if(timer)clearTimeout(timer);timer=setTimeout(()=>{func.apply(this,args)},delay)}};
 function escapeHtml(input){if(input==null)return '';return String(input).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')}
-/* 1024-based size text with two decimals ("1.50 MB"). needTrim pads the number with &nbsp; to a common width so a column lines up. */
 function formatBytes(bytes,needTrim=false){
   const units=['B','KB','MB','GB','TB','PB','EB','ZB','YB'];
   const n=Number(bytes);
@@ -26,21 +11,19 @@ function formatBytes(bytes,needTrim=false){
   const pad=needTrim?'&nbsp;'.repeat(Math.max(0,7-num.length)):'';
   return pad+num+' '+units[step];
 }
-/* Root shell. Reply {success, content}; the page adds the "Cannot reach" retry and the HTTP confirmation in api(). */
 async function runShellWithRoot(cmd,timeout=20000){
   return api('/api/shell',{method:'POST',body:JSON.stringify({cmd,timeout})});
 }
-/* No-root shell: runs as the app's own user (POST /api/user_shell). The reply is {success, content}, the same as the root shell.
-   A failure is returned, not thrown. */
-async function runShellWithUser(cmd){
+async function runShellWithUser(cmd,timeout){
   try{
-    const d=await api('/api/user_shell',{method:'POST',body:JSON.stringify({command:cmd})});
+    const d=await api('/api/user_shell',{method:'POST',body:JSON.stringify(timeout===undefined?{command:cmd}:{command:cmd,timeout})});
     return d&&d.error?{success:false,content:d.error}:{success:!!(d&&d.success),content:String((d&&d.content)??'')};
   }catch(e){return {success:false,content:String(e&&e.message||e)}}
 }
-/* Modals: the footer buttons are #NAME_confirm and #NAME_close; onConfirm/onClose may be async and the dialog closes only when
-   they return a true value. A modal without onClose does not close from its button. Returns {el, id:'#NAME'}: el is the dialog box,
-   or the full-screen mask when isMask is set; a MatchiTOOL dialog always has the mask (id NAME) around the box. */
+async function runShellAuto(cmd,timeout=20000){
+  const r=await runShellWithRoot(cmd,timeout);
+  return r&&r.matchiUserMode?runShellWithUser(cmd,timeout):r;
+}
 function createModal({name,noBlur,isMask,title,titleI18nKey='',maxWidth,content,contentStyle,showConfirm=true,confirmBtnText='Submit',closeBtnText='Close',onClose,onConfirm}){
   document.getElementById(name)?.remove();
   const bg=document.createElement('div');bg.className='modal-bg';bg.id=name;
@@ -59,8 +42,6 @@ function createModal({name,noBlur,isMask,title,titleI18nKey='',maxWidth,content,
   bg.appendChild(box);document.body.appendChild(bg);
   return {el:isMask?bg:box,id:'#'+name};
 }
-/* showModal(selector | id, time, opacity) and closeModal(selector | id, time, callback). A selector starts with # or . ; a bare name is an id (the
-   older MatchiTOOL form). closeModal(id, fn) with a function as the second argument still works. Works for MatchiTOOL dialogs and for any element. */
 function modalEl(x){
   if(x&&x.nodeType===1)return x;
   const s=String(x||'');if(!s)return null;
@@ -81,8 +62,7 @@ function closeModal(id,time,cb){
   if(modalTimer)clearTimeout(modalTimer);
   modalTimer=setTimeout(()=>{el.style.display='none';fin()},typeof time==='number'?time:300);
 }
-/* More helpers for plugins (reached as matchi.interval, matchi.panel, matchi.switch, matchi.loading, matchi.form). */
-function requestInterval(fn,ms){const h=setInterval(fn,ms);return()=>clearInterval(h)}   // lint-ok: plugin-supplied timer, calls nothing itself
+function requestInterval(fn,ms){const h=setInterval(fn,ms);return()=>clearInterval(h)}
 function createFixedToast(id,html,st={}){
   document.getElementById(id)?.remove();
   const el=document.createElement('div');el.id=id;
@@ -135,20 +115,14 @@ const createFormToast=({title,id,fields},cb=async()=>{})=>{
   btn2.onclick=()=>close();
   btn.onclick=async()=>{try{await cb(values(),close)}catch(e){console.error('Error occurred while submitting form:',e)}};
 };
-/* Every same-origin /api/ request from a plugin gets the session token it would not know about, and root-capable calls over plain HTTP ask the
-   page's usual "not encrypted" question first. Headers a plugin sets itself pass through unread. */
 (function(){
   const nativeFetch=window.fetch.bind(window);
   const ROOTY=/^\/api\/(?:user_shell|shell|agh\/door)$/;
-  /* Same rule as RootGate.isReadOnlyAt (Kotlin): only pure AT reads skip the "not encrypted" question on POST /api/at. */
   const AT_READS=['AT','ATI','AT+CSQ','AT+CESQ','AT+CGSN','AT+CIMI','AT+CCID','AT+CNUM','AT+CGMR','AT+CGMM','AT+CGMI'];
   const AT_QUERY=/^AT(\+[A-Z0-9_]+)?(\?|=\?)$/i;
   const atIsRead=c=>{c=String(c||'').trim();return !!c&&c.length<=64&&(AT_READS.indexOf(c.toUpperCase())>=0||AT_QUERY.test(c))};
   window.__matchiAtIsRead=atIsRead;
-  /* POST /api/at carries {"command","slot"} as JSON; a body that cannot be read as that counts as a write. */
   const atBodyIsRead=b=>{try{return atIsRead(JSON.parse(String(b)).command)}catch(_){return false}};
-  /* Idle sign-out: the host restarts a session's idle timer only for a request marked x-active, and the mark is added only
-     within 60 s of a real click, key press or touch. Polls (Live Status, host ping, SMS check) therefore no longer keep a forgotten tab signed in. */
   let lastInput=Date.now();
   const markInput=()=>{lastInput=Date.now()};
   if(typeof window.addEventListener==='function')['pointerdown','keydown','touchstart','wheel'].forEach(ev=>window.addEventListener(ev,markInput,{capture:true,passive:true}));
@@ -168,12 +142,10 @@ const createFormToast=({title,id,fields},cb=async()=>{})=>{
     return nativeFetch(input,init);
   };
 })();
-/* Shell helpers for plugins (matchi.sh). They add what a plain root call does not: failures returned instead of thrown, a curl wrapper at
-   /data/local/matchitool/bin/curl, and background jobs for commands longer than the 120 s root limit. */
 const matchiSh=(()=>{
   const P={base:'/data/local/matchitool'};
   P.boot=`${P.base}/boot.sh`;P.uploads=`${P.base}/uploads`;P.curl=`${P.base}/bin/curl`;
-  P.jobs='/data/local/matchitool/tmp/jobs';   // root-only: these .sh files are run as root
+  P.jobs='/data/local/matchitool/tmp/jobs';
   const q=(s)=>`'${String(s).replace(/'/g,`'\\''`)}'`;
   const sleep=(ms)=>new Promise((r)=>setTimeout(r,ms));
   const MB=1048576;
@@ -300,7 +272,7 @@ echo started`,15000);
       const r=await api('/api/zte',{method:'POST',body:JSON.stringify({op:'get',params:{cmd:'lan_ipaddr'}})});
       const v=r&&r.data&&r.data.lan_ipaddr;
       if(validIp(v))return (lanCache=v);
-    }catch(_){/* router API login may not be configured; fall back to the interface */}
+    }catch(_){}
     const r=await hr(String.raw`for i in br0 bridge0 wlan0; do ip -4 addr show $i 2>/dev/null | awk '/inet /{sub(/\/.*/,"",$2);print $2;exit}'; done | head -n1`,8000);
     const v=r.content.trim().split('\n')[0];
     return validIp(v)?(lanCache=v):'';
@@ -311,9 +283,7 @@ echo started`,15000);
 async function checkRoot(){
   try{const r=await runShellWithRoot('whoami',8000);return !!(r&&r.success&&/\broot\b/.test(String(r.content||'')))}catch(_){return false}
 }
-/* UTF-8 safe base64 of a string (btoa alone throws on non-Latin-1 text). */
 function encodeBase64(v){const b=new TextEncoder().encode(String(v==null?'':v));let s='';for(let i=0;i<b.length;i+=8192)s+=String.fromCharCode.apply(null,b.subarray(i,i+8192));return btoa(s)}
-/* Running light for a button in the Plugin actions box: true = green, false = red, null/undefined = no light. Only a data attribute and a tooltip; the page CSS draws it. */
 function matchiStatus(el,on){
   if(!el||typeof el.setAttribute!=='function')return false;
   if(on===true){el.setAttribute('data-status','on');el.setAttribute('data-status-src','plugin');el.setAttribute('title','Running')}
@@ -321,17 +291,12 @@ function matchiStatus(el,on){
   else{el.removeAttribute('data-status');el.removeAttribute('data-status-src');el.removeAttribute('title')}
   return true;
 }
-/* What the host's own process scan (/api/plugins/data -> sweep) says about one plugin: true = something it started is running, false = scan finished and found nothing, null = unknown (no root, or the scan was incomplete). */
 function matchiRunState(info){
   const w=info&&info.sweep;if(!w||w.rootOk===false)return null;
   const n=Array.isArray(w.candidates)?w.candidates.length:0;
   if(n>0||Number(w.found)>0)return true;
   return w.complete===false?null:false;
 }
-/* The "Plugin actions" box on the home page: the button shows only once a plugin has put something in the box.
-   Every button a plugin adds is tagged with that plugin's file name (from the script's stack frame, or data-sbx for a sandboxed one). While the box is open the page asks the host
-   every 2 min whether that plugin has a running process (the same scan as the Delete dialog) and lights the button: green = running, red = nothing running.
-   A plugin that calls matchi.status() itself wins over this. No root or an incomplete scan = no light. */
 (()=>{
   const btn=document.getElementById('matchi_menu_btn'),wrap=btn&&btn.nextElementSibling,box=wrap&&wrap.querySelector('.matchi-menu-box');
   if(!btn||!box)return;
@@ -359,10 +324,8 @@ function matchiRunState(info){
   const sync=()=>{const n=box.children.length;btn.style.display=n?'':'none';if(cnt)cnt.textContent=String(n);if(!n){open(false);seen=false}else if(!seen){seen=true;open(true)}else if(!wrap.hidden)setTimeout(autoRefresh,300)};
   btn.onclick=()=>open(wrap.hidden);
   new MutationObserver(sync).observe(box,{childList:true});sync();
-  setInterval(autoRefresh,120000);   // lint-ok: expensive route /api/plugins/state, 2 min, skipped while the tab is hidden (see autoRefresh)
+  setInterval(autoRefresh,120000);
 })();
-/* Router calls through the host: it signs in with the saved credentials, so a plugin never sees the password. A set call that can lock a SIM
-   (ENABLE_PIN: a wrong PIN counts as an attempt) asks once per page load. The host decides which writes also need the fresh sign-in. */
 const matchiRouter={
   async get(cmd){
     const r=await api('/api/zte',{method:'POST',body:JSON.stringify({op:'get',params:{cmd:String(cmd)}})});
@@ -378,10 +341,6 @@ const matchiRouter={
     return r&&r.data;
   }
 };
-/* matchi.gate.open(name): opens a plugin's protected web page (the plugin declares it with a "@matchi-gate" header line) in a new tab.
-   Call it straight from the click handler, before any await: the tab has to be opened inside the click or the browser blocks it as a popup.
-   Resolves to '' when the tab was pointed at the page, otherwise to a short error text (nothing is thrown). The ticket in the link works once,
-   for this device only, for 60 seconds; the page's own login cookie never reaches the browser (see WebGateProxy). The gate speaks plain HTTP. */
 const matchiGate=Object.freeze({
   open:async(name)=>{
     let w=null;
@@ -398,12 +357,11 @@ const matchiGate=Object.freeze({
     }catch(e){return fail(String((e&&e.message)||e||'Could not open the page'))}
   }
 });
-/* The one object a plugin needs. Every member calls the page's helper when it is used, so the order of the code does not matter. */
 window.matchi=Object.freeze({
   toast:(msg,color,ms,fn)=>createToast(msg,color,ms,fn),
   modal:Object.freeze({create:(o)=>createModal(o),show:(id,t,o)=>showModal(id,t,o),close:(id,t,cb)=>closeModal(id,t,cb)}),
   root:(cmd,timeout)=>runShellWithRoot(cmd,timeout),
-  user:(cmd)=>runShellWithUser(cmd),
+  user:(cmd,timeout)=>runShellWithUser(cmd,timeout),
   hasRoot:()=>checkRoot(),
   copy:(text)=>copyText(text),
   menu:()=>document.querySelector('.matchi-menu-box'),
@@ -415,4 +373,3 @@ window.matchi=Object.freeze({
   interval:requestInterval,base64:encodeBase64,
   panel:createFixedToast,switch:createSwitch,loading:setBtnLoading,form:createFormToast
 });
-/* ===== end MatchiTOOL plugin API ===== */

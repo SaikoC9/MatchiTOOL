@@ -4,14 +4,6 @@ import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
 
-// Plugin files, plugin data, plugin security scan and the upload folder.
-// Split out of WebServer.kt (route groups are extension functions; helpers moved with them). Each route function
-// returns null when the path is not one of its own, so WebServer.route() can ask the next group.
-
-/**
- * The paths every OTHER installed plugin uses: what it declares with "@matchi-data", what its ledger recorded, and the absolute paths in its uninstall
- * commands. The same-folder guard for erasing data, and the shared guard of the process sweep, both read this.
- */
 internal fun WebServer.pluginOtherPaths(name: String): Map<String, List<String>> {
     val others = HashMap<String, List<String>>()
     pluginDir.listFiles { x -> x.isFile && x.name != name && (x.name.endsWith(".js") || x.name.endsWith(".html")) }?.forEach { o ->
@@ -22,10 +14,6 @@ internal fun WebServer.pluginOtherPaths(name: String): Map<String, List<String>>
     return others
 }
 
-/**
- * What "Delete and stop" would undo outside the plugin's own files (firewall chains and boot scripts the ledger saw it create), from the
- * ledger alone. Nothing is run and no root is needed here. What another installed plugin records, declares or names in its uninstall commands is kept.
- */
 internal fun WebServer.pluginUndo(name: String): UndoPlan {
     val led = traceStore.read(name)
     val others = HashMap<String, UndoUse>()
@@ -44,10 +32,6 @@ internal fun UndoPlan.toJson(): JSONObject {
     return JSONObject().put("items", arr).put("notUndone", JSONArray(notUndone)).put("hash", hash)
 }
 
-/**
- * The processes the sweep would end for plugin [name] (read-only; nothing is killed here). One root probe of up to
- * SWEEP_PROBE_TIMEOUT_MS, separate from the 60 s stop clock. Ledger paths are what the plugin sent, and the process command lines hold the same text. Without root the answer is "cannot be checked", never a guessed list.
- */
 internal fun WebServer.pluginSweepInputs(name: String): Pair<List<String>, Map<String, List<String>>> {
     val ledger = traceStore.read(name).paths.distinct()
     val others = pluginOtherPaths(name)
@@ -57,8 +41,9 @@ internal fun WebServer.pluginSweepInputs(name: String): Pair<List<String>, Map<S
 internal fun WebServer.pluginSweep(name: String): SweepView {
     val (ledger, others) = pluginSweepInputs(name)
     val granted = RootShell.status(ctx).granted
-    val run = if (granted) RootShell.run(ctx, sweepProbeScript(sweepPidfilePaths(ledger)), SWEEP_PROBE_TIMEOUT_MS) else null
-    return buildSweepView(name, granted, run, ledger, others)
+    val script = sweepProbeScript(sweepPidfilePaths(ledger))
+    if (granted) return buildSweepView(name, true, RootShell.run(ctx, script, SWEEP_PROBE_TIMEOUT_MS), ledger, others)
+    return buildSweepView(name, true, UserShell.run(ctx.filesDir, script, SWEEP_PROBE_TIMEOUT_MS), ledger, others, user = true)
 }
 
 internal fun SweepView.toJson(): JSONObject {
@@ -66,15 +51,9 @@ internal fun SweepView.toJson(): JSONObject {
     for (c in result.candidates) cands.put(JSONObject().put("pid", c.pid).put("start", c.start).put("how", c.how).put("args", c.args))
     return JSONObject().put("rootOk", checked).put("candidates", cands).put("notStopped", JSONArray(result.notStopped))
         .put("notes", JSONArray(result.notes)).put("found", result.found).put("overCap", result.overCap)
-        .put("complete", result.complete).put("sweepHash", hash)
+        .put("complete", result.complete).put("sweepHash", hash).put("asUser", user)
 }
 
-/**
- * What the uninstall reaper needs to know about the installed plugins (Phase 5; text built by buildPluginSnapshot, written by Reaper). Read from the
- * plugin files, the ledger and the saved records as they are NOW; installed plugins only, so a deleted plugin drops out. Stop commands come from the
- * same stopPlan the Delete dialog uses (integrity, sandbox grant and the command filter), WITHOUT the same-folder guard: the app is gone when the
- * reaper runs, so nothing is "shared" any more, and the guard would read every plugin file once per plugin. Runs nothing, needs no root.
- */
 internal fun WebServer.pluginSnapshotBuild(): SnapBuild {
     val records = Prefs.pluginRecords(ctx)
     val modes = Prefs.pluginModes(ctx)
@@ -96,40 +75,28 @@ internal fun WebServer.pluginSnapshotBuild(): SnapBuild {
     return buildPluginSnapshot(plugins)
 }
 
-/** Paths to erase for a plugin: (allowed, rejected with reason). The plugin's own data folder is always included. */
 internal fun WebServer.pluginDataPlan(name: String): Pair<List<String>, List<Pair<String, String>>> {
     val f = File(pluginDir, name)
     val code = if (f.isFile) try { f.readText() } catch (_: Exception) { "" } else ""
     val ok = ArrayList<String>()
     val bad = ArrayList<Pair<String, String>>()
     ok.add(pluginDataDir(name))
-    // A folder that another installed plugin declares or recorded in its ledger is NOT erased: deleting an old copy of a plugin must not take what a newer
-    // copy under another name still needs (this happened on the F50: the folder was gone). It is listed as "not erased" with the reason.
     val others = pluginOtherPaths(name)
     fun shareNote(d: String): String? = pluginsUsingPath(d, others).takeIf { it.isNotEmpty() }?.let { "also used by " + it.joinToString(", ") + ", so it is kept" }
-    // Folders named after the plugin are erased too, without a header line. They pass the same strict check and are listed in the dialog (only when they exist).
-    // Implicit guesses never touch the shared storage (/sdcard): a plugin named Backup.js must not erase the person's /sdcard/Backup. It declares what it owns with @matchi-data.
     for (d in implicitPluginPaths(name)) if (!d.startsWith("/sdcard/") && checkPluginDataPath(d, name) == null && d !in ok) ok.add(d)
     for (d in pluginDataDeclarations(code)) {
         val why = checkPluginDataPath(d, name) ?: shareNote(d)
         if (why == null) { if (d !in ok) ok.add(d) } else bad.add(d to why)
     }
-    // Paths its root commands wrote to while it ran (the ledger). Same strict check; a path inside another listed path is dropped.
     for (d in traceStore.read(name).paths) if (checkPluginDataPath(d, name) == null && d !in ok) {
         val shared = shareNote(d)
         if (shared == null) ok.add(d) else if (bad.none { it.first == d }) bad.add(d to shared)
     }
-    // Loose files named after the plugin (NAME.txt, NAME.js, NAME.html, NAME.log ...), added last so the cap below never drops a traced path for them.
     for (d in implicitPluginFiles(name)) if (!d.startsWith("/sdcard/") && checkPluginDataPath(d, name) == null && d !in ok) ok.add(d)
     val pruned = ok.filter { p -> ok.none { q -> q != p && p.startsWith("$q/") } }.take(100)
     return pruned to bad
 }
 
-/**
- * The stop plan for plugin [name], read from the file as it is NOW (the delete route reads it before the file is removed).
- * Collects what the pure stopPlan() needs: the integrity state, the sandbox mode and grant, the other installed plugins (for the same-folder guard),
- * and the command filter. Runs nothing. A missing file gives an empty plan.
- */
 internal fun WebServer.pluginStopPlan(name: String): StopPlan {
     val f = File(pluginDir, name)
     val bytes = if (f.isFile) try { f.readBytes() } catch (_: Exception) { null } else null
@@ -156,10 +123,6 @@ internal fun StopReport.toJson(): JSONObject {
     return JSONObject().put("success", success).put("log", log).put("leftovers", JSONArray(leftovers)).put("notChecked", JSONArray(notChecked)).put("commands", cmds)
 }
 
-// rm -rf on a symlink removes the link itself, never what it points to, but it DOES follow a symlink in a parent folder.
-// So every folder between the allowed root and the path is tested with [ -L ] first, and the path is skipped if one is a link.
-// After a path is removed, the parent folders it leaves EMPTY are removed too (rmdir never deletes a folder that has anything in it,
-// and prunableParents never lists a protected folder such as Download or /data/local/tmp itself).
 internal fun WebServer.eraseScript(paths: List<String>, pluginName: String) = paths.joinToString("\n") { p ->
     val links = symlinkAncestors(p).joinToString(" || ") { "[ -L '$it' ]" }.ifEmpty { "false" }
     val parents = prunableParents(p, pluginName).joinToString(" ") { "'$it'" }
@@ -168,8 +131,6 @@ internal fun WebServer.eraseScript(paths: List<String>, pluginName: String) = pa
     "elif rm -rf -- '$p'; then echo \"REMOVED $p\";$prune else echo \"FAILED $p\"; fi; fi"
 } + "\ntrue"
 
-// The upload is written to a temp file by updateStageRoute (KtorRoutes.kt); the limits are enforced up front:
-// one upload at a time (the app update upload uses the slot) and enough free space for the announced size plus a reserve.
 private val uploadSlot = java.util.concurrent.Semaphore(1)
 
 internal suspend fun <T> WebServer.withUploadSlot(len: Long, block: suspend () -> T): T {
@@ -181,12 +142,6 @@ internal suspend fun <T> WebServer.withUploadSlot(len: Long, block: suspend () -
     } finally { uploadSlot.release() }
 }
 
-/**
- * Password check for changes to plugins: installing, replacing, deleting or approving a plugin needs the sign-in password again,
- * with the same lockout as /api/login and /api/security/net, so a plugin that holds the session token cannot rewrite plugins silently.
- * Returns a response to send back (password missing, or locked out), or null when the password is right. A wrong password throws.
- * Limit, stated plainly: a plugin that wraps window.fetch can still read the password while YOU type it. This stops silent changes only.
- */
 internal fun WebServer.pluginPasswordCheck(s: Req, req: JSONObject, what: String): Reply? {
     val pw = req.optString("password").take(200)
     if (pw.isEmpty()) return json(St.FORBIDDEN, JSONObject().put("code", "plugin-password").put("error", "Enter your sign-in password to $what"))
@@ -205,13 +160,11 @@ internal fun WebServer.routePlugins(s: Req, uri: String): Reply? = when {
         val modes = Prefs.pluginModes(ctx)
         for (n in orderPlugins(all.keys, Prefs.pluginOrder(ctx))) {
             val f = all.getValue(n)
-            val bytes = try { f.readBytes() } catch (_: java.io.IOException) { continue }   // deleted after the folder was listed: leave it out, do not fail the whole list
+            val bytes = try { f.readBytes() } catch (_: java.io.IOException) { continue }
             val src = String(bytes, Charsets.UTF_8)
             val sc = scanPlugin(src, netExtra)
             val sha = sha256Hex(bytes)
             val integrity = integrityState(records[n]?.sha, sha)   // ok | changed | untracked
-            // Sandbox: only .js plugins can run sandboxed. "declared" is what the file asks for now; "grant" is what the person approved,
-            // and it is empty while the file differs from the approved one. The page enforces "grant" in its bridge.
             val needs = if (pluginKind(n) == "js") sandboxNeeds(src) { shellDanger(it, true) } else null
             val sandboxed = needs != null && modes[n] == "sandbox"
             val o = JSONObject().put("name", n).put("code", src).put("enabled", n !in off)
@@ -226,7 +179,6 @@ internal fun WebServer.routePlugins(s: Req, uri: String): Reply? = when {
         }
         json(St.OK, arr)
     }
-    // Upload or replace a plugin: {"name":"My_Plugin.js","code":"..."}
     uri == "/api/plugins" && s.method == Method.POST -> rootGate(s) ?: run {
         val req = body(s)
         val name = req.optString("name"); val code = req.optString("code")
@@ -236,16 +188,11 @@ internal fun WebServer.routePlugins(s: Req, uri: String): Reply? = when {
         val reserved = setOf("AT_Radio.js", "Network_Diagnostics.js",
             "Live_Status.js", "Memory_Cleaner.js", "Change_IP.js", "SMS.js", "Screen_Control.js")
         if (name in reserved) throw IllegalArgumentException("built-in tool names are reserved")
-        gateUploadProblem(name, code, Prefs.PORT)?.let { throw IllegalArgumentException(it) }   // a broken web gate line is refused at upload, not at the first Open
+        gateUploadProblem(name, code, Prefs.PORT)?.let { throw IllegalArgumentException(it) }
         val files = pluginDir.listFiles { f -> f.isFile && (f.name.endsWith(".js") || f.name.endsWith(".html")) }?.toList().orEmpty()
         if (files.none { it.name == name } && files.size >= 50) throw IllegalArgumentException("maximum of 50 custom plugins reached")
         val total = files.filter { it.name != name }.sumOf { it.length() } + codeBytes
         if (total > 5L * 1024L * 1024L) throw IllegalArgumentException("custom plugin storage limit is 5 MB")
-        // Every install needs the password, new names included: otherwise a running plugin could install another plugin (a copy of itself under a
-        // new name) without you, and it could send "force" and "confirmCaps" itself to skip the risky-code and new-abilities prompts. Those two
-        // fields are only reached after the password was right. The one exception is saving nothing new: the same bytes as the file AND as the
-        // approved record. The record is part of that test, otherwise re-saving a tampered file would quietly approve it.
-        // (This stays after the name, size and reserved-name checks above, so a bad request is still answered as a bad request.)
         val target = File(pluginDir, name)
         val newBytes = code.toByteArray(Charsets.UTF_8)
         val newSha = sha256Hex(newBytes)
@@ -264,9 +211,6 @@ internal fun WebServer.routePlugins(s: Req, uri: String): Reply? = when {
             }
             LogCatcher.log("WARNING", "plugin/guard", "[$name] installed after the person accepted: " + scan.findings.filter { it.level == "block" }.joinToString(", ") { it.code })
         }
-        // An update that adds a capability (root commands, network use, a new host, the token) is shown again. The baseline is the approved
-        // record, or the file on disk when the plugin was installed before records existed.
-        // A sandboxed plugin's list is its declared sandbox permissions (PluginSandbox.kt), so an update that asks for another one is shown again too.
         val caps = effectiveCaps(code, scan.hosts, sandboxed) { shellDanger(it, true) }
         if (oldBytes != null) {
             val oldSrc = String(oldBytes, Charsets.UTF_8)
@@ -277,14 +221,12 @@ internal fun WebServer.routePlugins(s: Req, uri: String): Reply? = when {
                     .put("added", JSONArray(added.map { describeCap(it) })))
         }
         auditShell(s.remoteIpAddress ?: "?", name + "\n" + code, "plugin-upload")
-        target.writeText(code)
+        AtomicWrite.write(target, newBytes)
         Prefs.setPluginRecord(ctx, name, PluginRecord(newSha, caps))
-        Reaper.scheduleSnapshot(ctx)   // the new file may declare other stop commands, boot files or data folders
-        // A plugin may carry a display title: its original name (it may hold spaces or non-Latin letters) next to the safe file name.
+        Reaper.scheduleSnapshot(ctx)
         if (req.has("title")) Prefs.setPluginTitle(ctx, name, cleanPluginTitle(req.optString("title")).ifBlank { null })
         json(St.OK, JSONObject().put("ok", true))
     }
-    // Save the load order: {"names":["B.js","A-1f2e3d.html"]}. Unknown names are dropped; plugins not listed load after them.
     uri == "/api/plugins/order" && s.method == Method.POST -> rootGate(s) ?: run {
         val arr = body(s).optJSONArray("names") ?: throw IllegalArgumentException("names must be an array")
         if (arr.length() > 50) throw IllegalArgumentException("at most 50 names")
@@ -294,23 +236,16 @@ internal fun WebServer.routePlugins(s: Req, uri: String): Reply? = when {
         Prefs.setPluginOrder(ctx, names.filter { it in have })
         json(St.OK, JSONObject().put("ok", true))
     }
-    // Cheap running-state check for the page's 30 s status light (every 2 min): ONLY the process sweep, no du, no stop plan, no undo list.
-    uri == "/api/plugins/state" && s.method == Method.POST -> {   // @expensive-route: process scan (ps); the page polls it only every 2 min and only while visible
+    uri == "/api/plugins/state" && s.method == Method.POST -> {
         val name = body(s).optString("name")
         if (!nameRx.matches(name) || name.contains("..")) throw IllegalArgumentException("invalid plugin name")
         val gated = rootGate(s) != null
         json(St.OK, JSONObject().put("sweep", (if (gated) refusedSweep() else pluginSweep(name)).toJson()))
     }
-    // What deleting this plugin would erase (read-only): its own data folder plus the paths it declares with
-    // "// @matchi-data /path" in its source. Used by the page to show the list before the user confirms.
-    // Not behind rootGate as a whole (see the note inside): only its two root calls are.
-    uri == "/api/plugins/data" && s.method == Method.POST -> {   // @expensive-route: size probe (du) and process scan; never call it from a timer
+    uri == "/api/plugins/data" && s.method == Method.POST -> {
         val name = body(s).optString("name")
         if (!nameRx.matches(name) || name.contains("..")) throw IllegalArgumentException("invalid plugin name")
         val (paths, rejected) = pluginDataPlan(name)
-        // Since 1.4.2 the two root calls (existence probe, process scan) run only when rootGate would let a root route through. A refused request is NOT an error:
-        // the page treats an error as "nothing to show" and would silently fall back to a plain delete, so it gets the same answer as "root not available" instead
-        // (items without "exists", sweep.rootOk=false) and still receives the stop plan, the undo list, the uploads and the effects, which come from files and the ledger.
         val gated = rootGate(s) != null
         val probe = if (gated) ShellResult(false, "") else ProbeCache.get(paths.joinToString("|")) { RootShell.run(ctx, probeScript(paths), 15_000) }
         val found = HashMap<String, Long>()
@@ -329,69 +264,52 @@ internal fun WebServer.routePlugins(s: Req, uri: String): Reply? = when {
         json(St.OK, JSONObject().put("items", items).put("rejected", bad).put("rootOk", probe.success)
             .put("uploads", ups).put("effects", JSONArray(led.effects)).put("stopPlan", pluginStopPlan(name).toJson()).put("sweep", (if (gated) refusedSweep() else pluginSweep(name)).toJson()).put("undo", pluginUndo(name).toJson()))
     }
-    // Delete a plugin: {"name":"My_Plugin.js","erase":true}. With erase, the data from /api/plugins/data is removed too.
-    // {"stop":true,"planHash":"..."} first runs the plugin's own uninstall commands (the plan from /api/plugins/data).
-    // If the stop does not fully succeed the plugin is NOT deleted and nothing is erased: the answer is {"ok":false,"kept":true,"stop":{...}} and the
-    // person can try again or send {"stop":true,"skipStop":true} ("Delete without stopping"). A request without "stop" never runs a stop.
     uri == "/api/plugins/delete" && s.method == Method.POST -> run {
         ProbeCache.clear()
         val req = body(s)
         val wantStop = req.optBoolean("stop", false)
-        val keep = req.optBoolean("keep", false) // "Disable and stop": the same stop, but the plugin and its data stay and it is switched off
-        // Erasing plugin data and stopping both run root scripts; a plain delete of the plugin file does not.
+        val keep = req.optBoolean("keep", false)
         if (req.optBoolean("erase", false) || wantStop) rootGate(s)?.let { return@run it }
-        // Deleting needs the password too: delete, then install under the same name, would otherwise skip the check on replacing.
-        if (!keep) pluginPasswordCheck(s, req, "delete a plugin")?.let { return@run it } // "Turn off and stop" asks no password, like a plain toggle; the root gate above still applies
+        if (!keep) pluginPasswordCheck(s, req, "delete a plugin")?.let { return@run it }
         val name = req.optString("name")
         if (!nameRx.matches(name) || name.contains("..")) throw IllegalArgumentException("invalid plugin name")
         val ip = s.remoteIpAddress ?: "?"
-        val stopPlanNow = if (wantStop) pluginStopPlan(name) else null // read from the file BEFORE it is deleted, like the erase plan
+        val stopPlanNow = if (wantStop) pluginStopPlan(name) else null
         val skipStop = req.optBoolean("skipStop", false)
-        // keep only makes sense with a real stop: never with skipStop (then the page just toggles) and never with erase (the data stays).
         if (keep && (!wantStop || skipStop || req.optBoolean("erase", false))) throw IllegalArgumentException("keep needs stop, and no skipStop or erase")
         if (keep && !File(pluginDir, name).isFile) throw IllegalArgumentException("no such plugin")
         if (req.has("hookRan")) auditShell(ip, hookAuditLine(name, req.optBoolean("hookRan", false), req.optString("hookStatus")), "plugin-hook") // audit only; never read for the outcome
-        // The process sweep is part of the request only when the page sends "sweepHash" (even an empty one). A page that does not
-        // send it never gets a sweep, so it can not be refused for a hash it never had.
         val sweepNow = if (stopPlanNow != null && !skipStop && req.has("sweepHash")) pluginSweep(name) else null // BEFORE anything runs
         var stopOut: JSONObject? = null
-        // What the person saw is what runs. A different process list now (a new match, or one that ended) keeps everything and opens the dialog again.
         if (sweepNow != null && !sweepHashMatches(req.optString("sweepHash"), sweepNow))
             return@run json(St.CONFLICT, JSONObject().put("code", "plan-changed").put("error", "The processes it started changed since you reviewed it; open the delete dialog again"))
-        // The undo (firewall chains and boot scripts the ledger saw the plugin create) is part of the request only when the page sends
-        // "undoHash" (even an empty one); a page that does not never gets an undo. The same hash rule as the sweep: what the person saw is what runs.
         val undoNow = if (stopPlanNow != null && !skipStop && req.has("undoHash")) pluginUndo(name) else null // BEFORE anything runs
         if (undoNow != null && req.optString("undoHash") != undoNow.hash)
             return@run json(St.CONFLICT, JSONObject().put("code", "plan-changed").put("error", "What it left behind in the system changed since you reviewed it; open the delete dialog again"))
         val undoCount = undoNow?.items?.size ?: 0
         val sweepFound = sweepNow?.result?.found ?: 0
         if (stopPlanNow != null && stopMode(true, skipStop, stopPlanNow, sweepFound, undoCount) == StopMode.RUN) {
-            // The plan is recomputed from the file as it is now; the person reviewed the one in planHash.
             if (!stopHashMatches(req.optString("planHash"), stopPlanNow))
                 return@run json(St.CONFLICT, JSONObject().put("code", "plan-changed").put("error", "The plugin changed since you reviewed it; open the delete dialog again"))
-            val report = if ((stopPlanNow.commands.isNotEmpty() || sweepFound > 0 || undoCount > 0) && !RootShell.status(ctx).granted) {
+            val rootOk = RootShell.status(ctx).granted
+            val userSweep = !rootOk && sweepNow?.user == true && stopPlanNow.commands.isEmpty() && stopPlanNow.check == null && stopPlanNow.bootFiles.isEmpty() && undoCount == 0
+            val report = if ((stopPlanNow.commands.isNotEmpty() || sweepFound > 0 || undoCount > 0) && !rootOk && !userSweep) {
                 val off = stopPlanNow.commands.map { CommandOutcome(it, "notRun", "root not available") }
                 val offSweep = sweepNow?.let { v -> SweepStopResult(true, emptyList(), false, emptyList(), v.result.candidates.map { "not stopped (root not available): PID ${it.pid} ${it.args}" }) }
                 withUndo(stopReport(stopPlanNow, off, StopVerify.NOT_RUN, "Could not stop: root not available", offSweep), undoNow?.let { UndoStopResult.notRun(it, "root not available") })
             } else {
                 val t0 = System.currentTimeMillis()
-                val exec = { cmd: String, ms: Long -> RootShell.run(ctx, cmd, ms) }
+                val exec = { cmd: String, ms: Long -> if (userSweep) UserShell.run(ctx.filesDir, cmd, ms) else RootShell.run(ctx, cmd, ms) }
                 val audit = { cmd: String -> auditShell(ip, cmd, "plugin-uninstall") }
                 val outcomes = runStopCommands(stopPlanNow.commands, STOP_TOTAL_MS, System::currentTimeMillis, exec, audit, t0)
-                // After the declared commands, end the processes that were shown, then scan again. Same 60 s clock. A stop that is
-                // blocked or has refused commands cannot succeed and runs nothing of the sweep either (the file is not the one the person approved).
                 val sweepRes = if (sweepNow != null && stopPlanNow.blocked == null && stopPlanNow.refused.isEmpty()) {
                     val (ledgerPaths, others) = pluginSweepInputs(name)
                     val auditSweep = { line: String -> auditShell(ip, line, "plugin-sweep") }
                     runSweepStop(name, sweepNow, STOP_TOTAL_MS, t0, System::currentTimeMillis, exec, ledgerPaths, others, auditSweep, auditSweep)
                 } else null
-                // After the sweep (no watcher left to add the rules again), undo what the ledger saw it create: jump rules, then the chain, then the
-                // boot script. Same 60 s clock, one "plugin-undo" audit line per item. A stop that is blocked or has refused commands runs none of it, like the sweep.
                 val undoRes = if (undoNow != null && stopPlanNow.blocked == null && stopPlanNow.refused.isEmpty()) {
                     runUndoStop(undoNow, STOP_TOTAL_MS, t0, System::currentTimeMillis, exec, onRun = { line -> auditShell(ip, line, "plugin-undo") })
                 } else undoNow?.let { UndoStopResult.notRun(it, "the stop was blocked or has refused commands") }
-                // The check command and the boot file test share what is left of the same 60 s. A clean re-scan counts as a check.
-                // A separate read-only look at every undo item; "undone" needs it. A clean look counts as the check for those items.
                 val undoVer = if (undoNow != null && undoNow.items.isNotEmpty()) {
                     if (undoRes != null && undoRes.ran) verifyUndo(undoNow, STOP_TOTAL_MS, t0, System::currentTimeMillis, exec, onRun = { line -> auditShell(ip, line, "plugin-undo") })
                     else UndoVerify.notRun(undoNow, "the undo did not run")
@@ -402,7 +320,6 @@ internal fun WebServer.routePlugins(s: Req, uri: String): Reply? = when {
             stopOut = report.toJson()
             if (!report.success) return@run json(St.OK, JSONObject().put("ok", false).put("kept", true).put("stop", stopOut))
         }
-        // A stop that did not fully succeed returned above and kept the plugin ON. Only now is it switched off; its file, data and ledger stay.
         if (keep) {
             Prefs.setEnabled(ctx, name, false)
             gateNamesOfPlugin(name).forEach { WebGate.stop(ctx, it) }   // its protected web page closes with it
@@ -415,13 +332,12 @@ internal fun WebServer.routePlugins(s: Req, uri: String): Reply? = when {
         val ledger = if (plan != null) traceStore.read(name) else null
         val gateNames = gateNamesOfPlugin(name)   // read BEFORE the file is removed
         val deleted = File(pluginDir, name).delete()
-        if (deleted) gateNames.forEach { WebGate.stop(ctx, it) }   // log out of its web page, close the gate port, forget the port number
+        if (deleted) gateNames.forEach { WebGate.stop(ctx, it) }
         Prefs.setEnabled(ctx, name, true)
-        if (deleted) { Prefs.forgetPlugin(ctx, name); Reaper.scheduleSnapshot(ctx) }   // a deleted plugin drops out of the snapshot, so the reaper does not repeat its job
+        if (deleted) { Prefs.forgetPlugin(ctx, name); Reaper.scheduleSnapshot(ctx) }
         val out = JSONObject().put("ok", deleted)
         if (stopOut != null) out.put("stop", stopOut)
         if (deleted && ledger != null) {
-            // Files this plugin uploaded go with it, then the ledger itself.
             var removed = 0
             for (u in ledger.uploads) if (uploadNameRx.matches(u) && !u.contains("..") && File(uploadDir, u).delete()) removed++
             traceStore.clear(name)
@@ -437,15 +353,13 @@ internal fun WebServer.routePlugins(s: Req, uri: String): Reply? = when {
         }
         json(St.OK, out)
     }
-    uri == "/api/plugins/toggle" && s.method == Method.POST -> rootGate(s) ?: run {   // fresh sign-in: a plugin holding a session cannot switch other plugins on or off after 4 h
+    uri == "/api/plugins/toggle" && s.method == Method.POST -> rootGate(s) ?: run {
         val req = body(s); val name = req.optString("name")
         if (!nameRx.matches(name) || name.contains("..")) throw IllegalArgumentException("invalid plugin name")
         Prefs.setEnabled(ctx, name, req.optBoolean("enabled", true))
-        if (!req.optBoolean("enabled", true)) gateNamesOfPlugin(name).forEach { WebGate.stop(ctx, it) }   // a switched-off plugin keeps no web page open
+        if (!req.optBoolean("enabled", true)) gateNamesOfPlugin(name).forEach { WebGate.stop(ctx, it) }
         json(St.OK, JSONObject().put("ok", true))
     }
-    // Approve the plugin file as it is now: stores its SHA-256 and capability list. For a plugin shown as "changed" (after you reviewed it)
-    // or "not tracked" (installed before records existed). Needs the gate and the password.
     uri == "/api/plugins/approve" && s.method == Method.POST -> rootGate(s) ?: run {
         val req = body(s)
         val name = req.optString("name")
@@ -458,12 +372,9 @@ internal fun WebServer.routePlugins(s: Req, uri: String): Reply? = when {
         val sandboxed = Prefs.pluginModes(ctx)[name] == "sandbox" && pluginKind(name) == "js"
         Prefs.setPluginRecord(ctx, name, PluginRecord(sha256Hex(bytes), effectiveCaps(src, scanPlugin(src, Prefs.netHosts(ctx)).hosts, sandboxed) { shellDanger(it, true) }))
         auditShell(s.remoteIpAddress ?: "?", "approve " + name, "plugin-approve")
-        Reaper.scheduleSnapshot(ctx)   // an approved file may now run its stop commands
+        Reaper.scheduleSnapshot(ctx)
         json(St.OK, JSONObject().put("ok", true))
     }
-    // Switch a plugin between "sandbox" and "trusted": {"name":"My_Plugin.js","mode":"sandbox","password":"..."}. Both directions need the gate and the
-    // password: sandbox approves the permissions the file declares (@matchi-needs) as it is now; trusted gives it the whole page again. Either way the
-    // file is approved as it is now (SHA-256 and capability list), like /api/plugins/approve, and the page reloads to apply it. Only .js plugins.
     uri == "/api/plugins/mode" && s.method == Method.POST -> rootGate(s) ?: run {
         val req = body(s)
         val name = req.optString("name")
@@ -480,14 +391,9 @@ internal fun WebServer.routePlugins(s: Req, uri: String): Reply? = when {
         Prefs.setPluginSandboxed(ctx, name, sandboxed)
         Prefs.setPluginRecord(ctx, name, PluginRecord(sha256Hex(bytes), effectiveCaps(src, scanPlugin(src, Prefs.netHosts(ctx)).hosts, sandboxed) { shellDanger(it, true) }))
         auditShell(s.remoteIpAddress ?: "?", "mode " + name + " " + mode, "plugin-mode")
-        Reaper.scheduleSnapshot(ctx)   // the sandbox grant decides which stop commands may run
+        Reaper.scheduleSnapshot(ctx)
         json(St.OK, JSONObject().put("ok", true).put("mode", mode))
     }
-    // A call a SANDBOXED plugin made through the page's bridge: {"name":"X.js","op":"at"|"router.get"|"shell","args":["..."]}. The host decides, on every
-    // call, from the stored record: the plugin must run sandboxed, its file must still be the approved one, and the call must be inside what it declared and
-    // you approved (sandboxCallError). The page only relays; its own check is a first line. Reply shapes match /api/at, the router get and /api/shell.
-    // Limit: the host cannot tell WHICH page code relays, so a trusted plugin (already root) could name a sandboxed one and get that plugin's narrow list.
-    // at and router.get are read-only and need only the session; shell needs the root gate like /api/shell.
     uri == "/api/plugins/call" && s.method == Method.POST -> run {
         val req = body(s)
         val name = req.optString("name")
@@ -510,10 +416,8 @@ internal fun WebServer.routePlugins(s: Req, uri: String): Reply? = when {
         when (op) {
             "at" -> {
                 auditBusy(ip, "plugin-at")
-                BinaryCheck.problem(ctx, "sendat")?.let { why -> return@run json(St.OK, JSONObject().put("success", false).put("result", why)) }
-                val q = "'" + args[0].trim().replace("'", "'\\''") + "'"
-                val r = RootShell.run(ctx, File(ctx.filesDir, "sendat").absolutePath + " -n 0 -c $q", 15000)
-                json(St.OK, JSONObject().put("success", r.success).put("result", r.content.trim()))
+                val (ok, text) = AtRun.one(ctx, args[0].trim(), 0, 15000)
+                json(St.OK, JSONObject().put("success", ok).put("result", text.trim()))
             }
             "router.get" -> {
                 val fields = args.map { it.trim() }
@@ -522,7 +426,7 @@ internal fun WebServer.routePlugins(s: Req, uri: String): Reply? = when {
                 if (fields.size > 1) p["multi_data"] = "1"
                 Reply(St.OK, JSON_TYPE, ZteClient.call(ctx, "get", p).toByteArray(Charsets.UTF_8))
             }
-            else -> {   // "shell": a root command, so the gate first; the filter still runs (it is an accident guard, the approved exact text is the control)
+            else -> {
                 rootGate(s)?.let { return@run it }
                 val command = args[0]
                 shellDanger(command, true)?.let { why ->
@@ -538,7 +442,6 @@ internal fun WebServer.routePlugins(s: Req, uri: String): Reply? = when {
             }
         }
     }
-    // Scan an installed plugin again: {"name":"My_Plugin.js"} -> risk, findings and the hosts its source mentions.
     uri == "/api/plugins/scan" && s.method == Method.POST -> {
         val name = body(s).optString("name")
         if (!nameRx.matches(name) || name.contains("..")) throw IllegalArgumentException("invalid plugin name")

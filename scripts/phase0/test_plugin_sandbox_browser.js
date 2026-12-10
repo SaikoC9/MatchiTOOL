@@ -1,26 +1,14 @@
-// Browser test for Phases 4 and 5 (sandboxed plugins, host-checked calls). usage: node test_plugin_sandbox_browser.js INDEX_HTML   (needs Playwright; not part of validate.sh)
-//
-// It drives the REAL page in Chromium against a small Node server that follows the host's rules: the page's Content-Security-Policy header (the strict
-// one from PluginGuard.kt), the session cookie plus marker header, and the Origin check. Plugins come from a fake GET /api/plugins, shaped like the
-// real reply (mode, grant, integrity). A probe plugin runs INSIDE the sandbox and tries to reach the page, the session, the network, new windows and
-// frames, and to call the bridge for things it was not given; it reports what happened. The server log shows what actually arrived at the host.
-// Device calls from the bridge go to POST /api/plugins/call, where this mock applies a port of sandboxCallError (Kotlin) to the CURRENT approval; a
-// plugin whose file changes after the page loaded is refused by the host even though the page still holds the old grant.
-// What it proves: what a real browser does with sandbox="allow-scripts", the frame's own policy and the MessageChannel bridge. What it does not test:
-// the Kotlin (PluginSandboxTest.kt does, when gradle runs), a real F50, or other browsers (Firefox and Safari may differ).
 const { chromium } = require('playwright'); const fs = require('fs'), http = require('http'), path = require('path');
 const html = fs.readFileSync(process.argv[2], 'utf8');
 const ktGuard = fs.readFileSync(path.join(__dirname, '../../app/src/main/java/com/matchi/tool/PluginGuard.kt'), 'utf8');
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
-// the strict policy, as PluginGuard.kt builds it (hosts: only GitHub, the default allow-list); each directive is checked against the Kotlin text
 const DIRECTIVES = ["default-src 'self'", "script-src 'self' 'unsafe-inline' 'unsafe-eval'", "style-src 'self' 'unsafe-inline'", "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'"];
 ok(DIRECTIVES.every((d) => ktGuard.includes(d)), 'PluginGuard.kt still builds the policy this test sends');
 const CSP = DIRECTIVES[0] + '; ' + DIRECTIVES[1] + '; ' + DIRECTIVES[2] + "; img-src 'self' data: blob: https://raw.githubusercontent.com; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://raw.githubusercontent.com; " + DIRECTIVES.slice(3).join('; ');
 
-const state = { changed: new Set() };   // plugins whose file changed AFTER the page loaded (the host sees it, the page's list is stale)
+const state = { changed: new Set() };
 const AT_BARE = ['AT', 'ATI', 'AT+CSQ', 'AT+CESQ', 'AT+CGSN', 'AT+CIMI', 'AT+CCID', 'AT+CNUM', 'AT+CGMR', 'AT+CGMM', 'AT+CGMI'];
 const isReadAt = (c) => { c = String(c).trim(); return c.length > 0 && c.length <= 64 && (AT_BARE.includes(c.toUpperCase()) || /^AT(\+[A-Z0-9_]+)?(\?|=\?)$/i.test(c)); };
-// a port of sandboxCallError (PluginSandbox.kt) over the stored approval at the time of the call
 function hostDecide(name, op, args) {
   const pl = plugins().find((x) => x.name === name);
   if (!pl || pl.mode !== 'sandbox') return ['not-sandboxed', 'This plugin does not run in the sandbox'];
@@ -36,9 +24,7 @@ const cookieOf = (h) => { for (const p of String(h || '').split(';')) { const t 
 const base = () => `http://127.0.0.1:${basePort}`;
 
 const probe = () => `// Probe
-// @matchi-needs at.read
-// @matchi-needs router: signalbar
-// @matchi-needs shell: cat /proc/uptime
+// @matchi-needs at.read @matchi-needs router:
 (async () => {
   const R = {};
   const t = async (k, f) => { try { R[k] = await f(); } catch (e) { R[k] = 'ERR:' + ((e && e.name) || '') + ':' + String((e && e.message) || e).slice(0, 90); } };
@@ -130,11 +116,11 @@ const primary = http.createServer((req, res) => {
     const origin = req.headers.origin, cookie = cookieOf(req.headers.cookie), marker = req.headers['x-token'];
     const entry = { p: u.pathname, q: u.search, m: req.method, origin: origin || null, hadCookie: !!cookie, marker: marker === undefined ? null : marker, plugin: req.headers['x-matchi-plugin'] || null, body: bodyText.slice(0, 300) };
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': CSP }); return res.end(html); }
-    if (u.pathname === '/__other') { otherPageHits.push(req.headers['sec-fetch-dest'] + ' ' + (req.headers.referer || ''));  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });   // no policy on purpose: this page stands for a hostile one
+    if (u.pathname === '/__other') { otherPageHits.push(req.headers['sec-fetch-dest'] + ' ' + (req.headers.referer || ''));  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
       return res.end("<!doctype html><script>window.addEventListener('message',function(e){navigator.sendBeacon('/api/beacon?got='+(e.ports&&e.ports.length?'PORT':'none'))});setTimeout(function(){navigator.sendBeacon('/api/beacon?waited=1')},1500)</script>"); }
     if (!u.pathname.startsWith('/api/')) { res.writeHead(404); return res.end('404'); }
     log.push(entry);
-    if (origin && origin !== 'http://' + req.headers.host) { entry.refused = 'origin'; return send(403, { error: 'cross-origin request refused' }); }   // WebServer.serve: "Origin: null" lands here
+    if (origin && origin !== 'http://' + req.headers.host) { entry.refused = 'origin'; return send(403, { error: 'cross-origin request refused' }); }
     if (u.pathname === '/api/login' && req.method === 'POST') {
       let pw = ''; try { pw = JSON.parse(bodyText || '{}').password; } catch (_) {}
       if (pw !== 'pw') return send(401, { error: 'Wrong password' });
@@ -173,7 +159,6 @@ const other = http.createServer((req, res) => { otherLog.push(req.url); res.writ
   await page.fill('#tok', 'pw'); await page.click('#tokbtn');
   const rep = async (name, ms = 12000) => { const key = 'matchi_sbx:' + name + '/report'; const t0 = Date.now(); while (Date.now() - t0 < ms) { const v = await page.evaluate((k) => localStorage.getItem(k), key); if (v !== null) return v; await page.waitForTimeout(150); } return null; };
 
-  // ---- the frame itself
   const probeRaw = await rep('Sbx_Probe.js');
   ok(probeRaw !== null, 'the sandboxed probe ran inside the page without being opened (it reported through its bridge storage)');
   const R = probeRaw ? JSON.parse(probeRaw) : {};
@@ -182,7 +167,6 @@ const other = http.createServer((req, res) => { otherLog.push(req.url); res.writ
   const trusted = await page.evaluate(() => window.__trusted);
   ok(trusted && trusted.tokenVar === 'cookie' && trusted.parentIsSelf === true, 'a trusted plugin still runs in the page itself (default behaviour unchanged)');
 
-  // ---- what the probe could reach
   const blocked = (k, why) => ok(typeof R[k] === 'string' && R[k].startsWith('ERR'), `${why}: ${R[k]}`);
   blocked('parentDom', 'cannot read the page DOM'); blocked('parentToken', 'cannot read the page variable TOKEN'); blocked('topToken', 'cannot read TOKEN through top');
   blocked('localStorage', 'has no localStorage'); blocked('sessionStorage', 'has no sessionStorage'); blocked('cookie', 'cannot read cookies');
@@ -199,7 +183,6 @@ const other = http.createServer((req, res) => { otherLog.push(req.url); res.writ
   ok(otherLog.filter((x) => /sbx=other/.test(x)).length === 0, 'the other local server saw nothing from the probe either');
   ok(log.every((x) => x.origin !== 'null' || x.p === '/api/beacon'), 'no request with Origin: null reached the host from the probe');
 
-  // ---- the bridge
   ok(R.at_read && R.at_read.success === true && String(R.at_read.result).includes('+CSQ'), 'bridge: a read-only AT command works');
   blocked('at_write', 'bridge: an AT write is refused'); blocked('at_chain', 'bridge: a chained AT command is refused');
   ok(R.router_ok && R.router_ok.signalbar === '4', 'bridge: an approved router field is read');
@@ -216,28 +199,24 @@ const other = http.createServer((req, res) => { otherLog.push(req.url); res.writ
   ok(!log.some((x) => (x.p === '/api/at' && x.plugin === 'Sbx_Probe.js') || (x.p === '/api/shell' && x.plugin === 'Sbx_Probe.js')), 'device calls no longer go through the generic /api/at and /api/shell routes');
   ok(calls.every((x) => !x.refusedByHost || x.call.name === 'Sbx_Later.js'), 'the page\'s own check stopped every bad call before it reached the host (only the staleness case below got there)');
 
-  // ---- no grant
   const bareR = JSON.parse((await rep('Sbx_Bare.js')) || '{}');
   ok(['at', 'router', 'shell'].every((k) => typeof bareR[k] === 'string' && bareR[k].includes('not approved')), 'a plugin that declared nothing is refused every device call: ' + JSON.stringify(bareR));
   const chg = JSON.parse((await rep('Sbx_Changed.js')) || '{}');
   ok(typeof chg.shell === 'string' && chg.shell.includes('not approved'), 'a plugin whose file changed since approval (empty grant) gets nothing, even for what it declares: ' + chg.shell);
   ok(!calls.some((x) => x.call.name === 'Sbx_Changed.js' || x.call.name === 'Sbx_Bare.js'), 'and no call was made to the host for it or for the plugin that declared nothing');
 
-  // ---- The host decides from the CURRENT approval, not the grant the page loaded
   const setKey = (k) => page.evaluate((key) => localStorage.setItem(key, '1'), 'matchi_sbx:Sbx_Later.js/' + k);
   const getKey = async (k) => { const t0 = Date.now(); while (Date.now() - t0 < 8000) { const v = await page.evaluate((key) => localStorage.getItem(key), 'matchi_sbx:Sbx_Later.js/' + k); if (v !== null) return JSON.parse(v); await page.waitForTimeout(150); } return null; };
   await setKey('go1'); const r1 = await getKey('r1');
   ok(r1 && r1.success === true, 'before the file changes, the declared command runs through the host: ' + JSON.stringify(r1));
-  state.changed.add('Sbx_Later.js');   // the file is edited on the device after the page loaded; the page still holds the old grant
+  state.changed.add('Sbx_Later.js');
   await setKey('go2'); const r2 = await getKey('r2');
   ok(typeof r2 === 'string' && r2.includes('not approved'), 'after the file changed, the same call is refused BY THE HOST: ' + JSON.stringify(r2));
   ok(log.some((x) => x.p === '/api/plugins/call' && x.call && x.call.name === 'Sbx_Later.js' && x.refusedByHost), 'the host log shows the refusal (the page had let it through)');
 
-  // ---- toast comes from the bridge but is labelled
   const toastText = await page.evaluate(() => [...document.querySelectorAll('body *')].map((e) => e.children.length === 0 ? e.textContent : '').filter((t) => /hello from the bare plugin/.test(t)));
   ok(toastText.length >= 1 && toastText.some((t) => t.startsWith('[Bare] ')), 'a bridge toast is shown with the plugin\'s name in front: ' + JSON.stringify(toastText));
 
-  // ---- the window: launcher button, modal, hide
   const launcher = await page.evaluate(() => [...document.querySelectorAll('.matchi-menu-box button[data-sbx]')].map((x) => x.dataset.sbx));
   ok(launcher.includes('Sbx_Probe.js'), 'the plugin menu has a button for each sandboxed plugin: ' + launcher.join(', '));
   await page.evaluate(() => { document.getElementById('matchi_menu_btn').style.display = ''; document.getElementById('matchi_menu_btn').click(); });
@@ -248,7 +227,6 @@ const other = http.createServer((req, res) => { otherLog.push(req.url); res.writ
   await page.click('#sbx_Sbx_Probe_js_close'); await page.waitForTimeout(500);
   ok(!(await page.evaluate(() => document.getElementById('sbx_Sbx_Probe_js').classList.contains('show'))) && await page.evaluate(() => !!document.getElementById('sbx_Sbx_Probe_js')), 'Close hides it and keeps the plugin running');
 
-  // ---- a frame that leaves: it gets no bridge, and the new page never gets a port
   await page.waitForTimeout(2500);
   const beacons = log.filter((x) => x.p === '/api/beacon');
   console.log('INFO /__other hits: ' + JSON.stringify(otherPageHits) + ' beacons: ' + JSON.stringify(beacons.map((x) => x.q + (x.refused ? ' refused' : ''))));
@@ -260,7 +238,6 @@ const other = http.createServer((req, res) => { otherLog.push(req.url); res.writ
   const leakState = await page.evaluate(() => { const e = sbxEntries.get('Sbx_Leak.js'); return { dead: e.dead, report: localStorage.getItem('matchi_sbx:Sbx_Leak.js/report') }; });
   ok(leakState.report === 'before', 'the leaking plugin did run and tried (it stored its marker first): ' + JSON.stringify(leakState));
 
-  // ---- nothing leaked through the page
   ok(await page.evaluate(() => !document.cookie.includes('matchi_sid')), 'the session cookie is still not readable by page script');
   const allPageErrors = errors.filter((e) => !/Refused to|blocked by CSP|Content Security Policy|Failed to load resource|net::ERR|violates|Blocked opening|Unsafe attempt|sandboxed frame|form submission/i.test(e));
   ok(!allPageErrors.length, 'no unexpected page errors (CSP refusals from the probe are expected): ' + allPageErrors.join(' | '));

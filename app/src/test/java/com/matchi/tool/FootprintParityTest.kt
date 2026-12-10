@@ -4,7 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Needs Android classes (AghDoor, GuardHost, ...), so it runs only under "gradle :app:testDebugUnitTest". */
 class FootprintParityTest {
     @Test fun registryMatchesTheCode() {
         assertEquals(AghDoor.CHAIN, Footprint.AGH_CHAIN)

@@ -1,6 +1,3 @@
-// Live Status polling guard (plan phase 5). Cuts the REAL collectFast + constants out of index.html and runs them against a fake api():
-// 4 s deadline per request, last values kept (stale) when a read fails, dropped after 60 s so the fallback takes over,
-// light key list while failing, full list again after the first success.
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const html = fs.readFileSync(path.join(__dirname, '..', 'app/src/main/assets/web/index.html'), 'utf8');
 const a = html.indexOf('const zteOk = '), b = html.indexOf('  // SLOW: the root shell call');
@@ -8,7 +5,7 @@ if (a < 0 || b < a) { console.error('FAIL live fast-loop block not found'); proc
 let slice = html.slice(a, b);
 let bad = 0; const ok = (c, n) => { if (!c) { bad++; console.error('FAIL', n); } };
 ok(/FAST_TIMEOUT_MS = 4000/.test(slice) && /STALE_KEEP_MS = 60000/.test(slice) && /STALE_MARK_S = 12/.test(slice), 'plan values: 4 s deadline, keep 60 s, mark stale at 12 s');
-slice = slice.replace('FAST_TIMEOUT_MS = 4000', 'FAST_TIMEOUT_MS = 60');   // same code, short deadline so the test is quick
+slice = slice.replace('FAST_TIMEOUT_MS = 4000', 'FAST_TIMEOUT_MS = 60');
 const seen = [];   // cmd lists sent to the router
 let mode = 'ok';   // ok | fail | hang
 const api = (p, opt) => new Promise((res, rej) => {
@@ -39,7 +36,6 @@ const E = vm.runInNewContext('(function(api, AbortController, setTimeout, clearT
   // a request that never answers is ended by the deadline
   mode = 'hang'; E.setOk(Date.now()); const t0 = Date.now(); r = await E.collectFast();
   ok(r === false && Date.now() - t0 < 1500 && E.st().failF === 1 && E.st().zteData.network_type === '5G', 'hung request ends at the deadline and keeps the values');
-  // values older than 60 s are dropped so the fallback takes over
   mode = 'fail'; E.setOk(Date.now() - 61000); r = await E.collectFast();
   ok(r === false && !E.st().zteData.network_type && /unreachable/.test(E.st().zteNote), 'older than 60 s: values dropped, fallback note set');
   // never read at all: nothing to keep

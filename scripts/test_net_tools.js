@@ -1,20 +1,15 @@
 #!/usr/bin/env node
-// Network window: the pure parsers in web-src/net-core.js, fed with the shapes the F50 gave (docs/NETWORK_FORMATS.md),
-// plus guards on what web-src/net-tools.js (the window) may write.
-// No router, no browser.
 'use strict';
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const N = require('../app/src/main/web-src/net-core.js');
 const ui = fs.readFileSync(path.join(__dirname, '../app/src/main/web-src/net-tools.js'), 'utf8');
 const eq = assert.deepStrictEqual;
 
-// ---- tabs and read keys -----------------------------------------------------------------------------------------------------
 eq(N.TABS.map((t) => t[0]), ['data', 'wifi', 'devices', 'apn', 'lan', 'mtu', 'light']);
 eq(Object.keys(N.READ), N.TABS.map((t) => t[0]));
 for (const [k, v] of Object.entries(N.READ)) assert(/^[A-Za-z0-9_,]+$/.test(v), 'read list of ' + k + ' has odd characters');
 assert(N.READ.lan.includes('dhcpLease_hour') && N.READ.mtu === 'mtu,tcp_mss' && N.READ.data.startsWith('ppp_status'));
 
-// ---- helpers ----------------------------------------------------------------------------------------------------------------
 eq(N.clean(''), null); eq(N.clean(undefined), null); eq(N.clean(null), null); eq(N.clean('  x '), 'x'); eq(N.clean(0), '0');
 eq(N.num('10'), 10); eq(N.num(10), 10); eq(N.num(''), null); eq(N.num('1.5'), null); eq(N.num('24h'), null);
 eq(N.toList('[{"a":1}]'), [{ a: 1 }]); eq(N.toList('garbage'), []); eq(N.toList(''), []); eq(N.toList(undefined), []); eq(N.toList([1]), [1]);
@@ -22,13 +17,12 @@ eq(N.normMac('AA:BB:CC:DD:EE:01'), 'aa:bb:cc:dd:ee:01'); eq(N.normMac('aa-bb-cc-
 eq(N.normMac('not a mac'), 'not a mac'); eq(N.normMac(undefined), '');
 eq(N.pick({ a: 1 }, 'a'), 1); eq(N.pick({ q: { a: 2 } }, 'a'), 2); eq(N.pick({ q: '{"a":3}' }, 'a'), 3); eq(N.pick({ q: 'x' }, 'a'), undefined); eq(N.pick(null, 'a'), undefined);
 
-// ---- Data (the F50 reports ipv4_ipv6_connected, a family of values) ---------------------------------------------------------
 eq(N.connState('ipv4_ipv6_connected'), 'connected'); eq(N.connState('ppp_connected'), 'connected'); eq(N.connState('ipv4_connected'), 'connected');
 eq(N.connState('ppp_disconnected'), 'disconnected'); eq(N.connState('ipv4_ipv6_disconnected'), 'disconnected');
 eq(N.connState('ppp_connecting'), 'changing'); eq(N.connState('disconnecting'), 'changing'); eq(N.connState(''), null); eq(N.connState(undefined), null);
 const data = N.parseData({ ppp_status: 'ipv4_ipv6_connected', dial_mode: 'auto_dial', roam_setting_option: 'off', dial_roam_setting_option: '' });
 eq(data, { ppp: 'ipv4_ipv6_connected', state: 'connected', mode: 'auto_dial', modeLabel: 'Automatic', roaming: 'Off' });
-eq(N.parseData({}), { ppp: null, state: null, mode: null, modeLabel: null, roaming: null });   // empty = not reported, never "off" or "disconnected"
+eq(N.parseData({}), { ppp: null, state: null, mode: null, modeLabel: null, roaming: null });
 eq(N.parseData('junk'), null);
 // Mobile data off / on (bodies captured on the F50)
 eq(N.dataCall('off'), { goformId: 'DISCONNECT_NETWORK', notCallback: 'true' });
@@ -40,7 +34,6 @@ eq(N.connState('ppp_disconnected'), 'disconnected');   // the real "off" value s
 assert(N.dataReached('off', 'disconnected') && !N.dataReached('off', 'connected') && !N.dataReached('off', 'changing'));
 assert(N.dataReached('on', 'connected') && !N.dataReached('on', 'disconnected') && !N.dataReached('on', null) && !N.dataReached('x', 'connected'));
 
-// ---- Indicator light (set call captured from the stock page on the F50, 2026-11-28) ---------------------------------------------------------------
 eq(N.LIGHT_KEY, 'indicator_light_switch'); eq(N.LIGHT_SET_ID, 'INDICATOR_LIGHT_SETTING'); assert.strictEqual(N.READ.light, N.LIGHT_KEY);
 eq(N.lightCall('off'), { goformId: 'INDICATOR_LIGHT_SETTING', indicator_light_switch: '0' });
 eq(N.lightCall('on'), { goformId: 'INDICATOR_LIGHT_SETTING', indicator_light_switch: '1' });
@@ -54,7 +47,6 @@ eq(N.parseLight({ q: { indicator_light_switch: '0' } }), { raw: '0', state: 'off
 eq(N.lightNext('on'), 'off'); eq(N.lightNext('off'), 'on'); eq(N.lightNext(null), null);
 assert(N.lightReached('on', 'on') && N.lightReached('off', 'off') && !N.lightReached('on', 'off') && !N.lightReached('off', null) && !N.lightReached('x', 'x'));
 
-// ---- Wi-Fi: bands by ChipIndex, password never copied ----------------------------------------------------------------------
 const chip = (i, on, extra) => Object.assign({ ChipIndex: i, AccessPointIndex: '0', AccessPointSwitchStatus: on ? '1' : '0', SSID: 'HomeNet', ApMaxStationNumber: 10, AuthMode: 'WPA2PSKWPA3PSK',
   ApBroadcastDisabled: '0', Pmf_switch: true, CountryCode: 'CN', EncrypType: '', Password: 'TopSecret-pass-1', PasswordShow: 'TopSecret-pass-1' }, extra || {});
 const wifiReply = { WiFiModuleSwitch: '1', ResponseList: [chip(0, false), chip(1, true)] };
@@ -70,7 +62,6 @@ eq(N.wifiSummary(N.parseWifi({ WiFiModuleSwitch: '1', ResponseList: [chip(0, fal
 eq(N.wifiSummary(N.parseWifi({ WiFiModuleSwitch: '0', ResponseList: [chip(0, false), chip(1, false)] })), 'Off');
 eq(N.wifiSummary(N.parseWifi({ WiFiModuleSwitch: '1', ResponseList: [chip(0, true), chip(1, true)] })), 'Both chips on');
 eq(N.parseWifi({ WiFiModuleSwitch: '1', ResponseList: [chip(1, true, { ApBroadcastDisabled: '1' })] }).entries[0].broadcast, false);   // 1 = SSID hidden
-// the answer may be nested under the query names, or the list may be a JSON string
 const wn = N.parseWifi({ queryWiFiModuleSwitch: { WiFiModuleSwitch: '1' }, queryAccessPointInfo: { ResponseList: [chip(1, true)] } });
 eq(wn.moduleOn, true); eq(wn.entries.length, 1);
 eq(N.parseWifi({ WiFiModuleSwitch: '1', ResponseList: JSON.stringify([chip(1, true)]) }).entries.length, 1);
@@ -81,7 +72,6 @@ eq(N.parseWifi({ WiFiModuleSwitch: '1', ResponseList: [{ ChipIndex: 1 }] }).entr
 eq(N.chipLabel(0), 'Chip 0 (2.4 GHz)'); eq(N.chipLabel(1), 'Chip 1 (5 GHz)'); eq(N.chipLabel(2), 'Chip 2'); eq(N.chipLabel(null), 'Unknown band');
 eq(N.authLabel('OPEN'), 'Open'); eq(N.authLabel('WPA2PSK'), 'WPA2-PSK'); eq(N.authLabel('SomethingNew'), 'SomethingNew'); eq(N.authLabel(''), null);
 
-// ---- Devices: Wi-Fi + cable merged, three fields only ----------------------------------------------------------------------
 const dev = N.parseDevices({
   station_list: [{ mac_addr: 'AA:BB:CC:DD:EE:01', hostname: 'Zeta-PC', ip_addr: '192.168.0.10' }, { mac_addr: 'AA:BB:CC:DD:EE:05', hostname: 'alpha-phone', ip_addr: '192.168.0.9' }],
   lan_station_list: [{ mac_addr: 'aa-bb-cc-dd-ee-02', hostname: 'Test-Router', ip_addr: '192.168.0.2' }],
@@ -98,7 +88,6 @@ eq(N.parseDevices({ station_list: '', lan_station_list: '' }).rows, []);        
 eq(N.parseDevices({}), null);                                                           // neither key came back
 eq(N.parseDevices({ station_list: [] }).cableReported, false);
 
-// ---- APN: the real F50 reply (Auto mode, 2026-11-15), the numbered slots, the checks and the captured bodies -----------------------------------
 const DEF = 'default($)default($)manual($)*99#($)none($)($)($)IPv4v6($)($)($)($)($)', DITO = 'DITO($)internet.dito.ph($)manual($)*99#($)none($)($)($)IPv4v6($)($)($)($)($)';
 assert(N.READ.apn.startsWith('apn_interface_version,APN_config0,APN_config1,') && N.READ.apn.includes('APN_config19') && N.READ.apn.includes('ipv6_APN_config19') && N.READ.apn.includes('apn_auto_config') && N.READ.apn.includes('Current_index'));
 const apnAuto = N.parseApn({ apn_mode: 'auto', apn_interface_version: '', APN_config0: DEF, APN_config1: '', APN_config19: '', profile_name: 'DITO', wan_apn: 'internet.dito.ph', apn_auto_config: DITO, index: '', Current_index: '', ppp_passwd: 'pw1', ppp_username: 'user1' });
@@ -114,7 +103,6 @@ eq(N.parseProfile('Home($)internet($)manual($)*99#($)PAP($)($)($)IPv4v6($)'), { 
 eq(N.parseApn('junk'), null);
 assert(N.apnRefusal(null) && N.apnRefusal(N.parseApn({ apn_mode: '', APN_config0: DEF })) && N.apnRefusal(N.parseApn({ apn_mode: 'auto' })) && N.apnRefusal(N.parseApn({ apn_mode: 'auto', apn_interface_version: '2', APN_config0: DEF })));
 eq(N.apnRefusal(apnAuto), null);
-// who may do what: Auto mode only "use"; Manual mode also edit / add / delete
 const mk = (mode, slots, used, idx) => N.parseApn(Object.assign({ apn_mode: mode, profile_name: used[0], wan_apn: used[1], index: idx === undefined ? '' : String(idx), Current_index: idx === undefined ? '' : String(idx) },
   Object.fromEntries(slots.map((t, i) => ['APN_config' + i, t]))));
 const HOME = 'Home($)internet($)manual($)*99#($)none($)($)($)IPv4v6($)($)($)($)($)', WORK = 'Work($)work.apn($)manual($)*99#($)pap($)($)($)IP($)($)($)($)($)';
@@ -135,9 +123,9 @@ eq(N.apnFormError(okForm), null);
 for (const bad of [{ name: '' }, { name: 'a;b' }, { name: 'x'.repeat(32) }, { apn: '' }, { apn: 'a b' }, { apn: 'a&b=1' }, { apn: 'x'.repeat(64) }, { pdp: 'IPv5' }, { auth: 'ntlm' },
   { auth: 'pap', user: '', pass: 'x' }, { auth: 'chap', user: 'u', pass: '' }, { auth: 'pap', user: 'has space', pass: 'x' }, { auth: 'pap', user: 'u', pass: 'x'.repeat(65) }])
   assert(N.apnFormError(Object.assign({}, okForm, bad)), 'bad form: ' + JSON.stringify(bad));
-eq(N.apnFormError(Object.assign({}, okForm, { auth: 'pap', user: 'me@x.ph', pass: 'p#ss&w=rd' })), null);       // URL-encoded by the host, so these are fine
+eq(N.apnFormError(Object.assign({}, okForm, { auth: 'pap', user: 'me@x.ph', pass: 'p#ss&w=rd' })), null);
 // captured bodies
-eq(N.apnAutoCall(), { goformId: 'APN_PROC_EX', apn_mode: 'auto' });                                           // = isTest=false&goformId=APN_PROC_EX&apn_mode=auto
+eq(N.apnAutoCall(), { goformId: 'APN_PROC_EX', apn_mode: 'auto' });
 eq(Object.entries(N.apnSaveCall({ name: 'default', apn: 'default', pdp: 'IPv4v6', auth: 'none', user: '', pass: '' }, 0)),
   Object.entries({ goformId: 'APN_PROC_EX', apn_action: 'save', apn_mode: 'manual', profile_name: 'default', wan_dial: '*99#', apn_select: 'manual', pdp_type: 'IPv4v6', pdp_select: 'auto', pdp_addr: '', index: '0',
     wan_apn: 'default', ppp_auth_mode: 'none', ppp_username: '', ppp_passwd: '', dns_mode: 'auto', prefer_dns_manual: '', standby_dns_manual: '',
@@ -155,7 +143,6 @@ eq(N.maskSecrets('password prompt shown'), 'password prompt shown');
 eq(N.maskSecrets(undefined), '');
 assert(N.isPassKey('ppp_passwd') && N.isPassKey('Password') && N.isPassKey('PasswordShow') && N.isPassKey('apn_ppp_passwd') && !N.isPassKey('ppp_username'));
 
-// ---- LAN / DHCP: the lease read value has an "h" on the end -----------------------------------------------------------------
 const lan = N.parseLan({ lan_ipaddr: '192.168.0.1', lan_netmask: '255.255.255.0', dhcpEnabled: '1', dhcpStart: '192.168.0.2', dhcpEnd: '192.168.0.253', dhcpLease_hour: '24h', mac_address: 'AA:BB', dhcp_reboot_flag: '', lan_gateway: '' });
 eq(lan, { ip: '192.168.0.1', mask: '255.255.255.0', dhcp: 'On', start: '192.168.0.2', end: '192.168.0.253', leaseRaw: '24h', leaseHours: 24, mac: 'AA:BB' });
 eq(N.parseLease('24h'), 24); eq(N.parseLease('1H'), 1); eq(N.parseLease('48'), 48); eq(N.parseLease('abc'), null); eq(N.parseLease(''), null); eq(N.parseLease('1.5h'), null);
@@ -163,13 +150,11 @@ eq(N.leaseText(24), '24 hours'); eq(N.leaseText(1), '1 hour'); eq(N.leaseText(nu
 eq(N.parseLan({ dhcpEnabled: '0' }).dhcp, 'Off'); eq(N.parseLan({ dhcpEnabled: '' }).dhcp, null);
 eq(N.parseLan({ dhcpLease_hour: 'weird' }).leaseHours, null); eq(N.parseLan({ dhcpLease_hour: 'weird' }).leaseRaw, 'weird');
 
-// ---- MTU / MSS ------------------------------------------------------------------------------------------------------------
 eq(N.parseMtu({ mtu: '1500', tcp_mss: '1460' }), { mtu: 1500, mss: 1460, warn: null });
 eq(N.parseMtu({ mtu: '1500', tcp_mss: '1459' }).warn, null);   // lower than MTU - 40 is fine
 eq(N.parseMtu({ mtu: '1500', tcp_mss: '1461' }).warn, 'MSS must not exceed MTU − 40 (1460)');
 eq(N.parseMtu({ mtu: '', tcp_mss: '' }), { mtu: null, mss: null, warn: null });
 
-// ---- Root read of the real values (read-only commands) -----------------------------------------------------------------
 assert(!/\b(set|add|del|delete|flush|replace|append|insert)\b|iptables -[ADIRFXPN]\b|ip link set|setprop/i.test(N.ROOT_READ_SH.replace(/ip -o link show|echo '##[a-z0-9]+'/g, '')), 'the root command must only read');
 assert(N.ROOT_READ_SH.includes('ip route get 1.1.1.1') && N.ROOT_READ_SH.includes('iptables -S') && N.ROOT_READ_SH.includes('ip6tables'));
 const rootText = [
@@ -186,23 +171,19 @@ const rootText = [
 const rn = N.parseRootNet(rootText);
 eq(rn.wanDev, 'sipa_eth0'); eq(rn.wanMtu, 1500); eq(rn.wanState, 'UP'); eq(rn.noRoute, false); eq(rn.wanSrc, '100.95.85.97');
 eq(rn.rules.length, 5); eq(rn.rules.filter((x) => x.table === 'filter').length, 4); eq(rn.rules.filter((x) => x.table === 'mangle').length, 1); eq(rn.rules.every((x) => x.family === 'IPv4'), true);
-// a WAN with a smaller MTU is reported as it is, and the loopback line is not taken for it
 const rn2 = N.parseRootNet('##route\n1.1.1.1 dev rmnet0 src 10.0.0.2\n##link\n3: rmnet0: <UP> mtu 1400 qdisc x state UP\n##filter\n##mangle\n##filter6\n-A INPUT -p tcp -j TCPMSS --set-mss 1380\n##mangle6\n##end\n');
 eq(rn2.wanMtu, 1400); eq(rn2.rules.length, 1); eq(rn2.rules[0].family, 'IPv6');
 // no route: mobile data off
 const rn3 = N.parseRootNet('##route\nRTNETLINK answers: Network is unreachable\n##link\n14: sipa_eth0: <NOARP,UP> mtu 1500 qdisc x\n##filter\n##mangle\n##end\n');
 eq(rn3.noRoute, true); eq(rn3.wanDev, null); eq(rn3.wanMtu, null);
-// error text that grep let through is not a rule; the interface name must match exactly (sipa_eth0 is not sipa_eth01)
 eq(N.parseRootNet('##route\n1.1.1.1 dev sipa_eth01\n##link\n14: sipa_eth0: <UP> mtu 1500\n##filter\niptables: Permission denied\n##end\n').wanMtu, null);
 eq(N.parseRootNet('##route\n1.1.1.1 dev sipa_eth0\n##link\n14: sipa_eth0: <UP> mtu 1500\n##filter\niptables: Permission denied\n##end\n').rules, []);
 eq(N.parseRootNet(''), null); eq(N.parseRootNet('nothing useful'), null);
 eq(N.sections('##a\nx\n\ny\n##b\n'), { a: ['x', 'y'], b: [] });
 
-// ---- Devices: rename / block / unblock (bodies captured on the F50) ----
 assert(N.READ_ACL === 'queryDeviceAccessControlList' && N.READ_NAMES === 'hostNameList' && !N.READ.devices.includes('BlackMacList'));
-eq(N.parseAcl({ station_list: [] }), null); eq(N.parseAcl({}), null);   // block list not read -> null (Block / Unblock hidden, never guess)
+eq(N.parseAcl({ station_list: [] }), null); eq(N.parseAcl({}), null);
 assert(N.aclRefusal(N.parseAcl({ station_list: [] })));
-// real replies seen on the F50 (2026-11-15): two blocked entries, and hostNameList names win over the station_list hostname
 eq(N.parseAcl({ AclMode: '2', WhiteMacList: '', BlackMacList: '02:00:00:00:00:a1;02:00:00:00:00:a2;', WhiteNameList: '', BlackNameList: 'Test-Phone;Test-Phone;' }).black,
   [{ mac: '02:00:00:00:00:a1', name: 'Test-Phone' }, { mac: '02:00:00:00:00:a2', name: 'Test-Phone' }]);
 const dv = N.parseDevices({ station_list: [{ mac_addr: '02:00:00:00:00:a3', hostname: 'TEST-PC', ip_addr: '192.168.0.50' }], lan_station_list: [{ mac_addr: '02:00:00:00:00:a4', hostname: 'Test-Router', ip_addr: '192.168.0.4' }],
@@ -230,17 +211,16 @@ for (const good of ['my-pc', 'My Phone 2', 'Test-Router', 'a.b_c-d', 'x'.repeat(
 assert.throws(() => N.renameCall('nope', 'x')); assert.throws(() => N.renameCall('02:00:00:00:00:a3', 'a;b'));
 assert(N.isSelf('192.168.0.179', '::ffff:192.168.0.179') && !N.isSelf('192.168.0.2', '192.168.0.179') && !N.isSelf('192.168.0.2', '') && !N.isSelf('', ''));
 
-// ---- MTU / MSS change: checks, the captured call, the backup copy, the helpers -------------------------------------------------------------------
 eq(N.mtuCheck(1500, 1460), { mtu: 1500, mss: 1460 }); eq(N.mtuCheck(' 1280 ', '1240'), { mtu: 1280, mss: 1240 }); eq(N.mtuCheck('1500', '1459'), { mtu: 1500, mss: 1459 });
 for (const [a, b] of [['', '1460'], ['1500', ''], ['abc', '1460'], ['15e2', '1460'], ['-1500', '1460'], ['1500.5', '1460'], ['1279', '1240'], ['1501', '1460'], ['1500', '1461'], ['1280', '1241'], ['1500', '535'], ['99999', '1460'], [null, null]])
   assert(N.mtuCheck(a, b).error, 'bad MTU / MSS: ' + a + '/' + b);
 eq(N.mtuDefaultMss(1500), 1460);
-eq(N.mtuCall(1500, 1459), { goformId: 'SET_DEVICE_MTU', mtu: '1500', tcp_mss: '1459' });     // = the captured body, mtu first, BOTH values always
+eq(N.mtuCall(1500, 1459), { goformId: 'SET_DEVICE_MTU', mtu: '1500', tcp_mss: '1459' });
 eq(Object.keys(N.mtuCall(1400, 1360)), ['goformId', 'mtu', 'tcp_mss']);
 assert.throws(() => N.mtuCall(1500, 1461)); assert.throws(() => N.mtuCall('x', 1460));
 const bk = N.mtuBackupWriteSh({ mtu: 1500, mss: 1460 }, { mtu: 1400, mss: 1360 }, 1731633600000);
 assert(bk.includes('/data/local/matchitool/mtu_backup.json') && bk.includes('umask 077') && bk.includes('MATCHI_BACKUP_OK') && bk.includes('{"old":{"mtu":1500,"mss":1460},"new":{"mtu":1400,"mss":1360},"at":1731633600000}'), bk);
-assert.throws(() => N.mtuBackupWriteSh({ mtu: "1500'; rm -rf /; '", mss: 1460 }, { mtu: 1500, mss: 1459 }, 1), /valid MTU/);   // nothing but checked integers reaches the shell
+assert.throws(() => N.mtuBackupWriteSh({ mtu: "1500'; rm -rf /; '", mss: 1460 }, { mtu: 1500, mss: 1459 }, 1), /valid MTU/);
 assert.throws(() => N.mtuBackupWriteSh({ mtu: 1500, mss: 1460 }, { mtu: 1500, mss: 99999 }, 1));
 assert(!/[`$;]/.test(N.mtuBackupWriteSh({ mtu: 1500, mss: 1460 }, { mtu: 1500, mss: 1459 }, 7).replace(/ && /g, ' ').replace("printf '%s'", 'printf')), 'no shell metacharacters besides the fixed &&');
 eq(N.parseMtuBackup('{"old":{"mtu":1500,"mss":1460},"new":{"mtu":1500,"mss":1459},"at":5}\n'), { old: { mtu: 1500, mss: 1460 }, new: { mtu: 1500, mss: 1459 }, at: 5 });
@@ -250,7 +230,6 @@ eq(N.parsePing('MATCHI_PING_OK\n'), true); eq(N.parsePing('MATCHI_PING_FAIL'), f
 for (const m of ['HTTP 401', 'sign in required', 'Unauthorized', 'Session expired', 'please log in', '403 Forbidden']) assert(N.isAuthError(m), m);
 for (const m of ['Failed to fetch', 'NetworkError when attempting to fetch resource', 'timeout', '', null]) assert(!N.isAuthError(m), String(m));
 
-// ---- LAN / DHCP pool and lease -----------------------------------------------------------------------------------
 {
   const L = N.parseLan({ lan_ipaddr: '192.168.0.1', lan_netmask: '255.255.255.0', dhcpEnabled: '1', dhcpStart: '192.168.0.2', dhcpEnd: '192.168.0.253', dhcpLease_hour: '24h', mac_address: 'AA:BB' });
   eq(N.ipv4Int('192.168.0.1'), 3232235521); eq(N.ipv4Int('0.0.0.0'), 0); eq(N.ipv4Int('256.1.1.1'), null); eq(N.ipv4Int('1.2.3'), null); eq(N.ipv4Int('192.168.00.1'), null); eq(N.ipv4Int('192.168.0.1 '), 3232235521); eq(N.ipv4Int(''), null); eq(N.ipv4Int('a.b.c.d'), null);
@@ -271,7 +250,6 @@ for (const m of ['Failed to fetch', 'NetworkError when attempting to fetch resou
     [['abc', '192.168.0.200', '24'], /start is not a valid/], [['192.168.0.2', '192.168.0.300', '24'], /end is not a valid/], [['', '', ''], /start is not a valid/],
   ];
   for (const [args, re] of bad) { const r = ok(...args); assert(r.error && re.test(r.error), JSON.stringify(args) + ' -> ' + JSON.stringify(r)); }
-  // the pool is checked against the router's real subnet: a router on 10.0.0.0/24, and a /16
   const L10 = N.parseLan({ lan_ipaddr: '10.0.0.1', lan_netmask: '255.255.255.0', dhcpEnabled: '1', dhcpStart: '10.0.0.2', dhcpEnd: '10.0.0.200', dhcpLease_hour: '24h' });
   assert(N.lanPoolCheck(L10, '10.0.0.2', '10.0.0.9', '2').lease === 2 && N.lanPoolCheck(L10, '192.168.0.2', '192.168.0.9', '2').error);
   const L16 = N.parseLan({ lan_ipaddr: '172.20.0.1', lan_netmask: '255.255.0.0', dhcpEnabled: '1', dhcpStart: '172.20.0.2', dhcpEnd: '172.20.0.200', dhcpLease_hour: '24h' });
@@ -280,7 +258,6 @@ for (const m of ['Failed to fetch', 'NetworkError when attempting to fetch resou
   for (const [lan, re] of [[null, /did not report/], [{}, /did not report/], [Object.assign({}, L, { dhcp: 'Off' }), /not On/], [Object.assign({}, L, { dhcp: null }), /not On/], [Object.assign({}, L, { ip: '8.8.8.8' }), /must be private/], [Object.assign({}, L, { mask: '255.0.255.0' }), /Invalid mask/], [Object.assign({}, L, { ip: '192.168.0.300' }), /must be private/]]) {
     const r = N.lanPoolCheck(lan, '192.168.0.2', '192.168.0.100', '24'); assert(r.error && re.test(r.error), JSON.stringify(lan) + ' -> ' + JSON.stringify(r));
   }
-  // the call: the WHOLE set, as captured (part C); key order starts with goformId; IP and mask sent back unchanged; strings only
   eq(N.lanCall(L, { start: '192.168.0.2', end: '192.168.0.253', lease: 48 }), { goformId: 'DHCP_SETTING', lanIp: '192.168.0.1', lanNetmask: '255.255.255.0', lanDhcpType: 'SERVER', dhcpStart: '192.168.0.2', dhcpEnd: '192.168.0.253', dhcpLease: '48', dhcp_reboot_flag: '1', mac_ip_reset: '0' });
   eq(Object.keys(N.lanCall(L, { start: '192.168.0.2', end: '192.168.0.253', lease: 48 })), ['goformId', 'lanIp', 'lanNetmask', 'lanDhcpType', 'dhcpStart', 'dhcpEnd', 'dhcpLease', 'dhcp_reboot_flag', 'mac_ip_reset']);
   assert(Object.values(N.lanCall(L, { start: '192.168.0.2', end: '192.168.0.253', lease: 48 })).every((v) => typeof v === 'string'));
@@ -311,11 +288,9 @@ for (const m of ['Failed to fetch', 'NetworkError when attempting to fetch resou
   eq(N.lanReached(L, { start: '192.168.0.2', end: '192.168.0.253', lease: 24 }), true); eq(N.lanReached(L, { start: '192.168.0.2', end: '192.168.0.253', lease: 12 }), false);
   eq(N.lanReached(Object.assign({}, L, { dhcp: 'Off' }), { start: '192.168.0.2', end: '192.168.0.253', lease: 24 }), false); eq(N.lanReached(null, {}), false);
 
-  // ---- Router IP change ----
   const lanOf = (ip, a, b, extra) => Object.assign(N.parseLan({ lan_ipaddr: ip, lan_netmask: '255.255.255.0', dhcpEnabled: '1', dhcpStart: a, dhcpEnd: b, dhcpLease_hour: '24h' }), extra || {});
   const La = lanOf('192.168.0.1', '192.168.0.2', '192.168.0.253'), Lb = lanOf('192.168.1.1', '192.168.1.2', '192.168.1.253');
   eq(N.lanIpCheck(La, '192.168.1.1'), { ip: '192.168.1.1', start: '192.168.1.2', end: '192.168.1.253', lease: 24 });
-  // exactly the call captured on the stock page (part N): the whole set, pool in the new subnet, mac_ip_reset=1
   eq(N.lanIpCall(La, { ip: '192.168.1.1' }), { goformId: 'DHCP_SETTING', lanIp: '192.168.1.1', lanNetmask: '255.255.255.0', lanDhcpType: 'SERVER', dhcpStart: '192.168.1.2', dhcpEnd: '192.168.1.253', dhcpLease: '24', dhcp_reboot_flag: '1', mac_ip_reset: '1' });
   eq(N.lanIpCall(Lb, { ip: '192.168.0.1' }), { goformId: 'DHCP_SETTING', lanIp: '192.168.0.1', lanNetmask: '255.255.255.0', lanDhcpType: 'SERVER', dhcpStart: '192.168.0.2', dhcpEnd: '192.168.0.253', dhcpLease: '24', dhcp_reboot_flag: '1', mac_ip_reset: '1' });
   eq(N.lanIpCheck(La, '10.0.0.1'), { ip: '10.0.0.1', start: '10.0.0.2', end: '10.0.0.253', lease: 24 });
@@ -334,7 +309,6 @@ for (const m of ['Failed to fetch', 'NetworkError when attempting to fetch resou
   eq(N.lanIpRestoreCall(Lb, { old: sa, new: sb }), { goformId: 'DHCP_SETTING', lanIp: '192.168.0.1', lanNetmask: '255.255.255.0', lanDhcpType: 'SERVER', dhcpStart: '192.168.0.2', dhcpEnd: '192.168.0.253', dhcpLease: '24', dhcp_reboot_flag: '1', mac_ip_reset: '1' });
   assert.throws(() => N.lanIpRestoreCall(La, { old: sa, new: sb }), /not at the saved new address/);
   assert.throws(() => N.lanIpRestoreCall(Object.assign({}, Lb, { dhcp: 'Off' }), { old: sa, new: sb }), /not On/);
-  // Restore DHCP (the incident recovery call): keeps the reported pool, else the stock pool for a /24
   const off = (extra) => Object.assign({}, La, { dhcp: 'Off' }, extra || {});
   eq(N.lanDhcpOnCall(off()).call, { goformId: 'DHCP_SETTING', lanIp: '192.168.0.1', lanNetmask: '255.255.255.0', lanDhcpType: 'SERVER', dhcpStart: '192.168.0.2', dhcpEnd: '192.168.0.253', dhcpLease: '24', dhcp_reboot_flag: '1', mac_ip_reset: '0' });
   eq(N.lanDhcpOnCall(off({ start: '192.168.0.10', end: '192.168.0.50', leaseHours: 12 })).call.dhcpStart, '192.168.0.10');
@@ -346,15 +320,14 @@ for (const m of ['Failed to fetch', 'NetworkError when attempting to fetch resou
   assert.throws(() => N.lanDhcpOnCall(off({ ip: '8.8.8.8' })), /not usable/);
   // the pending note: same JSON as the backup, its own file
   const psh = N.lanPendingWriteSh(sa, sb, 1700000000000);
-  assert(psh.startsWith("mkdir -p /data/local/matchitool && umask 077 && printf '%s' '{\"old\":{\"ip\":\"192.168.0.1\"") && psh.endsWith("' > /data/local/matchitool/lan_pending.json && echo MATCHI_BACKUP_OK"), psh);
+  assert(psh.startsWith("umask 077 && printf '%s' '{\"old\":{\"ip\":\"192.168.0.1\"") && psh.endsWith("' > /data/data/com.matchi.tool/files/lan_pending.json.tmp && { chown \"$(stat -c %u:%g /data/data/com.matchi.tool/files)\" /data/data/com.matchi.tool/files/lan_pending.json.tmp 2>/dev/null; mv -f /data/data/com.matchi.tool/files/lan_pending.json.tmp /data/data/com.matchi.tool/files/lan_pending.json; } && echo MATCHI_BACKUP_OK"), psh);
   eq(N.parseLanBackup(psh.split("printf '%s' '")[1].split("' >")[0]), { old: sa, new: sb, at: 1700000000000 });
   assert.throws(() => N.lanPendingWriteSh(sa, Object.assign({}, sb, { ip: "1.2.3.4'; reboot; '" }), 1), /Not a valid/);
-  eq(N.LAN_PENDING_READ_SH, 'cat /data/local/matchitool/lan_pending.json 2>/dev/null'); eq(N.LAN_PENDING_DELETE_SH, 'rm -f /data/local/matchitool/lan_pending.json && echo MATCHI_BACKUP_GONE'); eq(N.LAN_PENDING_PATH, '/data/local/matchitool/lan_pending.json');
+  eq(N.LAN_PENDING_READ_SH, 'cat /data/data/com.matchi.tool/files/lan_pending.json 2>/dev/null'); eq(N.LAN_PENDING_DELETE_SH, 'rm -f /data/data/com.matchi.tool/files/lan_pending.json && echo MATCHI_BACKUP_GONE'); eq(N.LAN_PENDING_PATH, '/data/data/com.matchi.tool/files/lan_pending.json');
   eq(N.ipText(3232235777), '192.168.1.1');
 }
 
 
-// ---- Wi-Fi: band switch and settings (formats captured on the F50) --------------------------------------------------------------
 {
   const cp = require('child_process'), os = require('os');
   // base64 matches the platform's, and the decoder is strict
@@ -364,7 +337,6 @@ for (const m of ['Failed to fetch', 'NetworkError when attempting to fetch resou
   eq(N.utf8Len('abc'), 3); eq(N.utf8Len('\u00e9'), 2); eq(N.utf8Len('\u20ac'), 3);
   eq(N.wifiSsidError('TestWiFi', true), null); eq(N.wifiSsidError('', true) !== null, true); eq(N.wifiSsidError('a'.repeat(32), true), null); assert(N.wifiSsidError('a'.repeat(33), true));
   assert(N.wifiSsidError('\u00e9'.repeat(17), true), '17 x 2 bytes is 34 bytes'); assert(N.wifiSsidError('a\nb', true)); assert(N.wifiSsidError(' x', true)); eq(N.wifiSsidError(' x', false), null);
-  // reply shapes as the F50 gives them (real key names; the password is a dummy)
   const PW = 'Dummy-pass-123';
   const ent = (i, on, o) => Object.assign({ ChipIndex: i, AccessPointIndex: '0', AccessPointSwitchStatus: on ? '1' : '0', SSID: 'TestWiFi', ApMaxStationNumber: 10, AuthMode: 'WPA2PSKWPA3PSK', ApBroadcastDisabled: '0', EncrypType: '', Password: PW, PasswordShow: PW }, o || {});
   const raw5 = { WiFiModuleSwitch: '1', ResponseList: [ent(0, false), ent(1, true)] };
@@ -374,10 +346,9 @@ for (const m of ['Failed to fetch', 'NetworkError when attempting to fetch resou
   eq(N.wifiActive(N.parseWifi({ WiFiModuleSwitch: '1', ResponseList: [ent(0, true), ent(1, true)] })), null);
   assert(!/pass/i.test(JSON.stringify(w5)) || !JSON.stringify(w5).includes(PW), 'no password text in the parsed object');
   const snap = N.wifiSnapOf(act); eq(snap, { ssid: 'TestWiFi', auth: 'WPA2PSKWPA3PSK', hidden: false, max: 10 });
-  eq(N.wifiSnapOf(N.wifiActive(N.parseWifi({ WiFiModuleSwitch: '1', ResponseList: [ent(1, true, { AuthMode: 'WPAPSKWPA2PSK' })] }))), null);   // a mode this tool does not offer: not editable
+  eq(N.wifiSnapOf(N.wifiActive(N.parseWifi({ WiFiModuleSwitch: '1', ResponseList: [ent(1, true, { AuthMode: 'WPAPSKWPA2PSK' })] }))), null);
   eq(N.wifiSnapOf(N.wifiActive(N.parseWifi({ WiFiModuleSwitch: '1', ResponseList: [ent(1, true, { ApBroadcastDisabled: '' })] }))), null); eq(N.wifiSnapOf(null), null);
   eq(N.wifiHasPassword(raw5, PW), true); eq(N.wifiHasPassword(raw5, 'other-pass-9'), false); eq(N.wifiHasPassword({}, PW), false);
-  // the call = the captured bodies, field for field, in the stock order (isTest first and AD last are added by the host)
   const pwB = Buffer.from(PW).toString('base64');
   const keep = { ssid: 'TestWiFi', auth: 'WPA2PSKWPA3PSK', hidden: false, max: 1 };
   eq(N.wifiSaveCall(raw5, keep), { goformId: 'setAccessPointInfo', ChipIndex: '0', AccessPointIndex: '0', SSID: 'TestWiFi', ApIsolate: '0', AuthMode: 'WPA2PSKWPA3PSK', ApBroadcastDisabled: '0', ApMaxStationNumber: '1', EncrypType: 'CCMP', Password: pwB });   // "max station number 10 to 1"
@@ -385,11 +356,10 @@ for (const m of ['Failed to fetch', 'NetworkError when attempting to fetch resou
   eq(N.wifiSaveCall(raw5, Object.assign({}, keep, { max: 10, hidden: true })).ApBroadcastDisabled, '1');                                    // "Broadcast SSID from on to off"
   eq(N.wifiSaveCall(raw5, Object.assign({}, keep, { max: 10, ssid: 'TestWiFi2' })).SSID, 'TestWiFi2');                                                  // "TestWiFi to TestWiFi2"
   eq(N.wifiSaveCall(raw5, Object.assign({}, keep, { max: 10, auth: 'WPA3PSK' })).AuthMode, 'WPA3PSK'); eq(N.wifiSaveCall(raw5, Object.assign({}, keep, { max: 10, auth: 'WPA2PSK' })).EncrypType, 'CCMP');
-  const open = N.wifiSaveCall(raw5, Object.assign({}, keep, { max: 10, auth: 'OPEN' }));                                                    // "wpa2 to open": EncrypType=NONE, no Password
+  const open = N.wifiSaveCall(raw5, Object.assign({}, keep, { max: 10, auth: 'OPEN' }));
   eq(open, { goformId: 'setAccessPointInfo', ChipIndex: '0', AccessPointIndex: '0', SSID: 'TestWiFi', ApIsolate: '0', AuthMode: 'OPEN', ApBroadcastDisabled: '0', ApMaxStationNumber: '10', EncrypType: 'NONE' }); assert(!('Password' in open));
   const fromOpen = N.wifiSaveCall({ WiFiModuleSwitch: '1', ResponseList: [ent(1, true, { AuthMode: 'OPEN', Password: '', PasswordShow: '' })] }, { ssid: 'TestWiFi', auth: 'WPA3PSK', hidden: false, max: 10, pw: 'new-pass-1234' });   // "OPEN to wpa3 plus the password"
   eq(fromOpen.Password, Buffer.from('new-pass-1234').toString('base64')); eq(fromOpen.EncrypType, 'CCMP');
-  // keep-the-password needs one to keep; a typed one wins; a saved one (base64) is used as is; bad ones are refused
   assert.throws(() => N.wifiSaveCall({ WiFiModuleSwitch: '1', ResponseList: [ent(1, true, { AuthMode: 'OPEN', Password: '', PasswordShow: '' })] }, { ssid: 'x', auth: 'WPA2PSK', hidden: false, max: 5 }), /No saved Wi-Fi password/);
   assert.throws(() => N.wifiSaveCall({ WiFiModuleSwitch: '1', ResponseList: [ent(0, false, { Password: 'aaaaaaaa1', PasswordShow: 'aaaaaaaa1' }), ent(1, true, { Password: 'bbbbbbbb2', PasswordShow: 'bbbbbbbb2' })] }, keep) && N.wifiSaveCall({ WiFiModuleSwitch: '1', ResponseList: [ent(1, true, { Password: 'aaaaaaaa1', PasswordShow: 'aaaaaaaa1' }), ent(1, true, { Password: 'bbbbbbbb2', PasswordShow: 'bbbbbbbb2' })] }, keep), /Passwords differ between chips/);
   eq(N.wifiSaveCall(raw5, { ssid: 'a', auth: 'WPA3PSK', hidden: false, max: 3, pw: 'typed-pass-77' }).Password, Buffer.from('typed-pass-77').toString('base64'));
@@ -417,13 +387,11 @@ for (const m of ['Failed to fetch', 'NetworkError when attempting to fetch resou
   for (const m of ['both', '', undefined, '__proto__', 'on']) assert.throws(() => N.wifiBandCall(m));
   eq(N.wifiBandReached(w5, '5g'), true); eq(N.wifiBandReached(w5, '2g'), false); eq(N.wifiBandReached(w5, 'off'), false); eq(N.wifiBandReached(null, 'off'), false); eq(N.wifiBandReached(w5, 'both'), false);
   eq(N.wifiBandReached(N.parseWifi({ WiFiModuleSwitch: '0', ResponseList: [ent(0, false), ent(1, false)] }), 'off'), true);
-  // backup: the old password goes in only when the change would lose it; the key is "Password" so the log redactors hide it
   const cur = snap;
   eq(N.wifiBackupSnap(raw5, cur, { ssid: 'TestWiFi2', auth: 'WPA2PSKWPA3PSK', hidden: false, max: 10 }, false), { ssid: 'TestWiFi', auth: 'WPA2PSKWPA3PSK', hidden: false, max: 10 });
   eq(N.wifiBackupSnap(raw5, cur, { ssid: 'TestWiFi', auth: 'WPA2PSKWPA3PSK', hidden: false, max: 10 }, true).pwB64, pwB);
   eq(N.wifiBackupSnap(raw5, cur, { ssid: 'TestWiFi', auth: 'OPEN', hidden: false, max: 10 }, false).pwB64, pwB);
   assert.throws(() => N.wifiBackupSnap({ WiFiModuleSwitch: '1', ResponseList: [ent(1, true, { Password: 'x', PasswordShow: 'x' })] }, cur, { ssid: 'a', auth: 'WPA3PSK', hidden: false, max: 1 }, true), /cannot be saved/);
-  // the backup command written for real: nasty names survive the shell and come back unchanged
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'matchi-wifi-'));
   const nasty = ['it\'s a "net"', '$(touch pwned)', '`touch pwned2`', 'a;b&c|d>e', 'back\\slash', "'; rm -rf / #", '\u00e9\u20ac net'];
   for (const name of nasty) {
@@ -439,11 +407,10 @@ for (const m of ['Failed to fetch', 'NetworkError when attempting to fetch resou
   assert.throws(() => N.wifiBackupWriteSh(snap, snap, 1, '/tmp/x y'), /Bad backup folder/); assert.throws(() => N.wifiBackupWriteSh(snap, snap, 1, '/tmp/../etc'), /Bad backup folder/); assert.throws(() => N.wifiBackupWriteSh({ ssid: '' }, snap, 1));
   assert(/^mkdir -p \/data\/local\/matchitool && umask 077 && printf '%s' '/.test(N.wifiBackupWriteSh(snap, snap, 1)) && N.WIFI_BACKUP_PATH === '/data/local/matchitool/wifi_backup.json');
   eq(N.parseWifiBackup(''), null); eq(N.parseWifiBackup('{"old":{}}'), null); eq(N.parseWifiBackup('junk'), null);
-  eq(N.parseWifiBackup('{"old":{"ssid":"a","auth":"OPEN","hidden":false,"max":3,"Password":"QUJDREVGR0g="},"new":{"ssid":"a","auth":"OPEN","hidden":false,"max":3},"at":1}'), null);   // an open network has no password to restore
+  eq(N.parseWifiBackup('{"old":{"ssid":"a","auth":"OPEN","hidden":false,"max":3,"Password":"QUJDREVGR0g="},"new":{"ssid":"a","auth":"OPEN","hidden":false,"max":3},"at":1}'), null);
   eq(N.parseWifiBackup('{"old":{"ssid":"a","auth":"WEP","hidden":false,"max":3},"new":{"ssid":"a","auth":"OPEN","hidden":false,"max":3}}'), null);
 }
 
-// ---- The window writes only through its guarded router calls; everything else is read only ------------------------------------------------------------------------
 assert(!/\.innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(ui), 'net-tools.js must put values on the page with textContent, not markup');
 assert(!/setBands|cellLock|cellUnlock|radioCycle|\.at\(/.test(ui), 'net-tools.js must not call another MatchiRadio writer');
 const setCalls = ui.match(/R\.setRouter\([^;]*;/g) || [];
@@ -459,19 +426,16 @@ assert((ui.match(/call = N\.wifiBandCall\(mode\)/g) || []).length === 1 && (ui.m
 assert((ui.match(/call = restore \? N\.lanRestoreCall\(cur, want\) : N\.lanCall\(cur, want\)/g) || []).length === 1, 'the DHCP call is built by net-core.js (lanCall / lanRestoreCall)');
 assert(!/\bsteps\s*=\s*\[\s*\{/.test(ui) && (ui.match(/call = N\.apn(DefaultCall|DeleteCall|SaveCall)\(/g) || []).length === 3 && ui.includes('apnApply([N.apnAutoCall()]'), 'every APN call is built by net-core.js');
 assert(!/zte\(\s*['"]set['"]/.test(ui) && !/goform_set_cmd_process|goformId/.test(ui), 'net-tools.js must not build a router set call itself (net-core.js does)');
-// the password typed into the APN form is emptied as soon as it has been used, and is never put in an attribute
 assert(ui.includes("pw.value = ''") && !/setAttribute\([^)]*pass/i.test(ui) && !/attrs?\[[^\]]*pass/i.test(ui), 'the APN form password is cleared after use');
 assert(!/localStorage|sessionStorage|document\.cookie/.test(ui), 'net-tools.js stores nothing');
 assert(!/setInterval|setTimeout/.test(ui), 'no timers: no polling (plan rule 6); the 30 s wait loop is bounded and starts only after a confirmed switch');
 const zteCalls = ui.match(/R\.zte\(([^)]*)\)/g) || [];
 assert(zteCalls.length >= 1 && zteCalls.every((c) => /^R\.zte\(\s*'get'/.test(c)), 'every router call in net-tools.js must be a get: ' + zteCalls.join(' | '));
-// Root commands: the read-only check, the ping, the backup files of the MTU / LAN / Wi-Fi changes and the LAN pending note. Every one is a fixed command built in net-core.js (only validated integers go in).
 const shCalls = ui.match(/R\.sh\(([^,)]*)/g) || [];
 assert(shCalls.length === 19 && shCalls.every((c) => /^R\.sh\((N\.(ROOT_READ_SH|PING_SH|MTU_BACKUP_READ_SH|MTU_BACKUP_DELETE_SH|LAN_BACKUP_READ_SH|LAN_BACKUP_DELETE_SH|LAN_PENDING_READ_SH|LAN_PENDING_DELETE_SH|WIFI_BACKUP_READ_SH|WIFI_BACKUP_DELETE_SH)|N\.(mtu|lan|wifi)BackupWriteSh\(|N\.lanPendingWriteSh\()/.test(c)), 'root calls must all be fixed commands from net-core.js: ' + shCalls.join(' | '));
 assert(!/R\.sh\(\s*['"`]/.test(ui) && !/R\.sh\([^)]*\+/.test(ui), 'no root command is built from strings in net-tools.js');
 assert(ui.includes('R.beginBusy(') && ui.includes('release()'), 'Live Status is paused while the window is open (plan rule 7)');
 assert(!/\.(Password|PasswordShow|passwd|ppp_passwd|apn_ppp_passwd|passphrase)\b|['"](Password|PasswordShow|passwd|ppp_passwd|apn_ppp_passwd|passphrase)['"]/.test(ui), 'the window never reads a password field of the router');
-// The router may report Password as Base64 and PasswordShow as plain text (PASSWORD_ENCODE): the plain one is used and a save never double-encodes it.
 {
   const plain = '@716241PLDThome@', b = N.b64Ascii(plain);
   const mk = (o) => ({ WiFiModuleSwitch: '1', ResponseList: [Object.assign({ ChipIndex: 1, AccessPointIndex: '0', AccessPointSwitchStatus: '1', SSID: 'TestWiFi', ApMaxStationNumber: 10, AuthMode: 'WPA2PSKWPA3PSK', ApBroadcastDisabled: '0', EncrypType: '' }, o)] });
@@ -481,7 +445,6 @@ assert(!/\.(Password|PasswordShow|passwd|ppp_passwd|apn_ppp_passwd|passphrase)\b
     assert.strictEqual(N.wifiSaveCall(mk(o), keep).Password, b, 'sent as Base64 of the plain password, once');
   }
 }
-// ---- Limit speed: the checks, the body of POST /api/net/limit and the parser of the host's answer (mirrors SpeedLimit.kt) ------------------------
 assert.strictEqual(N.LIMIT_MIN, 8); assert.strictEqual(N.LIMIT_MAX, 125000);
 eq(N.limitIp('192.168.0.2'), '192.168.0.2'); eq(N.limitIp('::ffff:192.168.0.254'), '192.168.0.254'); eq(N.limitIp(' 192.168.0.100 '), '192.168.0.100');
 for (const bad of ['192.168.0.1', '192.168.0.0', '192.168.0.255', '192.168.0.256', '192.168.1.5', '10.0.0.2', '192.168.0.02', '192.168.0.2.1', '', null, undefined, 'fe80::1']) eq(N.limitIp(bad), null, 'not a limit address: ' + bad);
@@ -509,13 +472,11 @@ eq(N.parseLimits({ success: true, lanUp: false, rootBusy: true, note: ' br0 busy
 for (const bad of [null, undefined, 'x', [], {}, { success: false, error: 'no', limits: [] }, { success: true }, { success: true, limits: 'x' }]) eq(N.parseLimits(bad), null);
 eq(N.limitFor(pl, 'AA:BB:CC:DD:EE:01').down, 500); eq(N.limitFor(pl, 'aa:bb:cc:dd:ee:03'), null, 'a row with both sides Unlimited is no limit'); eq(N.limitFor(pl, 'aa:bb:cc:dd:ee:09'), null); eq(N.limitFor(null, 'aa:bb:cc:dd:ee:01'), null); eq(N.limitFor(pl, 'junk'), null);
 eq(N.limitText(500, null), 'Download 500 KB/s, Upload Unlimited');
-// the Devices list shows the short form, the form shows KB/s -> Mbps while typing
 eq(N.limitShort(1000, 1000), '\u2193 1000 \u00b7 \u2191 1000 KB/s'); eq(N.limitShort(300, null), '\u2193 300 KB/s \u00b7 \u2191 Unlimited'); eq(N.limitShort(null, 250), '\u2193 Unlimited \u00b7 \u2191 250 KB/s');
 eq(N.limitMbps('1000'), '\u2248 8 Mbps'); eq(N.limitMbps('1500'), '\u2248 12 Mbps'); eq(N.limitMbps('125000'), '\u2248 1000 Mbps'); eq(N.limitMbps('8'), '\u2248 0.06 Mbps'); eq(N.limitMbps(''), 'Unlimited'); eq(N.limitMbps('  '), 'Unlimited'); eq(N.limitMbps('12x'), ''); eq(N.limitMbps(null), 'Unlimited'); eq(N.limitText(null, 250), 'Download Unlimited, Upload 250 KB/s');
 assert(N.limitReached(pl, 'aa:bb:cc:dd:ee:01', 500, 250), 'same values and active'); assert(!N.limitReached(pl, 'aa:bb:cc:dd:ee:01', 500, 300), 'other values'); assert(!N.limitReached(pl, 'aa:bb:cc:dd:ee:02', null, 300), 'saved but not active is not reached');
 assert(N.limitReached(pl, 'aa:bb:cc:dd:ee:03', null, null) && N.limitReached(pl, 'aa:bb:cc:dd:ee:09', null, null) && !N.limitReached(pl, 'aa:bb:cc:dd:ee:01', null, null), 'removal is reached only when the row is gone'); assert(!N.limitReached(null, 'aa:bb:cc:dd:ee:01', 500, 250));
 assert(!N.limitReached({ rows: [{ mac: 'aa:bb:cc:dd:ee:05', down: 9, up: null, ip: null, online: true, active: null }], lanUp: true, rootBusy: false, note: '' }, 'aa:bb:cc:dd:ee:05', 9, null) === false, 'active unknown (null) is accepted: only an explicit false fails');
-// the window sends limits only through the host route, with a body built by net-core.js, and reads them quietly
 assert((ui.match(/api\('\/api\/net\/limit'/g) || []).length === 1 && (ui.match(/api\('\/api\/net\/limits', \{ quiet: true \}\)/g) || []).length === 2, 'one POST /api/net/limit and two quiet reads of /api/net/limits');
 assert(/call = N\.limitCall\(f\.mac, f\.ip, f\.down, f\.up\)/.test(ui) && ui.includes("api('/api/net/limit', { method: 'POST', body: JSON.stringify(call) })"), 'the limit body is built by net-core.js (limitCall)');
 assert(!/\/api\/shell|R\.sh\(.*\btc\b/.test(ui.replace(/R\.sh\(N\.ROOT_READ_SH/g, '')), 'the window never runs tc itself: the host does');

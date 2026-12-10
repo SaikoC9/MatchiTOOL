@@ -80,8 +80,6 @@ class PluginTraceTest {
         assertEquals(listOf("/data/local/matchitool/plugin_data/foo"), prunableParents("/data/local/matchitool/plugin_data/foo/a", "foo.js"))
     }
 
-    // ---- chains and boot scripts the plugin created ----
-
     @Test fun chainsCreatedWithDashN() {
         assertEquals(listOf("mangle MY_CHAIN iptables"), pluginChains("iptables -t mangle -N MY_CHAIN"))
         assertEquals(listOf("filter MY_CHAIN iptables"), pluginChains("iptables -N MY_CHAIN"))
@@ -170,7 +168,6 @@ class PluginTraceTest {
             assertEquals(listOf("/data/local/matchi_a/f.txt"), a.paths)
             assertTrue("firewall rules" in a.effects)
             assertEquals(emptyList<String>(), s.read("B.js").chains)
-            // an old ledger file (only P / E / U lines) still reads, chains and bootFiles are empty
             java.io.File(dir, "Old.js.trace").writeText("P /sdcard/a\nE firewall rules\nU up.png\n")
             val o = s.read("Old.js")
             assertEquals(listOf("/sdcard/a"), o.paths); assertEquals(emptyList<String>(), o.chains); assertEquals(emptyList<String>(), o.bootFiles)
@@ -178,7 +175,6 @@ class PluginTraceTest {
             s.recordCommand("B.js", "iptables -N OTHER")
             assertEquals(listOf("filter OTHER iptables"), s.read("B.js").chains)
             assertEquals(listOf("mangle MY_CHAIN iptables"), s.read("A.js").chains)
-            // a boot.d path is not a data path to erase: it must NOT appear in "paths"
             assertTrue(a.paths.none { it.contains("/boot.d/") })
         } finally { dir.deleteRecursively() }
     }
@@ -205,6 +201,6 @@ class PluginTraceTest {
     @Test fun theLedgerCapKeepsTheNewestOfTheProtectedLinesOnlyWhenNothingElseIsLeft() {
         val lines = (1..6).map { "C nat CH$it iptables" } + listOf("P /x")
         val out = capLedger(lines, 4)
-        assertEquals((3..6).map { "C nat CH$it iptables" }, out)   // the path line went first, then the oldest chains
+        assertEquals((3..6).map { "C nat CH$it iptables" }, out)
     }
 }

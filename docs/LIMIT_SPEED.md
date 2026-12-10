@@ -13,6 +13,8 @@ Caps download and upload for one device on the hotspot or USB tether, on the pho
 
 The row shows the active limit. Clear both fields to remove it.
 
+No root (app user): the Limit button is dimmed and disabled (tooltip "Needs root"). The app cannot run `tc` and the router has no per-device limit.
+
 ## Interfaces
 
 | Interface | Role | Used for |

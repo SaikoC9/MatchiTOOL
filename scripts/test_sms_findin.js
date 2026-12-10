@@ -1,4 +1,3 @@
-// findIn (SMS Delete): the exact text must win over a text that only starts the same, and the closest one in time wins.
 const fs = require('fs'), path = require('path');
 const src = fs.readFileSync(path.join(__dirname, '../app/src/main/assets/web/index.html'), 'utf8');
 const grab = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); if (i < 0 || j < 0) throw new Error('cannot find ' + a); return src.slice(i, j); };
@@ -14,7 +13,7 @@ ${body}
 return findIn;`;
 const findIn = new Function(code)();
 let fails = 0; const ok = (c, n) => { if (!c) { fails++; console.error('FAIL', n); } };
-const T = 'Hi! Your DITO balance is P50.00 valid until';   // the first 30 non-space characters are shared by all three
+const T = 'Hi! Your DITO balance is P50.00 valid until';
 const list = [   // newest first, as Android's store is read
   { number: 'DITO', date: '2026-11-16 10:00:00', text: T + ' 20 Nov', out: false, k: 'new' },
   { number: 'DITO', date: '2026-11-10 10:00:00', text: T + ' 15 Nov', out: false, k: 'mid' },

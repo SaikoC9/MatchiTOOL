@@ -1,5 +1,3 @@
-/* cmd-card.js: the "Device commands" button in the home tool row, which opens a popup (a .card.pop, like Terminal). A list of read-only shell commands, in closed groups, each with a Copy button.
-   Nothing here runs a command or talks to the host: the person pastes the command into a root shell (the AT console or adb). The card never builds markup from text. */
 (function () {
   'use strict';
   const F = '/data/user/0/com.matchi.tool/files';
@@ -41,7 +39,7 @@
       ['All its files', 'ls -l /data/local/matchitool'],
       ['Start-on-boot scripts', 'ls /data/local/matchitool/boot.d'],
       ['Boot script', 'cat /data/local/matchitool/boot.sh'],
-      ['Wi-Fi auto log', 'cat /data/local/matchitool/wifi_auto.log'],
+      ['Wi-Fi auto log', 'cat /data/data/com.matchi.tool/files/wifi_auto.log'],
     ]],
   ];
   const H = { GROUPS };
@@ -57,7 +55,6 @@
     ta.remove(); return ok;
   }
   const css = document.createElement('style');
-  // The stock look of the old home card (closed groups with + / -, small labels, mono command box, Copy on the right), now inside a popup.
   css.textContent = 'header .hd-tool{height:22px;min-height:0!important;padding:0 9px!important;font-size:10.5px!important;line-height:1!important;font-weight:600!important;border-radius:999px!important;color:var(--fg)!important;background:transparent!important;border:1px solid rgba(255,255,255,.22)!important;box-shadow:none!important;transform:none!important;flex:none;margin:0!important;width:auto!important;white-space:nowrap}@media(min-width:641px){header .hd-tool{height:26px!important;font-size:11px!important;display:inline-flex;align-items:center}}header #hdTools{display:flex;flex:none;gap:6px;align-items:center;margin-right:6px}header .hd-tool:hover{background:rgba(255,255,255,.08)!important}' +
     '#cmdpop .cc-title{margin:0 0 2px;font-size:11.5px;font-weight:700;color:var(--fg)}#cmdpop .cc-note{color:var(--mut);font-size:11px;line-height:1.35;margin:0 0 9px}' +
     '#cmdpop .cc-grp{border-top:1px solid var(--bd)}' +
@@ -70,13 +67,12 @@
     '#cmdpop .cc-b{grid-column:2;align-self:stretch;width:52px;min-height:0!important;padding:0!important;font-size:11px!important;border-radius:6px!important;display:flex;align-items:center;justify-content:center}';
   document.head.appendChild(css);
 
-  // Built in like the other tools: a .card.pop opened with openPop(), and a button in the home tool row.
   function build() {
     const c = el('div', 'card pop'); c.id = 'cmdpop';
     const t = el('div', 'cc-title', 'Device commands'); c.appendChild(t);
     c.appendChild(el('div', 'cc-note', 'Run as root (AT console or adb). They only read, except Kill all copies.'));
     for (const [name, rows] of GROUPS) {
-      const g = el('div', 'cc-grp'), s = el('div', 'cc-sum'), body = el('div'); s.setAttribute('role', 'button'); s.tabIndex = 0; body.hidden = true;   // a div, so the page's button rules do not restyle it
+      const g = el('div', 'cc-grp'), s = el('div', 'cc-sum'), body = el('div'); s.setAttribute('role', 'button'); s.tabIndex = 0; body.hidden = true;
       s.appendChild(el('span', '', name)); s.appendChild(el('span', 'cc-n', String(rows.length)));
       const flip = () => { body.hidden = !body.hidden; g.classList.toggle('open', !body.hidden); s.setAttribute('aria-expanded', String(!body.hidden)); };
       s.onclick = flip; s.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } };

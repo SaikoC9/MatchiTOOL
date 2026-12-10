@@ -1,5 +1,4 @@
 'use strict';
-// The "Device commands" card (web-src/cmd-card.js): the list is read-only shell commands, and the page includes the card.
 const assert = require('assert'), fs = require('fs'), path = require('path');
 const ui = require('../app/src/main/web-src/cmd-card.js');
 const t = (n, f) => { f(); };

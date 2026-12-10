@@ -1,15 +1,3 @@
-/*
- * Dashboard card "Cell lock" (under "Radio settings", closed by default). UI only; everything that talks to the router or modem is
- * window.MatchiRadio (web-src/radio-core.js).
- *  - Reads neighbor_cell_info / locked_cell_info only when the card is opened or Refresh is pressed. Never on the Live Status timer.
- *  - "Lock this cell" is built from the router's own serving-cell values (the phone is already on that cell), the safest lock.
- *    When the router leaves those values empty (the F50 does), the cell Android telephony reports is offered instead, marked as such, only from a fresh Live Status reading, and the confirm says it may differ from the router's cell.
- *  - The type of a neighbour (4G / 5G) comes from its band name (n78 / B3). A bare number asks you. Never guessed.
- *  - Auto-unlock is ON by default: 60 s after a lock, if the modem is not registered, UNLOCK_ALL_CELL is sent once. The pending check
- *    survives a page reload (the start time is kept in localStorage and the check resumes only if the router still lists a locked cell).
- *  - No radio restart after a cell lock or unlock (none is needed). The router is read again 3 s later.
- *  - "Unlock all cells" is always on screen and also works while a band change is restarting the radio.
- */
 function mountDashCell() {
   'use strict';
   const R = window.MatchiRadio, home = document.getElementById('home');
@@ -60,7 +48,6 @@ function mountDashCell() {
     '<select data-f="rat" aria-label="Type"><option value="">Type…</option><option value="12">4G</option><option value="16">5G</option></select><button type="button" class="dc-lk" data-a="manual">Lock cell</button></div>' +
     '<pre class="dc-log"></pre></div>';
   if (window.MatchiTip) window.MatchiTip.enhance(card);
-  // Wide screens (the two-column console): under Live device status. Narrow screens: under Radio settings, as before.
   const wide = window.matchMedia ? window.matchMedia('(min-width:1000px)') : null;
   function place() {
     const inl = document.getElementById('liv_inline'), rad = document.getElementById('dash_radio');
@@ -73,8 +60,7 @@ function mountDashCell() {
   const autoBox = card.querySelector('[data-a=auto]'), tg = card.querySelector('[data-a=toggle]');
   autoBox.checked = R.cellAutoOn();
 
-  // nb / locked = last router read. serving = cells built from the serving-cell values. working = a lock or unlock request is in flight.
-  const st = { open: false, nb: [], locked: [], serving: [], err: '', loaded: false, working: false, unlocking: false, bandsDirty: false, rat: {} };
+  const st = { matchiUserMode: false, open: false, nb: [], locked: [], serving: [], err: '', loaded: false, working: false, unlocking: false, bandsDirty: false, rat: {} };
   const setStatus = (t) => { statusEl.textContent = t || ''; };
   const addLog = (line) => { logEl.style.display = 'block'; logEl.textContent += line + '\n'; logEl.scrollTop = logEl.scrollHeight; };
   const toast = (t, c) => { try { createToast(t, c); } catch (_) { /* not fatal */ } };
@@ -82,13 +68,11 @@ function mountDashCell() {
   const bandName = (rat, b) => { b = String(b == null ? '' : b).trim(); if (!b) return ''; return /^[nb]/i.test(b) ? b : (rat === '16' ? 'n' : 'B') + b; };
   const cellText = (c, rat) => `${ratLabel(rat)} · ${c.band ? esc(bandName(rat, c.band)) + ' · ' : ''}EARFCN ${val(c.earfcn)} · PCI ${val(c.pci)}`;
 
-  // Rule 7: Lock cell is off while a band change is pending (ticked, not saved) or running. Unlock all is never touched by this.
   const lockOff = () => R.isBusy() || st.working || st.bandsDirty;
   function sync() {
     card.querySelectorAll('.dc-lk').forEach((el) => { el.disabled = lockOff(); });
     const u = card.querySelector('[data-a=unlock]'); if (u) u.disabled = st.unlocking;
   }
-  // True when this serving cell is already one of the locked cells (same PCI and channel; same type when both sides give one).
   const isLockedCell = (c) => st.locked.some((l) => String(l.pci) === String(c.pci) && String(l.earfcn) === String(c.earfcn)
     && (!['12', '16'].includes(String(l.rat)) || !['12', '16'].includes(String(c.rat)) || String(l.rat) === String(c.rat)));
   function paint() {
@@ -97,7 +81,7 @@ function mountDashCell() {
     h += st.locked.length ? st.locked.map((c) => `<div>${cellText(c, String(c.rat))}</div>`).join('') : '<div>none</div>';
     h += '<div class="dc-l">This phone is on</div>';
     h += st.serving.length ? st.serving.map((c, i) => `<div class="dc-cell"><span>${cellText(c, c.rat)}${c.tele ? ' <i title="The router left its serving cell empty. This is the cell Android telephony reports; it can differ from the router\'s.">(Android telephony)</i>' : ''}</span>${isLockedCell(c) ? '<button type="button" class="dc-lk-on" disabled>Locked ✓</button>' : `<button type="button" class="dc-lk" data-a="sv" data-i="${i}">Lock this cell</button>`}</div>`).join('')
-      : '<div class="dc-note">No valid serving cell found. Use a neighbor cell or lock manually.</div>';
+      : '<div class="dc-note">' + (st.matchiUserMode ? 'Not shown without root: the router does not report this phone\'s cell. Lock by hand below.' : 'No valid serving cell found. Use a neighbor cell or lock manually.') + '</div>';
     h += '</div><div class="dc-c2"><div class="dc-l">Neighbours</div>';
     h += st.nb.length ? st.nb.map((c, i) => {
       const rat = ['12', '16'].includes(String(c.rat)) ? String(c.rat) : R.guessRat(c.band) || st.rat[i] || '';
@@ -108,8 +92,6 @@ function mountDashCell() {
     dyn.innerHTML = h; sync();
   }
 
-  // Item 22: the router's serving-cell keys are empty on the F50, so "This phone is on" was always empty. Fall back to the registered cell Android telephony reports,
-  // taken from the last Live Status reading (read-only, no extra root call). Only when that reading is under 2 minutes old and the PCI / channel pass the same check as any lock.
   function teleServing() {
     try {
       const L = window.MatchiLive && window.MatchiLive.snapshot();
@@ -126,6 +108,7 @@ function mountDashCell() {
   async function refresh() {
     const g = ++gen; st.err = '';
     try {
+      st.matchiUserMode = await R.matchiUserMode().catch(() => false);
       const [c, s] = await Promise.all([R.readCells(), R.servingCells().catch(() => ({ cells: [] }))]);
       if (g !== gen) return;
       take(c); st.serving = s.cells.length ? s.cells : teleServing(); st.loaded = true; st.rat = {};
@@ -137,7 +120,6 @@ function mountDashCell() {
     if (on) { dyn.textContent = 'reading…'; refresh(); }
   }
 
-  // ---- auto-unlock bookkeeping (survives a page reload) ----
   const MARK = 'matchi_cell_watch';
   const setMark = () => { try { localStorage.setItem(MARK, String(Date.now())); } catch (_) { /* not fatal */ } };
   const clearMark = () => { try { localStorage.removeItem(MARK); } catch (_) { /* not fatal */ } };
@@ -166,7 +148,7 @@ function mountDashCell() {
       setStatus('Locking the cell…'); addLog('> CELL_LOCK ' + ratLabel(rat) + ' earfcn=' + earfcn + ' pci=' + pci);
       let r = await R.cellLock(pci, earfcn, rat); sent = true;
       if (r.cells) take(r.cells);
-      if (!r.hit) {   // the router can take a moment to list the lock: read once more after 3 s
+      if (!r.hit) {
         setStatus('Sent. Reading the router again in 3 s…'); await R.sleep(3000);
         try { const c = await R.readCells(); take(c); r = { ...r, cells: c, hit: R.cellListed(c, pci, earfcn, rat) }; } catch (_) { /* reported below */ }
       }
@@ -221,11 +203,9 @@ function mountDashCell() {
     else if (a === 'nbrat') st.rat[+t.dataset.i] = t.value;
   };
 
-  // A band change that is ticked or running turns the Lock buttons off (and back on). Unlock all stays available.
   document.addEventListener('matchi:bands-dirty', (e) => { st.bandsDirty = !!(e.detail && e.detail.dirty); sync(); });
   R.onBusy(() => sync());
 
-  // Page reloaded after a lock: resume the auto-unlock check, but only when the router still lists a locked cell.
   (async () => {
     let t = 0; try { t = +localStorage.getItem(MARK) || 0; } catch (_) { /* none */ }
     if (!t) return;

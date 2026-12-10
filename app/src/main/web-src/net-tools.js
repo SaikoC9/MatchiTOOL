@@ -1,38 +1,12 @@
-/*
- * Network window. Button "Network" in the top button row. Tabs: Data, Wi-Fi, Devices, APN, LAN / DHCP, MTU / MSS, Light.
- * Every tab reads. The tabs that write ask for a confirmation first and read the router again afterwards, so success is never claimed without the re-read:
- *  - Data: switches mobile data off / on (re-reads ppp_status every 2 s for at most 30 s).
- *  - Light: indicator light On / Off, then re-reads. Sends nothing if the router does not report the value.
- *  - Devices: renames, blocks and unblocks devices (re-reads the lists, says what the router reports). Limit speed (docs/LIMIT_SPEED.md): per-device Download / Upload
- *    caps in KB/s, set by the phone with root (POST /api/net/limit, read with GET /api/net/limits); the row shows what the phone reports, not what was asked.
- *  - APN: reads the profile list, switches back to Auto, uses / adds / edits / deletes profiles (then checks that mobile data is connected;
- *    writes only in Manual mode, plus one guarded way in from Auto).
- *  - MTU / MSS: changes both values with the router's own call (backup copy by root, send, wait for the restart, re-read, root checks).
- *  - LAN / DHCP: changes the DHCP pool and the lease (backup copy by root, send, wait for the restart, re-read). It also changes the router IP
- *    (pool moved into the new subnet, pending note written by root, host told the new address, host checks the router after the restart and
- *    puts the old values back if needed) and puts DHCP back On when it was switched Off elsewhere. The mask is not changed and DHCP is never switched Off here.
- *  - Wi-Fi: switches band (2.4 GHz only / 5 GHz only / Off) and changes name, security, SSID broadcast, password and max devices
- *    (backup copy by root, send, wait for Wi-Fi to restart, re-read). Also holds the switch "Turn Wi-Fi off while USB tethering is on" and its
- *    status line (/api/wifiauto; the host does the watching, this page only sets the switch and reads the status when the tab is read).
- * The one root call (MTU / MSS tab) only reads; the user starts it with a button. Parsing lives in web-src/net-core.js (window.MatchiNetCore, tested by scripts/test_net_tools.js);
- * router calls go through window.MatchiRadio.zte (the same /api/zte proxy as the radio tools).
- *  - Reads happen when a tab is opened for the first time and on the Refresh button. No timer, no polling.
- *  - While the window is open Live Status is paused (MatchiRadio.beginBusy), and it reads once again after the window closes.
- *  - A key the router leaves empty shows "Not reported by this router", never a made-up value.
- *  - The Wi-Fi password and APN passwords are never shown: the parser does not copy them.
- *  - Every value is put on the page with textContent (no markup built from router text).
- */
 function mountNetTools() {
   'use strict';
   const R = window.MatchiRadio, N = window.MatchiNetCore, host = document.querySelector('.actions-buttons');
   if (!R || !N || !host || document.getElementById('matchi_net_btn')) return;
   const MODAL = 'matchi_net_modal', NOT = 'Not reported by this router';
-  const st = { tab: 'data', cache: {}, root: null, rootErr: '', rootBusy: false, loading: false, release: null, act: null, actMsg: null, devAct: false, devMsg: null, me: '', apnAct: false, apnMsg: null, apnForm: null, mtuAct: false, mtuMsg: null, mtuForm: null, lanAct: false, lanMsg: null, lanForm: null, lanIp: '', wifiAct: false, wifiMsg: null, wifiForm: null, wifiBandSel: null, wa: null, waBusy: false, prog: '', lim: null, limErr: '', limForm: null, limAct: false, limMsg: null };
+  const st = { tab: 'data', cache: {}, root: null, rootErr: '', rootBusy: false, loading: false, release: null, act: null, actMsg: null, devAct: false, devMsg: null, me: '', apnAct: false, apnMsg: null, apnForm: null, mtuAct: false, mtuMsg: null, mtuForm: null, lanAct: false, lanMsg: null, lanForm: null, lanIp: '', wifiAct: false, wifiMsg: null, wifiForm: null, wifiBandSel: null, wa: null, waBusy: false, prog: '', lim: null, limErr: '', user: false, limForm: null, limAct: false, limMsg: null };
   let epoch = 0, actId = 0, limSeq = 0;
-  // Any write or wait in progress (one change at a time, whichever tab it started on).
   const anyAct = () => !!(st.act || st.devAct || st.apnAct || st.mtuAct || st.lanAct || st.wifiAct || st.limAct || st.lightAct);
 
-  // ---- tiny DOM helper (text only) ------------------------------------------------------------------------------------------
   const h = (tag, attrs, ...kids) => {
     const e = document.createElement(tag), a = attrs || {};
     for (const k of Object.keys(a)) {
@@ -48,10 +22,9 @@ function mountNetTools() {
   const notReported = () => h('span', { class: 'net-mut' }, NOT);
   const val = (v) => (v === null || v === undefined || v === '' ? notReported() : String(v));
   const kv = (rows) => h('dl', { class: 'net-kv' }, rows.map(([k, v, note]) => [h('dt', {}, k), h('dd', {}, val(v), note ? h('span', { class: 'net-note' }, ' ' + note) : null)]));
-  const note = (t, cls) => (window.MatchiTip && String(t).length >= window.MatchiTip.LONG ? window.MatchiTip.make(t) : h('p', { class: 'net-p' + (cls ? ' ' + cls : '') }, t));   // a long explanation becomes an icon button; a click shows the text
+  const note = (t, cls) => (window.MatchiTip && String(t).length >= window.MatchiTip.LONG ? window.MatchiTip.make(t) : h('p', { class: 'net-p' + (cls ? ' ' + cls : '') }, t));
   const allEmpty = (o, keys) => !o || keys.every((k) => o[k] === null || o[k] === undefined || (Array.isArray(o[k]) && !o[k].length));
 
-  // ---- tab renderers: parsed router answer -> a node ------------------------------------------------------------------------
   function viewData(d) {
     const p = N.parseData(d);
     if (allEmpty(p, ['ppp', 'mode', 'roaming'])) return note(NOT + ' (mobile data status).');
@@ -66,7 +39,6 @@ function mountNetTools() {
       st.actMsg ? note(st.actMsg.text, st.actMsg.bad ? 'net-warn' : '') : null,
       note('Wi-Fi, cable and this console stay reachable while mobile data is off.', 'net-mut'));
   }
-  // Indicator light: On / Off + Apply, like the stock page. Apply is off until the choice differs from the router value.
   function viewLight(d) {
     const p = N.parseLight(d);
     if (!p || p.raw === null) return note(NOT + ' (indicator light). Nothing is sent while the value is not reported.');
@@ -92,8 +64,6 @@ function mountNetTools() {
       msg,
       note('Only the status lights change.', 'net-mut'));
   }
-  // A band choice (2.4 GHz only / 5 GHz only / Off, its own Apply, like the stock page), then ONE form for the band that is on. The password is
-  // never read into the page: the field starts empty and "empty" means "keep the current one" (net-core.js reads it from the router at apply time).
   function viewWifi(d) {
     const w = N.parseWifi(d);
     if (!w || (w.moduleOn === null && !w.entries.length)) return note(NOT + ' (Wi-Fi settings).');
@@ -116,8 +86,6 @@ function mountNetTools() {
     else form = wifiForm(snap, act, busy);
     return h('div', {}, st.wifiAct ? progNote() : null, top, msg, bandSec, waSection(), form);
   }
-  // Switch + status line: "Turn Wi-Fi off while USB tethering is on". The host does the watching; this only sets the switch and shows what the host reports
-  // (read when the tab is read, never polled). The status text comes from the host and is put on the page as text.
   function waSection() {
     const a = st.wa;
     const cb = h('input', { type: 'checkbox', id: 'matchi_wifi_auto' });
@@ -149,7 +117,7 @@ function mountNetTools() {
     st.waBusy = false; if (st.tab === 'wifi') paint('wifi');
   }
   function wifiForm(snap, act, busy) {
-    const curPw = st.cache.wifi && st.cache.wifi.d ? N.wifiPlainPw(st.cache.wifi.d) : null;   // shown like the stock page (dots + Display password); kept in memory only
+    const curPw = st.cache.wifi && st.cache.wifi.d ? N.wifiPlainPw(st.cache.wifi.d) : null;
     const base = [snap.ssid, snap.auth, snap.hidden, snap.max, curPw || ''].join('|');
     if (!st.wifiForm || st.wifiForm.base !== base) st.wifiForm = { base, ssid: snap.ssid, auth: snap.auth, visible: !snap.hidden, max: String(snap.max), pw: snap.auth === 'OPEN' ? '' : (curPw || '') };
     const f = st.wifiForm;
@@ -186,7 +154,7 @@ function mountNetTools() {
     const refusal = N.aclRefusal(acl);
     const blockedMacs = new Set(acl ? acl.black.map((b) => b.mac) : []);
     const act = (label, fn, danger) => { const b = h('button', { type: 'button', class: 'net-act' }, label); if (st.devAct || st.limAct) b.disabled = true; b.onclick = fn; return b; };
-    const limMsg = st.limMsg ? h('p', { class: 'net-p' + (st.limMsg.bad ? ' net-warn' : ''), id: 'matchi_lim_msg', role: 'status' }, st.limMsg.text) : null;   // always plain text: a result must never hide behind an Info chip
+    const limMsg = st.limMsg ? h('p', { class: 'net-p' + (st.limMsg.bad ? ' net-warn' : ''), id: 'matchi_lim_msg', role: 'status' }, st.limMsg.text) : null;
     let noLimit = 0;
     let table = null;
     if (p.rows.length) {
@@ -196,8 +164,9 @@ function mountNetTools() {
           const self = N.isSelf(r.ip, st.me), canAct = N.isMac(r.mac);
           const cell = h('td', { class: 'net-rowact' });
           if (canAct) cell.append(act('Rename', () => devRename(r)));
-          const limitable = canAct && !!N.limitMac(r.mac) && !!N.limitIp(r.ip);
+          const limitable = !st.user && canAct && !!N.limitMac(r.mac) && !!N.limitIp(r.ip);
           if (limitable) cell.append(act('Limit', () => limOpen(r)));
+          else if (canAct && st.user) { const nr = h('button', { type: 'button', class: 'net-act net-nr', title: 'Needs root' }, 'Limit'); nr.disabled = true; cell.append(nr); }
           else if (canAct) noLimit++;
           if (self) cell.append(h('span', { class: 'net-mut net-me' }, 'this device'));
           else if (canAct && !refusal && !blockedMacs.has(r.mac)) cell.append(act('Block', () => devBlock(r, acl), true));
@@ -217,8 +186,8 @@ function mountNetTools() {
     if (refusal) extra.push(note(refusal, 'net-mut'));
     if (!st.me) extra.push(note('Your device wasn\'t identified. Don\'t block your own device.', 'net-mut'));
     if (noLimit) extra.push(note('Limit speed needs a device address 192.168.0.2 to 192.168.0.254 and a normal MAC address. ' + noLimit + (noLimit === 1 ? ' device has' : ' devices have') + ' none, so it has no Limit button.', 'net-mut'));
-    if (st.limErr) extra.push(note('Speed limits not read: ' + N.maskSecrets(st.limErr) + '. Press Refresh to try again.', 'net-mut'));
-    else if (st.lim && st.lim.note) extra.push(note('Speed limits: ' + st.lim.note + '.', st.lim.rootBusy ? 'net-warn' : 'net-mut'));
+    if (!st.user && st.limErr) extra.push(note('Speed limits not read: ' + N.maskSecrets(st.limErr) + '. Press Refresh to try again.', 'net-mut'));
+    else if (!st.user && st.lim && st.lim.note) extra.push(note('Speed limits: ' + st.lim.note + '.', st.lim.rootBusy ? 'net-warn' : 'net-mut'));
     return h('div', {}, head, msg, limMsg, table, st.limForm ? limitFormView(st.limForm) : null, blocked, extra);
   }
   function viewApn(d) {
@@ -254,7 +223,6 @@ function mountNetTools() {
     notes.push(note('Logins are never shown. Re-enter both when editing. Wrong APN = no data. Fix: Switch to Auto.', 'net-mut'));
     return h('div', {}, st.apnAct ? progNote() : null, top, bar, msg, st.apnForm ? apnFormView(a) : null, table || (a.hasSlots ? note('No manual profiles are stored.', 'net-mut') : note('Profile list: ' + NOT.toLowerCase() + '.', 'net-mut')), notes);
   }
-  // The add / edit / copy form. Values are read from the inputs when Save is pressed; the password input is emptied as soon as it has been used.
   function apnFormView(a) {
     const f = st.apnForm, i = f.init;
     const inp = (id, v, type) => { const e = h('input', { type: type || 'text', id, maxlength: '63', autocomplete: 'off', spellcheck: 'false' }); e.value = v || ''; return e; };
@@ -289,7 +257,6 @@ function mountNetTools() {
       note('Mask unchanged. DHCP can only be switched back On here.', 'net-mut'));
   }
   const lanBusy = () => st.lanAct || st.act || st.devAct || st.apnAct || st.mtuAct || st.wifiAct;
-  // Change the router IP (the pool moves into the new subnet in the same call). Checks are in net-core.js (lanIpCheck).
   function lanIpForm(p) {
     const busy = lanBusy();
     const e = h('input', { type: 'text', id: 'matchi_lan_ip', maxlength: '15', autocomplete: 'off', placeholder: 'for example 192.168.1.1' }); e.value = st.lanIp || ''; e.oninput = () => { st.lanIp = e.value; }; if (busy) e.disabled = true;
@@ -299,7 +266,6 @@ function mountNetTools() {
       h('div', { class: 'net-frow' }, h('label', { for: 'matchi_lan_ip' }, 'New router IP'), e), err, h('div', { class: 'net-actions' }, x),
       note('Highest risk. DHCP pool moves to the new subnet. Mask unchanged (' + p.mask + '). The router restarts, then the OLD address ' + p.ip + ' answers nothing and this console is at the new address: your PC or phone must get an address in the new subnet (reconnect; a fixed address must be changed). The old values are saved first, and after the restart MatchiTOOL checks the router and puts them back if it came up with something else. Do this from a cable device you can reach again. \"Restore\" also works from the new address.', 'net-mut'));
   }
-  // DHCP is Off (switched off on the stock page): the one change offered is putting it back On with the pool the router still reports (or the stock pool for a /24).
   function lanDhcpOff(p) {
     const busy = lanBusy();
     const x = h('button', { type: 'button', id: 'matchi_lan_dhcpon' }, 'Restore DHCP'); if (busy) x.disabled = true; x.onclick = lanDhcpOn;
@@ -307,7 +273,6 @@ function mountNetTools() {
       note('Devices get no address while the DHCP server is Off. Restore DHCP sends the stock call with the pool the router reports (or .2 - .253 on a /24) and the lease; the router IP and the mask stay the same. The router restarts.', 'net-warn'),
       h('div', { class: 'net-actions' }, x));
   }
-  // The pool / lease form: three fields, checked by net-core.js; Apply restarts the router. The old values are saved by root before anything is sent.
   function lanForm(p) {
     const base = [p.start, p.end, p.leaseHours].join('/');
     if (!st.lanForm || st.lanForm.base !== base) st.lanForm = { base, start: p.start, end: p.end, lease: String(p.leaseHours) };
@@ -333,7 +298,6 @@ function mountNetTools() {
       note('On the F50, the MSS rule affects the router only. Values below come from a read-only root check.', 'net-mut'),
       rootBlock());
   }
-  // The change form: two numbers, checked by net-core.js; Apply restarts the router. The old values are saved by root before anything is sent.
   function mtuForm(p) {
     const base = p.mtu + '/' + p.mss;
     if (!st.mtuForm || st.mtuForm.base !== base) st.mtuForm = { base, mtu: String(p.mtu), mss: String(p.mss) };
@@ -379,9 +343,7 @@ function mountNetTools() {
   }
   const VIEWS = { data: viewData, wifi: viewWifi, devices: viewDevices, apn: viewApn, lan: viewLan, mtu: viewMtu, light: viewLight };
 
-  // ---- window state ---------------------------------------------------------------------------------------------------------
-  const setStatus = (t) => { const s = $('matchi_net_status'); if (s) s.textContent = (st.only || /^Updated /.test(t || '')) ? '' : (t || ''); };   // no "Updated <time>" line anywhere; the Devices-only window shows no status at all
-  // The progress banner at the top of the APN and MTU / MSS tabs while a change is running: what is happening now, in words (the small status line is easy to miss).
+  const setStatus = (t) => { const s = $('matchi_net_status'); if (s) s.textContent = (st.only || /^Updated /.test(t || '')) ? '' : (t || ''); };
   const progress = (t) => { st.prog = t || ''; const e = $('matchi_net_prog'); if (e) e.textContent = st.prog; setStatus(st.prog); };
   const progNote = () => (st.prog ? h('p', { class: 'net-p net-prog', id: 'matchi_net_prog', role: 'status', 'aria-live': 'polite' }, st.prog) : null);
   const syncButtons = () => {
@@ -399,13 +361,14 @@ function mountNetTools() {
     st.loading = true; syncButtons(); setStatus('Reading…');
     if (!st.cache[tab]) paint(tab);
     try {
-      const waRead1 = tab === 'wifi' ? waRead() : null;   // never throws; the Wi-Fi tab also shows the USB-tethering switch
+      if (tab === 'devices') st.user = R.matchiUserMode ? (await R.matchiUserMode().catch(() => false)) === true : false;
+      const waRead1 = tab === 'wifi' ? waRead() : null;
       const d = tab === 'devices' ? await readDevicesRaw() : await R.zte('get', { multi_data: '1', cmd: N.READ[tab] });
       if (waRead1) await waRead1;
       if (my !== epoch) return;
       st.cache[tab] = { d, at: Date.now() };
       paint(tab); setStatus('Updated ' + clock());
-      if (tab === 'devices') limRead();   // best effort, never blocks the list: the Limit column fills in when the phone answers
+      if (tab === 'devices' && !st.user) limRead();
     } catch (e) {
       if (my !== epoch) return;
       delete st.cache[tab];
@@ -419,19 +382,13 @@ function mountNetTools() {
     st.tab = tab; syncButtons();
     if (st.cache[tab]) { epoch++; st.loading = false; paint(tab); syncButtons(); setStatus('Updated ' + clock(st.cache[tab].at)); } else load(tab);
   }
-  // ---- mobile data off / on -------------------------------------------------------------------------------------------------
   const readPpp = async () => N.parseData(await R.zte('get', { multi_data: '1', cmd: N.READ.data }));
-  // Mobile data and device changes are idempotent. The F50 answers a set with an EMPTY reply and does NOTHING when it lost our sign-in (or the AD token was
-  // refused), and the page used to take that empty reply as "sent". Only a router reboot cleared it. So after an empty reply the router gets two reads to show
-  // the change (`tookIt`); if it does not, the same call goes out again with a fresh sign-in (retry 1) and then with the older token form (retry 2).
-  // A reply of "success" is never repeated. Returns { reply, attempts, ok } (ok = a read showed the change), or null when the action was closed meanwhile.
-  // Throws only when the FIRST send fails (nothing was changed then).
   async function sendRetried(call, tookIt, live) {
     let reply = 'empty', attempts = 0;
     for (let level = 0; level <= 2; level++) {
       attempts++;
       try { reply = await R.setRouter(call, true, level); }
-      catch (e) { if (level === 0) throw e; break; }   // a later send failed: the first one may have worked, so the caller's read decides
+      catch (e) { if (level === 0) throw e; break; }
       if (reply === 'success') return { reply, attempts, ok: false };
       for (let i = 0; i < 2; i++) {
         await R.sleep(i === 0 ? 1200 : 1500);
@@ -462,7 +419,7 @@ function mountNetTools() {
       for (;;) {
         await R.sleep(2000);
         if (!live()) return;
-        try { p = await readPpp(); } catch (_) { /* keep waiting; the last real value is shown below */ }
+        try { p = await readPpp(); } catch (_) { }
         if (!live()) return;
         if (p) { st.cache.data = { d: { ppp_status: p.ppp, dial_mode: p.mode, roam_setting_option: p.roaming === 'On' ? '1' : p.roaming === 'Off' ? '0' : '' }, at: Date.now() }; }
         if (p && N.dataReached(action, p.state)) { reached = true; break; }
@@ -479,12 +436,11 @@ function mountNetTools() {
       if (live()) { st.act = null; if (st.tab === 'data') { paint('data'); setStatus(st.actMsg && st.actMsg.bad ? 'Check the result above' : 'Updated ' + clock()); } syncButtons(); }
     }
   }
-  // ---- indicator light -------------------------------------------------------------------------------------------------------
   const readLight = async () => N.parseLight(await R.zte('get', { multi_data: '1', cmd: N.READ.light }));
   async function lightApply(want) {
     if (st.lightAct || (want !== 'on' && want !== 'off')) return;
     const cur = st.cache.light && st.cache.light.d ? N.parseLight(st.cache.light.d) : null;
-    if (!cur || !cur.state || cur.state === want) return;   // fail closed: only a reported, different value is ever changed
+    if (!cur || !cur.state || cur.state === want) return;
     const ok = await askConfirm(want === 'off' ? 'Turn the indicator light off?\n\nThe router\'s status lights go dark. Restore: choose On and Apply.' : 'Turn the indicator light on?', want === 'off' ? 'Turn off' : 'Turn on', false);
     if (!ok) return;
     const my = ++actId;
@@ -497,7 +453,7 @@ function mountNetTools() {
       if (sent === null || !live()) return;
       let q = null; const t0 = Date.now();
       for (;;) {
-        try { q = await readLight(); } catch (_) { /* keep waiting; the last real value is shown below */ }
+        try { q = await readLight(); } catch (_) { }
         if (!live()) return;
         if (q) st.cache.light = { d: { [N.LIGHT_KEY]: q.raw === null ? '' : q.raw }, at: Date.now() };
         if (q && N.lightReached(want, q.state)) break;
@@ -516,9 +472,6 @@ function mountNetTools() {
       if (live()) { st.lightAct = null; if (st.tab === 'light') { paint('light'); setStatus(st.lightMsg && st.lightMsg.bad ? 'Check the result above' : 'Updated ' + clock()); } syncButtons(); }
     }
   }
-  // ---- devices: rename, block, unblock ----------------------------------------------------------------------------
-  // The Devices tab = the station lists (multi_data) + the block list + the names (two single commands). The block list is never guessed: when
-  // its read fails the keys stay absent and parseAcl gives null, so Block / Unblock are hidden. Names that fail to read leave the station names.
   async function readDevicesRaw() {
     const d = await R.zte('get', { multi_data: '1', cmd: N.READ.devices });
     const out = Object.assign({}, d && typeof d === 'object' ? d : {});
@@ -532,7 +485,6 @@ function mountNetTools() {
     } catch (_) { /* station names stay */ }
     return out;
   }
-  // Send one device change, then read the lists again until `check(parsed)` is true (up to 3 reads, 1 s apart). Nothing is claimed without it.
   async function devApply(call, check, okText, badText) {
     st.devAct = true; st.devMsg = null; syncButtons(); paint('devices'); setStatus('Sending…');
     const my = ++actId;
@@ -584,12 +536,10 @@ function mountNetTools() {
     await devApply(call, (d) => { const a = N.parseAcl(d); return !!a && !a.black.some((x) => x.mac === b.mac); },
       'Unblocked ' + b.mac + '.', 'The router still lists this device as blocked.');
   }
-  // ---- devices: Limit speed ----------------------------------------------------------------------------------------
-  // The Limit column shows what the PHONE reports (GET /api/net/limits reads the live tc state as root); a limit that is saved but not on the phone says so.
-  // Reading needs the fresh root sign-in: when it fails the column stays "-" and the reason is shown under the table. Nothing is claimed without the re-read.
   function limCell(mac) {
+    if (st.user) return { text: '-', on: false, saved: '' };
     const r = N.limitFor(st.lim, mac);
-    if (!r) return { text: st.lim ? 'No limit' : '-', on: false, saved: '' };   // '-' = the phone was not read, so nothing is claimed
+    if (!r) return { text: st.lim ? 'No limit' : '-', on: false, saved: '' };
     return { text: N.limitShort(r.down, r.up), on: true, saved: r.active === false ? 'saved, not on the phone now' : '' };
   }
   async function limRead() {
@@ -622,7 +572,6 @@ function mountNetTools() {
     const dn = mkRow('matchi_lim_down', 'down', 'Download', 'Download limit in KB/s'), up = mkRow('matchi_lim_up', 'up', 'Upload', 'Upload limit in KB/s');
     const err = h('p', { class: 'net-p net-warn', id: 'matchi_lim_err' }, '');
     const mk = (label, id, fn) => { const x = h('button', { type: 'button', id }, label); if (busy) x.disabled = true; x.onclick = fn; return x; };
-    // The long explanation is the Info chip in the panel's top right corner; its text opens under the title. Without the tip helper it is a plain note.
     const infoText = 'Leave a field empty for Unlimited; empty in both removes the limit. ' + N.LIMIT_MIN + ' to ' + N.LIMIT_MAX + ' KB/s (1 MB/s = 1000 KB/s). IPv4 is limited by address and IPv6 by the device MAC (best effort). The limit follows the device by its address, so it is put back after the next refresh if the address changes, and after a restart.';
     const tip = window.MatchiTip ? window.MatchiTip.make(infoText) : null;
     const chip = tip ? tip.firstChild : null, tipBody = tip ? tip.lastChild : null;
@@ -674,10 +623,6 @@ function mountNetTools() {
       if (my === actId) { st.limAct = false; if (st.tab === 'devices') { paint('devices'); setStatus(st.limMsg && st.limMsg.bad ? 'Check the result above' : 'Updated ' + clock()); } syncButtons(); }
     }
   }
-  // ---- APN ---------------------------------------------------------------------------------------------------------
-  // Every APN change: send the step(s), re-read the profile list (up to 5 reads, 2 s apart) until `check(parsed)` holds, and for changes that move
-  // the data connection ("data" true) read ppp_status for up to 20 s more. Nothing is claimed without the re-read. `rollback`: if a LATER step of a
-  // multi-step change is refused, the Auto call is sent so the router is not left in Manual mode on the wrong profile.
   const readApnRaw = () => R.zte('get', { multi_data: '1', cmd: N.READ.apn });
   async function apnApply(steps, check, okText, badText, opts) {
     const o = opts || {};
@@ -737,7 +682,6 @@ function mountNetTools() {
     const r = N.apnDeleteRefusal(a, p); if (r) { st.apnMsg = { bad: true, text: r }; paint('apn'); return; }
     if (!(await askConfirm('Delete this profile?\n\n' + profText(p) + '\nslot ' + p.slot + '\n\nThe profile is removed from the router. The router stays in Manual mode.', 'Delete', true))) return;
     let call; try { call = N.apnDeleteCall(p.slot); } catch (e) { st.apnMsg = { bad: true, text: e.message }; paint('apn'); return; }
-    // The router moves the later profiles up one slot after a delete (seen on the F50), so the check is by name and APN, not by slot: fewer copies than before.
     const same = (q) => q.name === p.name && q.apn === p.apn, before = a.profiles.filter(same).length;
     await apnApply([call], (x) => !!x && x.profiles.filter(same).length < before, 'Deleted "' + p.name + '".', 'The router still lists "' + p.name + '".');
   }
@@ -766,21 +710,9 @@ function mountNetTools() {
     if (f.mode === 'copy') await apnApply(steps, (x) => saved(x) && x.mode === 'manual' && N.sameProfile(x.inUse, form.name, form.apn), 'Saved and now using "' + form.name + '".', 'The router does not report "' + form.name + '" as the profile in use.', { data: true, rollback: true });
     else await apnApply(steps, saved, (f.mode === 'edit' ? 'Saved "' : 'Added "') + form.name + '".', 'The router does not list "' + form.name + '" in slot ' + f.slot + ' yet.', { data: inUse });
   }
-  // ---- MTU / MSS -----------------------------------------------------------------------------------------------
-  // Steps: fresh read -> confirm naming old -> new -> backup copy written by root and read back (no backup, no change) -> SET_DEVICE_MTU -> the router restarts ->
-  // wait for the console (up to about 3 minutes, a failed read just means "not back yet") -> re-read -> data state -> root read of the real interface -> one ping.
-  // The wait stops by itself if the console asks for a new sign-in. Nothing is claimed that the re-read did not show. There is no automatic revert after the restart
-  // (that needs app code that runs at boot); the way back is "Restore", which sends the saved old pair and restarts the router again.
   const mtuReadRaw = () => R.zte('get', { multi_data: '1', cmd: N.READ.mtu });
   const mtuRead = async () => N.parseMtu(await mtuReadRaw());
   const MTU_WAIT_FIRST_MS = 15000, MTU_WAIT_STEP_MS = 5000, MTU_WAIT_TRIES = 34, MTU_DATA_TRIES = 12;
-  // Sending a change that restarts the router or Wi-Fi. The F50 answers some set commands with an EMPTY reply, and it answers EMPTY too when it lost our
-  // sign-in or token and did NOTHING (see radio-core setConfirmed). Taking an empty reply as "sent" made this window wait 3 minutes for a restart that never
-  // came and then report the old values. So after an empty reply the router gets TAKE_TRIES reads (TAKE_STEP_MS apart) to show that it took the change: the
-  // console stops answering (the restart began) or a read already shows the wanted values. If neither, the same command goes out again with a fresh
-  // sign-in (retry 1), then with the older token form (retry 2). A reply of "success" is never repeated. These commands are idempotent.
-  // Returns { took, down, reply, attempts }, or null when the window was closed meanwhile. Throws when the first send fails or the router answers with text other
-  // than "success" (nothing was changed then).
   const TAKE_STEP_MS = 5000, TAKE_TRIES = 6;
   async function sendTaken(call, read, reached, my, sentText) {
     let reply = 'empty', attempts = 0;
@@ -789,7 +721,7 @@ function mountNetTools() {
       try { reply = await R.setRouter(call, true, level); }
       catch (e) {
         if (level === 0 || /^Router refused/.test(String(e && e.message))) throw e;
-        return { took: true, down: true, reply: 'down', attempts };   // a later send found the console gone: the restart began
+        return { took: true, down: true, reply: 'down', attempts };
       }
       if (reply === 'success') return { took: true, down: false, reply, attempts };
       progress(level === 0 ? (sentText || 'Sent. Checking that the router took the change…') : 'No response yet. Resending (' + attempts + ' of 3). Keep this window open.');
@@ -821,7 +753,6 @@ function mountNetTools() {
         + '\n\nRouter restarts (1–2 min). Old values are saved. MSS affects the router only. Bad values can break sites.', 'Apply and restart', true);
       if (!ok) { st.mtuAct = false; return; }
       if (my !== actId) return;
-      // the backup copy: written, then read back; without it nothing is sent
       progress('Saving a backup copy of the old values…');
       try {
         const w = await R.sh(N.mtuBackupWriteSh({ mtu: cur.mtu, mss: cur.mss }, want, Date.now()), 15000);
@@ -834,7 +765,6 @@ function mountNetTools() {
       catch (e) { done(true, ['Not sent: ' + N.maskSecrets(e.message) + '. Nothing was changed.']); return; }
       if (!sent) return;
       if (!sent.took) { done(true, [await ignoredText(sent.attempts) + ' The router still has MTU ' + cur.mtu + ' and MSS ' + cur.mss + '.']); return; }
-      // the router answers once more before it restarts: wait first (unless it is already down), then ask until it is back
       let back = null, wentDown = sent.down, authStop = false;
       progress('Sent. Router restarting (1–2 min). Keep this window open.');
       if (!sent.down) { await R.sleep(MTU_WAIT_FIRST_MS); if (my !== actId) return; }
@@ -905,16 +835,9 @@ function mountNetTools() {
     catch (e) { st.mtuMsg = { bad: true, lines: ['Could not delete the saved copy (' + N.maskSecrets(e.message) + ').'] }; }
     paint('mtu');
   }
-  // ---- LAN / DHCP pool and lease ---------------------------------------------------------------------------------------
-  // Same steps as the MTU / MSS change: fresh read -> confirm naming old -> new -> backup copy by root, read back (no backup, no change) -> DHCP_SETTING with the whole
-  // set (IP and mask unchanged) -> the router restarts -> wait for the console -> re-read -> data state. The router IP does not change, so the console stays on the
-  // same address. No automatic revert (the way back is "Restore"); the router IP and DHCP on / off are not part of this step.
   const lanReadRaw = () => R.zte('get', { multi_data: '1', cmd: N.READ.lan });
   const lanRead = async () => N.parseLan(await lanReadRaw());
   const consoleUrl = (ip) => { const l = (window && window.location) || {}; return (l.protocol || 'http:') + '//' + ip + (l.port ? ':' + l.port : ''); };
-  // kinds (opt.kind): 'pool' (default: pool / lease, IP unchanged), 'ip' (new router IP, pool moved into the new subnet, mac_ip_reset=1), 'ipback' (restore while the
-  // router is at the saved NEW address: the old IP, pool and lease go back), 'dhcpon' (Restore DHCP after the server was switched Off). For the two IP kinds a pending note is
-  // written by root before the send, and after the send the host is told the new address (/api/net/lan-applied); Kotlin (LanRevert) checks the router after the restart.
   async function lanApply(want, why, restore, opt) {
     if (anyAct()) return;
     const o = opt || {};
@@ -959,7 +882,7 @@ function mountNetTools() {
       if (!onKind) {
         progress('Saving a backup copy of the old values…');
         try {
-          if (kind !== 'ipback') {   // the restore keeps the copy of the ORIGINAL values; the pending note below still guards this change
+          if (kind !== 'ipback') {
             const w = await R.sh(N.lanBackupWriteSh(oldSnap, newSnap, Date.now()), 15000);
             const back = N.parseLanBackup(await R.sh(N.LAN_BACKUP_READ_SH, 15000));
             if (!String(w).includes('MATCHI_BACKUP_OK') || !back || back.old.start !== oldSnap.start || back.old.end !== oldSnap.end || back.old.lease !== oldSnap.lease || back.old.ip !== oldSnap.ip) throw new Error('the copy could not be read back');
@@ -973,14 +896,13 @@ function mountNetTools() {
       }
       progress('Sending the change to the router…');
       let sent;
-      const dropNote = async () => { if (ipKind) { try { await R.sh(N.LAN_PENDING_DELETE_SH, 15000); } catch (_) { /* a stale note is dropped by the host after 30 minutes */ } } };
+      const dropNote = async () => { if (ipKind) { try { await R.sh(N.LAN_PENDING_DELETE_SH, 15000); } catch (_) { } } };
       try { sent = await sendTaken(call, lanRead, (r) => !!r && r.start !== null && r.end !== null && r.leaseHours !== null && N.lanReached(r, wantAll) && r.ip === wantAll.ip, my, 'Sent. Router restarting (1–2 min). Keep this window open.' + (ipKind ? ' The console is then at ' + url + '.' : '')); }
       catch (e) { await dropNote(); done(true, ['Not sent: ' + N.maskSecrets(e.message) + '. Nothing was changed.']); return; }
       if (!sent) return;
       if (!sent.took) { await dropNote(); done(true, [await ignoredText(sent.attempts)]); return; }
       let appliedNote = null;
       if (ipKind) {
-        // the old address is about to stop answering: point the host at the new one now (it also checks the router after the restart)
         try { await api('/api/net/lan-applied', { method: 'POST', body: JSON.stringify({ ip: wantAll.ip }) }); }
         catch (e) { appliedNote = 'The console could not be pointed at the new address automatically (' + N.maskSecrets(e.message) + '). After the restart MatchiTOOL checks the router itself.'; }
       }
@@ -1009,7 +931,7 @@ function mountNetTools() {
         : 'Router is back with different values: ' + (ipKind ? 'router IP ' + back.ip + ', ' : '') + 'pool ' + back.start + ' - ' + back.end + ', lease ' + (back.leaseHours === null ? back.leaseRaw : N.leaseText(back.leaseHours)) + ', DHCP ' + (back.dhcp || 'not reported') + '.');
       if (back.ip !== wantAll.ip || back.mask !== cur.mask) { bad = true; if (!ipKind || back.ip !== wantAll.ip) lines.push('The router IP / mask now read ' + back.ip + ' / ' + back.mask + ', not ' + wantAll.ip + ' / ' + cur.mask + '.'); }
       if (appliedNote) lines.push(appliedNote);
-      if (ipKind && same) { try { await R.sh(N.LAN_PENDING_DELETE_SH, 15000); } catch (_) { /* the host drops a stale note after 30 minutes */ } lines.push('The console is at ' + url + '.'); }
+      if (ipKind && same) { try { await R.sh(N.LAN_PENDING_DELETE_SH, 15000); } catch (_) { } lines.push('The console is at ' + url + '.'); }
       let ppp = null;
       for (let i = 0; i < MTU_DATA_TRIES; i++) {
         try { ppp = await readPpp(); } catch (_) { /* keep waiting */ }
@@ -1042,7 +964,7 @@ function mountNetTools() {
     if (anyAct()) return;
     let saved; try { saved = N.parseLanBackup(await R.sh(N.LAN_BACKUP_READ_SH, 15000)); } catch (e) { st.lanMsg = { bad: true, lines: ['Could not read the saved values (' + N.maskSecrets(e.message) + ').'] }; paint('lan'); return; }
     if (!saved) { st.lanMsg = { bad: true, lines: ['No saved values found (or the file is not valid).'] }; paint('lan'); return; }
-    await lanApply(saved.old, 'Put the saved values back?', true, { saved });   // saved.old also holds the saved IP and mask; lanApply picks the restore that fits (pool / lease, or the old IP too when the router is at the saved new address) and refuses if neither fits
+    await lanApply(saved.old, 'Put the saved values back?', true, { saved });
   }
   async function lanForget() {
     if (st.lanAct) return;
@@ -1051,13 +973,8 @@ function mountNetTools() {
     catch (e) { st.lanMsg = { bad: true, lines: ['Could not delete the saved copy (' + N.maskSecrets(e.message) + ').'] }; }
     paint('lan');
   }
-  // ---- Wi-Fi: band switch and settings ----------------------------------------------------------------------------------
-  // Both restart Wi-Fi. A device on Wi-Fi (maybe the one showing this page) is disconnected, so the wait loop treats a failed read as "not back yet" and
-  // keeps asking for about 90 s. Nothing is claimed that the re-read did not show. The settings change saves the old values by root first (no backup, no write);
-  // a band switch needs no file: the way back is to choose the old band.
   const WIFI_WAIT_FIRST_MS = 8000, WIFI_WAIT_STEP_MS = 4000, WIFI_WAIT_TRIES = 22;
   const wifiReadRaw = () => R.zte('get', { multi_data: '1', cmd: N.READ.wifi });
-  // Ask until check(parsed, raw) holds; returns {w, raw, wentDown, authStop, got}. Reads that fail are "not back yet", except a sign-in demand, which stops the wait.
   async function wifiWait(my, check, label) {
     let w = null, raw = null, wentDown = false, authStop = false, got = false, ok = false;
     await R.sleep(WIFI_WAIT_FIRST_MS); if (my !== actId) return null;
@@ -1161,7 +1078,6 @@ function mountNetTools() {
     if (c.error) { if (errEl) errEl.textContent = c.error; return; }
     if (errEl) errEl.textContent = '';
     const want = { ssid: c.ssid, auth: c.auth, hidden: c.hidden, max: c.max, pw: c.pw };
-    // the password box keeps its text while the router restarts (and after a declined confirm or an error); after a saved change the form is rebuilt from the router's fresh reply
     await wifiApply(want, 'Change the Wi-Fi settings?', false);
   }
   async function wifiRestore() {
@@ -1194,7 +1110,6 @@ function mountNetTools() {
   }
   function release() { if (st.release) { try { st.release(); } catch (_) { /* not fatal */ } st.release = null; } }
 
-  // ---- window ---------------------------------------------------------------------------------------------------------------
   function netStyle() {
     if ($('matchi_net_style')) return;
     const s = document.createElement('style'); s.id = 'matchi_net_style';
@@ -1248,6 +1163,7 @@ html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not
 #matchi_net_modal .net-tbl td.net-rowact{vertical-align:middle;padding:8px 0}
 #matchi_net_modal .net-nm{display:block;font-weight:700;font-size:13.5px}
 #matchi_net_modal .net-sub{display:block;color:var(--mut);font-size:12px}
+#matchi_net_modal .net-nr{opacity:.4!important;cursor:not-allowed!important}
 #matchi_net_modal .net-limv{display:block;color:var(--mut)}
 #matchi_net_modal .net-limv.on{color:var(--acc2)}
 #matchi_net_modal .net-me{display:inline-block;box-sizing:border-box;width:64px;margin-left:6px;white-space:normal;line-height:1.15;text-align:center;vertical-align:middle;font-size:12px;color:var(--mut)}
@@ -1282,8 +1198,8 @@ html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not
     document.head.appendChild(s);
   }
   function open(startTab, only) {
-    st.only = only === true;   // true: the Devices tile's own window, no tabs, titled Devices
-    const first = typeof startTab === 'string' && VIEWS[startTab] ? startTab : 'data';   // the click on the Network button passes an event, not a tab
+    st.only = only === true;
+    const first = typeof startTab === 'string' && VIEWS[startTab] ? startTab : 'data';
     netStyle();
     release(); st.release = R.beginBusy('Network window open');
     st.cache = {}; st.root = null; st.rootErr = ''; st.rootBusy = false; st.tab = first; epoch++; actId++; st.act = null; st.actMsg = null; st.devAct = false; st.devMsg = null; st.me = ''; st.apnAct = false; st.apnMsg = null; st.apnForm = null; st.mtuAct = false; st.mtuMsg = null; st.mtuForm = null; st.lanAct = false; st.lanMsg = null; st.lanForm = null; st.lanIp = ''; st.wifiAct = false; st.wifiMsg = null; st.wifiForm = null; st.wifiBandSel = null; st.wa = null; st.waBusy = false; st.prog = ''; st.loading = false; st.lim = null; st.limErr = ''; st.limForm = null; st.limAct = false; st.limMsg = null; limSeq++;
@@ -1293,7 +1209,7 @@ html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not
         '<div id="matchi_net_body" role="tabpanel" aria-live="polite"></div><div id="matchi_net_status" role="status"></div>',
     });
     showModal(MODAL);
-    {   // Refresh goes up beside the title, the "Updated" line goes down beside Close (same elements, same ids and handlers)
+    {
       const bg = $(MODAL), q = (sel) => (bg && bg.querySelector ? bg.querySelector(sel) : null);
       const ttl = q('.title'), foot = q('.mfoot'), rb = $('matchi_net_refresh'), sb = $('matchi_net_status');
       if (ttl && rb) ttl.appendChild(rb);
@@ -1310,12 +1226,12 @@ html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not
       };
       tabs.appendChild(b);
     }
-    $('matchi_net_refresh').onclick = () => { if (!st.loading) { delete st.cache[st.tab]; if (st.tab === 'mtu') st.mtuForm = null; if (st.tab === 'lan') st.lanForm = null; if (st.tab === 'wifi') { st.wifiForm = null; st.wifiBandSel = null; } load(st.tab); } };   // Refresh also puts the MTU form back to the router's values
+    $('matchi_net_refresh').onclick = () => { if (!st.loading) { delete st.cache[st.tab]; if (st.tab === 'mtu') st.mtuForm = null; if (st.tab === 'lan') st.lanForm = null; if (st.tab === 'wifi') { st.wifiForm = null; st.wifiBandSel = null; } load(st.tab); } };
     load(first); syncButtons();
     findMe();
   }
   window.MatchiNetOpen = open;
-  window.MatchiDevicesOpen = () => open('devices', true);   // the Devices tile in Live device status: only the device list, no Network tabs
+  window.MatchiDevicesOpen = () => open('devices', true);
 
   const b = document.createElement('button');
   b.id = 'matchi_net_btn'; b.type = 'button'; b.textContent = 'Network'; b.onclick = open;

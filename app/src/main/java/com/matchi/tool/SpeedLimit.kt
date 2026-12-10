@@ -1,13 +1,5 @@
 package com.matchi.tool
 
-/**
- * Per-device speed limit: the pure part (no Android classes, so the pure-Kotlin test script compiles and runs its test).
- * It validates input, builds the shell scripts that run as root, and reads the output of `tc` and `ip neigh` back.
- * The model is described in docs/LIMIT_SPEED.md. Tested by hand on one ZTE F50 (kernel 5.4, iproute2 171113).
- *
- * What it owns, and nothing else: filter priorities 1000..1255 (IPv4) and 1300..1555 (IPv6, matched by MAC) and HTB classes 1:101..1:1ff. Priority 1 on the hotspot
- * interfaces belongs to the system (a BPF TTL filter); no script here names it.
- */
 object SpeedLimit {
     const val LAN_IF = "br0"
     val UP_IFS = listOf("wlan0", "usb0")
@@ -21,29 +13,22 @@ object SpeedLimit {
 
     /** Limits in KB/s; null means unlimited in that direction. */
     data class Limit(val down: Int?, val up: Int?) { val none: Boolean get() = down == null && up == null }
-    /** A saved limit. [ip] is the address it was last applied to (null when it never was). */
     data class Entry(val mac: String, val limit: Limit, val ip: String?)
-    /** What the phone shows right now. [up] holds only the interfaces that exist: interface to (octet to KB/s). */
     data class Live(
         val down: Map<Int, Int>,
         val up: Map<String, Map<Int, Int>>,
         val neigh: Map<String, String>,
         val lanUp: Boolean,
         val rootBusy: Boolean,
-        /** Octets that have an IPv6 (MAC) rule on br0 egress. Null when the read did not include it (older output). */
         val down6: Set<Int>? = null,
-        /** Interface to (octet to KB/s) of the IPv6 police rules on the hotspot interfaces. Null like [down6]. */
         val up6: Map<String, Map<Int, Int>>? = null
     )
     data class Todo(val mac: String, val ip: String, val limit: Limit)
     data class Plan(val apply: List<Todo>, val remove: List<Int>)
 
-    // ---- validation -------------------------------------------------------------------------------------------------
-
     private val MAC = Regex("^[0-9a-f]{2}(:[0-9a-f]{2}){5}$")
     private val IP = Regex("^192\\.168\\.0\\.(0|[1-9][0-9]{0,2})$")
 
-    /** Lower-case colon form, or null. Group (multicast and broadcast) addresses and all-zero are refused. */
     fun normalizeMac(raw: String?): String? {
         val m = raw?.trim()?.lowercase()?.replace('-', ':') ?: return null
         if (!MAC.matches(m)) return null
@@ -52,7 +37,6 @@ object SpeedLimit {
         return m
     }
 
-    /** Last byte of a LAN address (192.168.0.2 to .254), or null. The router itself (.1) and .0 / .255 are refused. */
     fun octetOf(ip: String?): Int? {
         val text = ip?.trim() ?: return null
         val v = IP.matchEntire(text)?.groupValues?.get(1)?.toInt() ?: return null
@@ -62,44 +46,31 @@ object SpeedLimit {
     private fun kbpsError(v: Int?, name: String): String? =
         if (v == null || v in MIN_KBPS..MAX_KBPS) null else "$name must be $MIN_KBPS to $MAX_KBPS KB/s, or empty for Unlimited"
 
-    /** Null when both values are fine (each may be null = Unlimited). */
     fun limitError(down: Int?, up: Int?): String? = kbpsError(down, "Download") ?: kbpsError(up, "Upload")
 
     fun prefOf(octet: Int): Int = PREF_BASE + octet
-    /** Priority of the IPv6 filter of the same device (one tc priority can hold one protocol only, so IPv6 gets its own). */
     fun pref6Of(octet: Int): Int = PREF6_BASE + octet
 
-    /** "aa:bb:cc:dd:ee:ff" to (0xaabbccdd, 0xeeff) for u32 matches; null when not a valid MAC. */
     private fun macWords(mac: String?): Pair<String, String>? {
         val m = normalizeMac(mac) ?: return null
         val h = m.replace(":", "")
         return Pair("0x" + h.substring(0, 8), "0x" + h.substring(8, 12))
     }
-    /**
-     * The MAC as three 16-bit words ("0xaabb", "0xccdd", "0xeeff"). The `tc` of this firmware (iproute2 171113) refuses `match u32` at an
-     * offset that is not a multiple of 4 ("Illegal match"), and the destination MAC starts at -14. `match u16` is shifted into place by
-     * tc itself, so the destination MAC is matched as three u16.
-     */
     private fun mac16(mac: String?): List<String>? {
         val m = normalizeMac(mac) ?: return null
         val h = m.replace(":", "")
         return listOf("0x" + h.substring(0, 4), "0x" + h.substring(4, 8), "0x" + h.substring(8, 12))
     }
     fun minorOf(octet: Int): String = Integer.toHexString(MINOR_BASE + octet)
-    /** Police burst in KB: 20 for small rates, about 50 ms of traffic for large ones (a small burst under-delivers fast links). */
     fun burstKb(kbps: Int): Int = maxOf(20, kbps / 20)
-
-    // ---- scripts (run as root, one call each) -----------------------------------------------------------------------
 
     /** step6 is for the IPv6 rules: a failure is reported (tc's own message, then MATCHI_V6) but does not fail the IPv4 limit. */
     private const val HEAD = "ERR=0\nstep() { \"\$@\" 2>&1 || { echo \"MATCHI_ERR \$*\"; ERR=1; }; }\n" +
         "step6() { \"\$@\" 2>&1 || echo \"MATCHI_V6 \$*\"; }\n"
     private const val FOOT = "if [ \"\$ERR\" = 0 ]; then echo MATCHI_OK; fi\n"
-    /** Take the root qdisc away again when the last class of ours is gone, but only when it is ours (handle 1:). */
     private const val CLEANUP =
         "tc class show dev br0 2>/dev/null | grep -q \"htb 1:1[0-9a-f][0-9a-f] \" || " +
         "{ tc qdisc show dev br0 2>/dev/null | grep -q \"qdisc htb 1:\" && tc qdisc del dev br0 root 2>/dev/null; }\n"
-    /** Never overwrite another setup: only an empty (noqueue) or our own htb root is used. */
     private const val ENSURE_ROOT =
         "R=\$(tc qdisc show dev br0 2>&1)\n" +
         "case \"\$R\" in\n" +
@@ -109,7 +80,6 @@ object SpeedLimit {
         "esac\n" +
         "step tc class replace dev br0 parent 1: classid 1:10 htb rate 1gbit\n"
 
-    /** Read-only: our classes, the upload filters of each hotspot interface that exists, the neighbours on br0, and br0's root qdisc. */
     const val READ_SCRIPT =
         "echo '--- classes'; tc class show dev br0 2>/dev/null\n" +
         "echo '--- filters'; tc filter show dev br0 parent 1: 2>/dev/null\n" +
@@ -132,12 +102,7 @@ object SpeedLimit {
         return sb.toString()
     }
 
-    /**
-     * Sets (or, for a null direction, clears) one device's limits. Null when the address or a value is not valid.
-     * With a valid [mac] the device's IPv6 traffic is limited too: its addresses rotate, so IPv6 is matched on the Ethernet
-     * MAC (destination on br0 egress, source on the hotspot ingress), both into the same class / the same rate. The IPv6 rules are
-     * reported through `step6` (MATCHI_V6 plus tc's message): the caller reads the result back and does not call the limit active without them.
-     */
+    /** Sets (or, for a null direction, clears) one device's limits. */
     fun applyScript(ip: String, limit: Limit, mac: String? = null): String? {
         val o = octetOf(ip) ?: return null
         if (limitError(limit.down, limit.up) != null) return null
@@ -175,7 +140,6 @@ object SpeedLimit {
         return sb.toString()
     }
 
-    /** Removes every rule of the given devices (by last address byte). Invalid octets are skipped. */
     fun removeScript(octets: Collection<Int>): String {
         val sb = StringBuilder(HEAD)
         for (o in octets.distinct()) if (o in FIRST_OCTET..LAST_OCTET) sb.append(dropOctet(o))
@@ -184,15 +148,11 @@ object SpeedLimit {
         return sb.toString()
     }
 
-    // ---- reading the phone's state ----------------------------------------------------------------------------------
-
     private val RATE = Regex("\\brate\\s+([0-9]+(?:\\.[0-9]+)?)([KkMmGg]?)bit")
     private val CLASS = Regex("^class htb 1:([0-9a-f]+)\\b")
     private val PREF = Regex("\\bpref ([0-9]+) ([a-z0-9_]+)")
-    // `ip neigh show dev br0` leaves "dev br0" out of each line (seen on the F50); the unfiltered form has it. Either is br0, any other dev does not match.
     private val NEIGH = Regex("^([0-9]{1,3}(?:\\.[0-9]{1,3}){3})(?: dev br0)? lladdr ([0-9a-f:]{17}) ([A-Z]+)")
 
-    /** tc prints rates in bits per second with a K, M or G prefix (1000 based); the result is KB/s, rounded. */
     fun toKbps(num: String, unit: String): Int? {
         val n = num.toDoubleOrNull() ?: return null
         val mul = when (unit.uppercase()) { "K" -> 1e3; "M" -> 1e6; "G" -> 1e9; else -> 1.0 }
@@ -244,7 +204,6 @@ object SpeedLimit {
 
     private val PREF6_LINE = Regex("protocol ipv6 pref ([0-9]+) u32\\b.*\\bflowid 1:([0-9a-f]+)")
 
-    /** Octets with an IPv6 rule on br0 egress: a real rule line (it has the flowid), priority 1300 + octet. */
     private fun parseDown6(lines: List<String>): Set<Int> {
         val out = HashSet<Int>()
         for (line in lines) {
@@ -255,7 +214,6 @@ object SpeedLimit {
         return out
     }
 
-    /** Like [parseUp] for the IPv6 police rules (priority 1300 + octet). */
     private fun parseUp6(lines: List<String>): Map<Int, Int> {
         val out = HashMap<Int, Int>()
         var curPref: Int? = null
@@ -307,7 +265,6 @@ object SpeedLimit {
 
     private fun close(want: Int, have: Int): Boolean = Math.abs(want - have) <= maxOf(2, want / 20)
 
-    /** True when the phone shows exactly this device's limit: each wanted direction present with about the right rate, each unwanted one absent. With [v6] the IPv6 rules count too. */
     fun matches(limit: Limit, live: Live, octet: Int, v6: Boolean = false): Boolean {
         val d = limit.down
         val u = limit.up
@@ -320,7 +277,6 @@ object SpeedLimit {
         return downOk && upOk && (!v6 || matches6(limit, live, octet))
     }
 
-    /** The IPv6 (MAC) rules: present where the limit is wanted, absent where it is not. Not judged when the read had no IPv6 information. */
     private fun matches6(limit: Limit, live: Live, octet: Int): Boolean {
         val d6 = live.down6
         val u6 = live.up6
@@ -332,11 +288,6 @@ object SpeedLimit {
         return downOk && upOk
     }
 
-    /**
-     * What to do now. A saved device is limited at the address it has now (from the neighbour table), or at the address it last had
-     * when it is not listed (after a reboot). Rules left at an address the device no longer uses, or that another device has
-     * taken, are removed. Does nothing while br0 is down or its root qdisc belongs to something else.
-     */
     fun plan(stored: List<Entry>, live: Live): Plan {
         if (!live.lanUp || live.rootBusy) return Plan(emptyList(), emptyList())
         val owner = HashMap<String, String>()
@@ -358,13 +309,9 @@ object SpeedLimit {
         return Plan(todo, stale.filter { it !in wanted })
     }
 
-    // ---- saved form -------------------------------------------------------------------------------------------------
-
-    /** "mac=down|up|ip,mac=down|up|ip": an empty down or up is Unlimited. Entries with no limit are not written. */
     fun encode(list: List<Entry>): String =
         list.filter { !it.limit.none }.joinToString(",") { "${it.mac}=${it.limit.down ?: ""}|${it.limit.up ?: ""}|${it.ip ?: ""}" }
 
-    /** The reverse. Anything that does not validate is dropped; a repeated MAC keeps the last entry. */
     fun decode(text: String?): List<Entry> {
         if (text.isNullOrBlank()) return emptyList()
         val out = LinkedHashMap<String, Entry>()

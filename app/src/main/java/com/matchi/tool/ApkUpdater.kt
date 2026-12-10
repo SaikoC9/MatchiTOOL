@@ -1,6 +1,9 @@
 package com.matchi.tool
 
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageInstaller
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.Build
@@ -9,27 +12,12 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.security.MessageDigest
 
-/**
- * Safe update import for the web console. An APK uploaded from the browser is only installed when ALL hold:
- *  - it is a real, parseable Android package no larger than [MAX_BYTES] (ZIP header checked);
- *  - it is this app (same package name);
- *  - it is newer than the installed app, the same version number with a different SHA-256 ("rebuild", installed as a normal update),
- *    or an older version (rollback, app data is kept). An identical SHA-256 means the app is already the latest ("same") and nothing is installed;
- *  - it is signed by the same key as the installed app (or a key whose rotation lineage contains it);
- *  - the person saw version, size and SHA-256 and confirmed, and the install request quotes that same SHA-256;
- *  - it is installed within [STAGE_TTL_MS] of being checked, and the staged bytes are re-hashed first.
- * The file is staged in the app's private cache (not readable by other apps) and replaced on the next upload.
- * When the install finishes, the staged APK is deleted; on success the installer log and old root temp files go too (on failure the log is kept to show why).
- * Installation uses `pm install -r` through the root manager (app data is kept); a rollback uses `pm install -r -d`. If Android still refuses
- * the downgrade (non-debuggable app), the installed APK is copied aside, `pm uninstall -k` (keeps app data) runs, the older build is installed,
- * and if that fails the copied APK is installed again so the device is never left without the app. Android enforces the signature check again.
- */
 object ApkUpdater {
     const val MAX_BYTES = 120L * 1024 * 1024
     const val STAGE_TTL_MS = 10 * 60 * 1000L
     private const val DIR = "update"
     private const val FILE = "pending.apk"
-    private const val TMPD = "/data/local/matchitool/tmp"   // root-only (the adb shell user can write /data/local/tmp)
+    private const val TMPD = "/data/local/matchitool/tmp"
     private const val LOG = "$TMPD/matchi_update.log"
 
     class UpdateException(message: String) : Exception(message)
@@ -40,10 +28,6 @@ object ApkUpdater {
         val installedSha: String = "",
         val stagedAt: Long = System.currentTimeMillis(),
     ) {
-        /**
-         * "newer", "older", "same" or "rebuild" compared with the installed build. "same" means the very same file (identical SHA-256);
-         * "rebuild" means the same version number but a different file (different SHA-256), which installs as a normal update.
-         */
         val relation: String get() = when {
             newCode > oldCode -> "newer"
             newCode < oldCode -> "older"
@@ -52,13 +36,12 @@ object ApkUpdater {
         }
     }
 
-    /** Result of [check]: what the link points to, without downloading the APK body. */
     class Remote(
         val installedName: String, val installedCode: Long,
-        val remoteName: String,      // tag / version text from the release, "" when unknown
-        val relation: String,        // newer | rebuild (same version, different SHA-256) | same | older | unknown
+        val remoteName: String,
+        val relation: String,
         val size: Long,              // bytes, -1 when unknown
-        val sha256: String,          // from the release metadata when published, else ""
+        val sha256: String,
         val source: String,
         val installedSha: String = "", // SHA-256 of the installed APK
     )
@@ -72,17 +55,11 @@ object ApkUpdater {
         try { stagingDir(ctx).listFiles()?.forEach { it.delete() } } catch (e: Exception) { Quiet.note("ApkUpdater.cleanup", e) }
     }
 
-    /**
-     * Leftovers from earlier updates/uploads: the staged APK and NanoHTTPD upload temp files. Called when the host starts
-     * (nothing can be mid-upload then). Settings, token, plugins and saved IMEI data are never touched.
-     */
     fun cleanStale(ctx: Context) {
         cleanup(ctx)
         try { ctx.cacheDir.listFiles { f -> f.name.startsWith("NanoHTTPD-") || f.name.startsWith("upload-ota-") }?.forEach { it.delete() } } catch (e: Exception) { Quiet.note("ApkUpdater.cleanStale", e) }
     }
 
-
-    // ---- check (no APK download) -------------------------------------------------------------------------
 
     private fun requireAllowedHost(url: java.net.URL) {
         if (!UpdateLinks.hostAllowed(url.host))
@@ -114,11 +91,6 @@ object ApkUpdater {
 
     private fun compareNames(a: String, b: String): Int? = UpdateLinks.compareNames(a, b)
 
-    /**
-     * Ask what [link] points to WITHOUT downloading the APK: for a GitHub release link the release metadata (tag, asset size, SHA-256
-     * when GitHub publishes it); for any other https link a HEAD request (size only). Nothing is staged or installed here; the later
-     * download runs every safety check again on the real file.
-     */
     @Suppress("DEPRECATION")
     fun check(ctx: Context, link: String): Remote = try { checkInner(ctx, link) }
         catch (e: UpdateException) { throw e }
@@ -137,7 +109,6 @@ object ApkUpdater {
         if (url.host.equals("github.com", true) && m != null) {
             val (owner, repo, tag, asset) = m.destructured
             val api = if (tag.isEmpty()) "latest" else "tags/" + java.net.URLEncoder.encode(tag, "UTF-8")
-            // GitHub's API answers 502/503/504 now and then: try a few times, then fall back to a plain HEAD on the download link.
             var c = openHttps(java.net.URL("https://api.github.com/repos/$owner/$repo/releases/$api"), accept = "application/vnd.github+json")
             var tries = 1
             while (c.responseCode in RETRY_CODES && c.responseCode != 429 && tries < 3) {
@@ -164,7 +135,6 @@ object ApkUpdater {
                 val assets = rel.optJSONArray("assets")
                 var size = -1L; var digest = ""
                 if (assets != null) {
-                    // The link names a file, but a release may call it something else (e.g. a build number): use the single APK then.
                     val names = (0 until assets.length()).map { assets.getJSONObject(it).optString("name") }
                     val use = UpdateLinks.pickApk(names, asset)
                     for (i in 0 until assets.length()) {
@@ -177,8 +147,6 @@ object ApkUpdater {
                 }
                 if (assets != null && size < 0) throw UpdateException("The latest release ($name) has no file called $asset, and it does not have exactly one APK to use instead.")
                 var rel2 = compareNames(name, haveName)?.let { if (it > 0) "newer" else if (it == 0) "same" else "older" } ?: "unknown"
-                // The version text alone cannot tell two builds of the same version apart: when GitHub publishes the SHA-256, compare it
-                // with the installed APK. Identical hash = really the same file; different hash on the same version = a different build.
                 if (digest.isNotEmpty() && iSha.isNotEmpty()) {
                     if (digest.equals(iSha, ignoreCase = true)) rel2 = "same" else if (rel2 == "same") rel2 = "rebuild"
                 }
@@ -192,14 +160,7 @@ object ApkUpdater {
         } finally { c.disconnect() }
     }
 
-    /**
-     * OTA: download an APK from an https link (e.g. a GitHub release asset) into the private cache, then run it through
-     * exactly the same checks as an uploaded file (same package, same signing key, SHA-256 confirm; newer, same-version or older file).
-     * The link is only a transport: nothing is installed without those checks and the person's confirmation.
-     */
     fun stageFromUrl(ctx: Context, link: String): Staged {
-        // GitHub (or the mobile network in between) often answers 502/503/504 or drops the connection for a moment, so a
-        // download that fails like that is tried again a few times before it is reported as failed.
         var last = ""
         for (attempt in 1..DOWNLOAD_TRIES) {
             try { return downloadOnce(ctx, link) }
@@ -212,7 +173,6 @@ object ApkUpdater {
         throw UpdateException("Download failed after $DOWNLOAD_TRIES tries ($last). GitHub is not answering right now: wait a minute and try again, or download the APK and install it by hand.")
     }
 
-    /** A failure worth another try: a temporary HTTP status from the server, a timeout or a dropped connection. */
     private class Retryable(msg: String) : Exception(msg)
     private const val DOWNLOAD_TRIES = 4
     private val RETRY_CODES = setOf(408, 425, 429, 500, 502, 503, 504)
@@ -225,8 +185,8 @@ object ApkUpdater {
         val url = resolved ?: first
         requireAllowedHost(url)
         val tmp = File(ctx.cacheDir, "upload-ota-${System.currentTimeMillis()}.tmp")
-        var cur = url   // the hop being fetched: a relative Location is resolved against THIS, not the first link
-        var conn = url.openConnection() as java.net.HttpURLConnection   // non-null so smart casts stay simple; closed in finally
+        var cur = url
+        var conn = url.openConnection() as java.net.HttpURLConnection
         try {
             var hops = 0
             while (true) {
@@ -272,11 +232,6 @@ object ApkUpdater {
         }
     }
 
-    /**
-     * For a GitHub release link whose file name is not in the release, the real download link of the one APK that is
-     * (see [UpdateLinks.pickApk]). Null when the link is not a GitHub release link, the named file exists, or nothing
-     * can be decided: the original link is then used unchanged.
-     */
     private fun resolveGithubAsset(url: java.net.URL): java.net.URL? {
         val m = Regex("^/([^/]+)/([^/]+)/releases/(?:latest/download|download/([^/]+))/([^/]+)$").find(url.path) ?: return null
         if (!url.host.equals("github.com", true)) return null
@@ -298,14 +253,9 @@ object ApkUpdater {
 
     private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
 
-    /**
-     * Take over the uploaded temp file (renamed into private storage: no second copy; copied only if rename is impossible),
-     * then make ONE pass over it for size, ZIP header and SHA-256, and ONE signature/version parse. Blocking.
-     */
     @Synchronized
     fun stageFile(ctx: Context, src: File): Staged {
         cleanup(ctx)
-        // Lower priority so the hotspot / modem keep their CPU time while this runs.
         try { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) } catch (e: Exception) { Quiet.note("ApkUpdater.stageFile", e) }
         val dir = stagingDir(ctx).apply { mkdirs() }
         val out = File(dir, FILE)
@@ -352,9 +302,6 @@ object ApkUpdater {
         val installed = pm.getPackageInfo(ctx.packageName, flags)
         val oldCode = code(installed)
         val newCode = code(archive)
-        // Older versions are allowed (rollback); an identical file is reported as already the latest.
-        // Read the signers the normal way first; some Android builds return nothing for an archive (or for the installed app)
-        // with GET_SIGNING_CERTIFICATES, so fall back to the older GET_SIGNATURES lookup before giving up.
         var have = currentSigners(installed)
         if (have.isEmpty()) have = legacySigners { pm.getPackageInfo(ctx.packageName, PackageManager.GET_SIGNATURES) }
         var offered = allSigners(archive)
@@ -374,7 +321,6 @@ object ApkUpdater {
         return Staged(file, sha, size, installed.versionName ?: "?", oldCode, archive.versionName ?: "?", newCode, installedSha256(ctx))
     }
 
-    /** SHA-256 of the APK that is installed right now (the app's own base.apk); "" when it cannot be read. */
     fun installedSha256(ctx: Context): String = try {
         FileInputStream(File(ctx.applicationInfo.sourceDir)).use { i ->
             val md = MessageDigest.getInstance("SHA-256"); val buf = ByteArray(256 * 1024)
@@ -388,16 +334,11 @@ object ApkUpdater {
 
     private fun sha256(b: ByteArray) = hex(MessageDigest.getInstance("SHA-256").digest(b))
 
-    /** Signers from the old (pre-Android 9) lookup; empty when the lookup fails or returns nothing. */
     @Suppress("DEPRECATION")
     private fun legacySigners(load: () -> PackageInfo?): Set<String> = try {
         load()?.signatures?.map { sha256(it.toByteArray()) }?.toSet() ?: emptySet()
     } catch (_: Exception) { emptySet() }
 
-    /**
-     * True when the APK carries any signature block: a v1 META-INF signature file, or the v2/v3 "APK Sig Block 42"
-     * that sits right before the ZIP central directory. Used only to give a clear error message.
-     */
     private fun looksSigned(f: File): Boolean = try {
         val v1 = java.util.zip.ZipFile(f).use { z ->
             z.entries().asSequence().any {
@@ -436,7 +377,6 @@ object ApkUpdater {
         if (Build.VERSION.SDK_INT >= 28) p.signingInfo?.apkContentsSigners?.map { sha256(it.toByteArray()) }?.toSet() ?: emptySet()
         else p.signatures?.map { sha256(it.toByteArray()) }?.toSet() ?: emptySet()
 
-    /** Current signers plus older keys in the APK's key-rotation lineage (so a properly rotated key is still accepted). */
     @Suppress("DEPRECATION")
     private fun allSigners(p: PackageInfo): Set<String> {
         if (Build.VERSION.SDK_INT >= 28) {
@@ -449,15 +389,11 @@ object ApkUpdater {
         return currentSigners(p)
     }
 
-    // ---- install ---------------------------------------------------------------------------------------
-
-    /**
-     * Install the staged file. [expectedSha] is the hash the person was shown. The install runs detached (as root) after a
-     * short delay, because replacing the app stops this very process; the page then waits for the new version to answer.
-     */
     fun stagedIsRollback(): Boolean = current?.let { it.newCode < it.oldCode } == true
 
-    fun installStaged(ctx: Context, expectedSha: String, rollbackOk: Boolean = false) {
+    enum class Via { ROOT, USER, HOOK, ADB }
+
+    fun installStaged(ctx: Context, expectedSha: String, rollbackOk: Boolean = false): Via {
         val s = current ?: throw UpdateException("Nothing is staged. Choose the APK again.")
         if (!s.sha256.equals(expectedSha, ignoreCase = true)) throw UpdateException("The SHA-256 does not match the file that was checked. Choose the APK again.")
         if (s.relation == "same") { cleanup(ctx); throw UpdateException("MatchiTOOL is already the latest version (identical SHA-256). Nothing to install.") }
@@ -469,15 +405,10 @@ object ApkUpdater {
             hex(md.digest())
         }
         if (again != s.sha256) { cleanup(ctx); throw UpdateException("The staged file changed after it was checked. Update cancelled.") }
-        // Paths are app-generated (no user text). The APK is streamed to pm on stdin.
-        // `pm install -r` (app data is kept). A rollback adds -d (allow downgrade). Android checks the signature again.
         val path = s.file.absolutePath
         val rollback = s.newCode < s.oldCode
         if (rollback && !rollbackOk) throw UpdateException("A rollback needs your password. Try again.")
         val flags = if (rollback) "-r -d" else "-r"
-        // Rollback fallback: on a non-debuggable app `-d` is refused (INSTALL_FAILED_VERSION_DOWNGRADE). Copy the installed APK aside first,
-        // then `pm uninstall -k` (keeps app data) and install the older build. If that install fails, put the copied build back and start it.
-        // Paths are app-generated (no quotes or spaces); the whole thing runs inside sh -c '...', so no single quotes here.
         val base = ctx.applicationInfo.sourceDir
         val prev = "$TMPD/.matchi_out_prev.apk"
         val prevSize = File(base).length()
@@ -500,9 +431,84 @@ object ApkUpdater {
             echo started
         """.trimIndent()
         val r = RootShell.run(ctx, script, 15_000)
+        if (RootShell.matchiUserMode(r)) {
+            if (Prefs.hookOn(ctx) && !rollback) { installByHook(ctx, s); return Via.HOOK }
+            return installByUser(ctx, s, rollback)
+        }
         if (!r.success || !r.content.contains("started")) throw UpdateException("Could not start the installer (is root granted to MatchiTOOL?): ${r.content.take(200)}")
+        return Via.ROOT
+    }
+
+    private fun installByHook(ctx: Context, s: Staged) {
+        val sha = try { SambaHook.stageApk(ctx.filesDir, s.file) } catch (e: Exception) { throw UpdateException("Could not hand the APK to the hook: ${e.message}") }
+        if (!sha.equals(s.sha256, ignoreCase = true)) { SambaHook.clearJobs(ctx.filesDir); cleanup(ctx); throw UpdateException("The staged file changed after it was checked. Update cancelled.") }
+        try { SambaHook.submit(ctx.filesDir, SambaHook.Job.INSTALL_APK, sha) } catch (e: Exception) { throw UpdateException("Could not queue the install: ${e.message}") }
+        cleanup(ctx)
+    }
+
+    private const val ADB_PROBE_MS = 4_000L
+
+    private fun installByUser(ctx: Context, s: Staged, rollback: Boolean): Via {
+        val can = Build.VERSION.SDK_INT < 26 || ctx.packageManager.canRequestPackageInstalls()
+        val adb = if (rollback) AdbInstall.State.OFF else AdbInstall.probe(ctx.filesDir, ADB_PROBE_MS)
+        if (adb == AdbInstall.State.READY) Prefs.setAdbAuthorized(ctx, true)
+        when (InstallRoute.pick(true, rollback, can, adb == AdbInstall.State.READY)) {
+            InstallRoute.Route.ROLLBACK_NEEDS_ROOT -> throw UpdateException("Installing an older version needs root.")
+            InstallRoute.Route.ADB -> { installByAdb(ctx, s, can); return Via.ADB }
+            InstallRoute.Route.ALLOW_UNKNOWN -> {
+                InstallPending.wantUnknown = true
+                throw UpdateException("Open MatchiTOOL on the F50 screen, switch on Install unknown apps, then try again.")
+            }
+            else -> {}
+        }
+        installBySession(ctx, s)
+        return Via.USER
+    }
+
+    private fun installByAdb(ctx: Context, s: Staged, canSession: Boolean) {
+        InstallPending.message = "Installing through ADB"
+        Thread {
+            val r = AdbInstall.install(ctx.filesDir, s.file)
+            if (r.ok) return@Thread
+            InstallPending.message = "ADB install failed: ${r.message}"
+            LogCatcher.log("WARNING", "ApkUpdater", InstallPending.message)
+            if (!canSession) {
+                InstallPending.wantUnknown = true
+                InstallPending.message += ". Open MatchiTOOL on the F50 screen to allow installs, then try again."
+                return@Thread
+            }
+            try { installBySession(ctx, s) } catch (e: Exception) {
+                InstallPending.message = "ADB install failed (${r.message}); the fallback failed too: ${e.message}"
+            }
+        }.apply { name = "matchi-adb-install"; start() }
+    }
+
+    private fun installBySession(ctx: Context, s: Staged) {
+        val inst = ctx.packageManager.packageInstaller
+        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+        params.setAppPackageName(ctx.packageName)
+        if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+        val id = inst.createSession(params)
+        try {
+            inst.openSession(id).use { session ->
+                session.openWrite("matchitool.apk", 0, s.size).use { out ->
+                    FileInputStream(s.file).use { it.copyTo(out) }
+                    session.fsync(out)
+                }
+                val flags = PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
+                val pi = PendingIntent.getBroadcast(ctx, id, Intent(ctx, InstallReceiver::class.java), flags)
+                InstallPending.message = ""
+                session.commit(pi.intentSender)
+            }
+        } catch (e: Exception) {
+            try { inst.abandonSession(id) } catch (x: Exception) { Quiet.note("ApkUpdater.abandon", x) }
+            throw UpdateException("Could not start the install: ${e.message}")
+        }
     }
 
     /** Result text of the last root install (empty if none). */
-    fun lastLog(ctx: Context): String = RootShell.run(ctx, "tail -c 1500 $LOG 2>/dev/null", 10_000).content
+    fun lastLog(ctx: Context): String {
+        val r = RootShell.run(ctx, "tail -c 1500 $LOG 2>/dev/null", 10_000)
+        return if (RootShell.matchiUserMode(r)) SambaHook.lastResult(ctx.filesDir).ifEmpty { InstallPending.message } else r.content
+    }
 }

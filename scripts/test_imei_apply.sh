@@ -1,8 +1,4 @@
 #!/bin/sh
-# Runs the real imei_apply.sh against a fake `sendat` (modem simulator) in a temp folder.
-#  1. firmware restores the factory IMEI before every boot -> the keeper must re-write it on every boot (no 3-boot limit)
-#  2. modem rejects the write (ERROR) -> the keeper stops after 3 failed tries, FORCE=1 overrides
-#  3. a sendat that reads stdin must not swallow the second slot of the target list
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 src="$here/../app/src/main/assets/bin/imei_apply.sh"
@@ -13,7 +9,6 @@ bad() { echo "FAIL $1"; fail=1; }
 
 mkdir -p "$work/d"
 sed "s#__SENDAT__#$work/sendat#; s#^D=.*#D=$work/d#" "$src" > "$work/run.sh"
-# fake modem: state file per slot; MODE=ok accepts AT+SPIMEI, MODE=err answers ERROR; reads all of stdin (greedy)
 cat > "$work/sendat" <<FAKE
 #!/bin/sh
 cat >/dev/null
@@ -30,7 +25,6 @@ chmod +x "$work/sendat"
 
 printf '0 860000000000001\n1 860000000000002\n' > "$work/d/imei_target.txt"
 
-# 1 + 3: five boots, factory IMEI restored each time, two slots
 echo ok > "$work/mode"
 for b in 1 2 3 4 5; do
   echo 358000000000009 > "$work/imei_0"; echo 358000000000009 > "$work/imei_1"

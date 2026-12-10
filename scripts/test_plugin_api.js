@@ -1,13 +1,9 @@
-// Tests the plugin API in web-src/plugin-host-api.js (window.matchi and the helpers under it) with a tiny fake DOM:
-// helpers, modal close rules, selector handling, the user-shell reply, the fetch token shim, the shell helpers and the router calls.
-// Node only. Real rendering and the plugin run need a browser, which this does not cover.
 const fs = require('fs'), path = require('path');
 const src = fs.readFileSync(path.join(__dirname, '..', 'app/src/main/web-src/plugin-host-api.js'), 'utf8');
 let bad = 0;
 const eq = (want, got, n) => { if (JSON.stringify(want) !== JSON.stringify(got)) { bad++; console.error('FAIL', n, JSON.stringify(want), '!=', JSON.stringify(got)); } };
 const ok = (c, n) => { if (!c) { bad++; console.error('FAIL', n); } };
 
-// ---- fake DOM: just enough for createModal / showModal / closeModal ----
 const timers = [];
 class El {
   constructor(tag) { this.tag = tag; this.style = {}; this.children = []; this.classes = new Set(); this.byId = {}; this.removed = false; this._id = ''; this._html = ''; this.onclick = null; this.parent = null; this.listeners = {}; this.textContent = ''; this.dataset = {}; }
@@ -47,20 +43,17 @@ const tmp = { toasts: [], copied: [], asked: 0, askAnswer: true };
 env.createToast = (...a) => { tmp.toasts.push(a); };
 env.copyText = async (x) => { tmp.copied.push(x); return true; };
 env.askConfirm = async () => { tmp.asked++; return tmp.askAnswer; };
-const names = ['wait', 'debounce', 'escapeHtml', 'formatBytes', 'runShellWithRoot', 'runShellWithUser', 'createModal', 'showModal', 'closeModal', 'createFixedToast', 'createSwitch', 'setBtnLoading', 'requestInterval', 'checkRoot', 'encodeBase64', 'matchiRunState'];
+const names = ['wait', 'debounce', 'escapeHtml', 'formatBytes', 'runShellWithRoot', 'runShellWithUser', 'runShellAuto', 'createModal', 'showModal', 'closeModal', 'createFixedToast', 'createSwitch', 'setBtnLoading', 'requestInterval', 'checkRoot', 'encodeBase64', 'matchiRunState'];
 const body = Object.keys(env).map((k) => `const ${k} = __env.${k};`).join('\n') + '\n' + src + `\nreturn {${names.join(',')}, win: window};`;
-// the block uses "window.fetch.bind(window)": give it the same window object
 const lib = new Function('__env', body.replace(/\bconst window = __env\.window;/, 'const window = __env.window;'))(env);
 const { win } = lib;
 
-// ---- running light: what the process scan means ----
 eq(null, lib.matchiRunState(null), 'run state: no info');
 eq(null, lib.matchiRunState({ sweep: { rootOk: false } }), 'run state: no root');
 eq(true, lib.matchiRunState({ sweep: { rootOk: true, complete: true, candidates: [{ pid: 1 }] } }), 'run state: found');
 eq(false, lib.matchiRunState({ sweep: { rootOk: true, complete: true, candidates: [], found: 0 } }), 'run state: nothing');
 eq(null, lib.matchiRunState({ sweep: { rootOk: true, complete: false, candidates: [] } }), 'run state: incomplete scan');
 eq(true, lib.matchiRunState({ sweep: { rootOk: true, complete: true, candidates: [], found: 60 } }), 'run state: over the cap still running');
-// ---- small helpers ----
 ok(win.t === undefined && win.UFI_DATA === undefined && win.__matchiCompat === undefined && win.login === undefined, 'no UFI names are put on window');
 eq('a&lt;b&gt;&amp;&quot;&#39;', lib.escapeHtml('a<b>&"\''), 'escapeHtml');
 eq('', lib.escapeHtml(null), 'escapeHtml null');
@@ -68,7 +61,6 @@ eq(' 0.00 B', lib.formatBytes(0), 'formatBytes 0');
 eq('1.00 KB', lib.formatBytes(1024), 'formatBytes KB');
 eq('1.50 MB', lib.formatBytes(1.5 * 1024 * 1024), 'formatBytes MB');
 
-// ---- runShellWithUser: host reply {success, content} (or {error}) -> {success, content} ----
 state.api = async (p, o) => { calls.push([p, JSON.parse(o.body)]); return env._apiReply; };
 (async () => {
   env._apiReply = { success: true, content: 'uid=10123' };
@@ -78,8 +70,23 @@ state.api = async (p, o) => { calls.push([p, JSON.parse(o.body)]); return env._a
   env._apiReply = { error: 'boom' };
   r = await lib.runShellWithUser('false');
   eq({ success: false, content: 'boom' }, r, 'user shell error is returned');
+  r = await lib.runShellWithUser('id', 5000);
+  eq(['/api/user_shell', { command: 'id', timeout: 5000 }], calls[calls.length - 1], 'user shell sends the timeout when given');
+  const baseApi = state.api;
+  calls.length = 0;
+  env._apiReply = { success: true, content: 'app' };
+  state.api = async (p, o) => { calls.push([p, JSON.parse(o.body)]); return p === '/api/shell' ? { success: false, content: 'no su', matchiUserMode: true } : env._apiReply; };
+  r = await lib.runShellAuto('id', 5000);
+  eq(['/api/shell', '/api/user_shell'], calls.map((c) => c[0]), 'auto shell falls back to the user shell when root is denied');
+  eq({ command: 'id', timeout: 5000 }, calls[1][1], 'auto shell passes the timeout to the user shell');
+  eq({ success: true, content: 'app' }, r, 'auto shell returns the user shell answer');
+  calls.length = 0;
+  state.api = async (p, o) => { calls.push([p, JSON.parse(o.body)]); return { success: true, content: 'root' }; };
+  r = await lib.runShellAuto('id');
+  eq(['/api/shell'], calls.map((c) => c[0]), 'auto shell stays on root when root works');
+  eq({ success: true, content: 'root' }, r, 'auto shell returns the root answer');
+  state.api = baseApi;
 
-  // ---- modals ----
   let closed = 0;
   let m = lib.createModal({ name: 'm1', title: 'T', content: '<p>x</p>', onClose: () => { closed++; return closed > 1; } });
   eq('#m1', m.id, 'createModal id has #');
@@ -110,7 +117,6 @@ state.api = async (p, o) => { calls.push([p, JSON.parse(o.body)]); return env._a
   lib.closeModal('#nope', 300, () => { cbRan = 99; }); runAll();
   eq(1, cbRan, 'closing a missing element does nothing');
 
-  // ---- fetch shim: token added, user headers kept, insecure confirm on root routes ----
   let res = await win.fetch('/api/plugins', { method: 'POST', headers: { 'x-plugin-header': '1', 'x-other': 'x' } });
   eq('tok123', res.init.headers.get('x-token'), 'x-token added to /api/ call');
   eq('1', res.init.headers.get('x-plugin-header'), 'a plugin\'s own headers pass through');
@@ -126,7 +132,6 @@ state.api = async (p, o) => { calls.push([p, JSON.parse(o.body)]); return env._a
   eq('1', res.init.headers.get('x-insecure-ok'), 'x-insecure-ok set after the answer');
   res = await win.fetch('/api/plugins', {});
   eq(1, asked, 'non-root route does not ask');
-  // POST /api/at: pure reads never ask; anything that can change the modem asks once over HTTP
   const atCall = (c) => win.fetch('/api/at', { method: 'POST', body: JSON.stringify({ command: c, slot: 0 }) });
   for (const c of ['AT+CSQ', 'AT+COPS?', 'at+cgmr=?', 'ATI']) { await atCall(c); }
   eq(1, asked, 'AT reads over HTTP do not ask');
@@ -138,7 +143,6 @@ state.api = async (p, o) => { calls.push([p, JSON.parse(o.body)]); return env._a
   await win.fetch('/api/at', { method: 'POST', body: '{}' });
   eq(4, asked, 'a missing command is not treated as a read');
 
-  // ---- shell helpers (matchi.sh) ----
   const M = win.matchi.sh;
   ok(M && typeof M.run === 'function' && M.P.boot === '/data/local/matchitool/boot.sh' && M.P.curl === '/data/local/matchitool/bin/curl', 'matchi.sh has paths and run');
   eq(['P', 'q', 'sleep', 'hr', 'prepare', 'run', 'runJob', 'showModal', 'closeModal', 'createModal', 'createFixedToast', 'requestInterval', 'upload', 'download', 'lanIp', 'validIp'].sort(), Object.keys(M).sort(), 'matchi.sh keeps every name converted plugins use');
@@ -150,7 +154,6 @@ state.api = async (p, o) => { calls.push([p, JSON.parse(o.body)]); return env._a
   ok(r.success && sent.length === 2 && /boot\.sh/.test(sent[0].cmd) && sent[1].cmd === 'echo hi', 'run: setup once, then the command');
   await M.run('echo again', 5000);
   eq(3, sent.length, 'run: setup is not repeated');
-  // a long command must be a background job: first call writes the job, then polls
   sent.length = 0;
   state.real = true;
   state.api = async (p, o) => { const j = JSON.parse(o.body); sent.push(j.cmd); if (/@@DONE/.test(j.cmd)) return { success: true, content: '@@DONE:0\nout' }; return { success: true, content: 'started' }; };
@@ -158,7 +161,6 @@ state.api = async (p, o) => { calls.push([p, JSON.parse(o.body)]); return env._a
   ok(r !== 'hang' && r.success && r.content === 'out', 'long command runs as a job and returns its output');
   ok(sent.some((c) => /MATCHI_JOB_EOF/.test(c) && /sleep 200/.test(c)), 'long command is written into the job file');
 
-  // ---- window.matchi ----
   const X = win.matchi;
   eq(['base64','copy','debounce','escapeHtml','form','formatBytes','gate','hasRoot','interval','loading','menu','modal','panel','root','router','sh','status','switch','toast','user','wait'].sort(), Object.keys(X).sort(), 'matchi members');
   ok(Object.isFrozen(X) && Object.isFrozen(X.modal), 'matchi is frozen (a plugin cannot replace the API)');
@@ -172,7 +174,6 @@ state.api = async (p, o) => { calls.push([p, JSON.parse(o.body)]); return env._a
   ok(!(await X.hasRoot()), 'matchi.hasRoot is false for another user');
   state.api = async () => { throw new Error('nope'); };
   ok(!(await X.hasRoot()), 'matchi.hasRoot never throws');
-  // router: reads and writes go through /api/zte, a SIM PIN write asks first (once)
   const zte = [];
   state.api = async (p, o) => { zte.push([p, JSON.parse(o.body)]); return { success: true, data: { lan_ipaddr: '192.168.0.1' } }; };
   eq({ lan_ipaddr: '192.168.0.1' }, await X.router.get('lan_ipaddr'), 'router.get returns the data');
@@ -186,15 +187,12 @@ state.api = async (p, o) => { calls.push([p, JSON.parse(o.body)]); return env._a
   tmp.askAnswer = true; await X.router.set({ goformId: 'ENABLE_PIN', OldPinNumber: '1234' });
   await X.router.set({ goformId: 'enable_pin', OldPinNumber: '1234' });
   eq([2, 4], [tmp.asked, zte.length], 'ENABLE_PIN asks once per page load after the first yes');
-  // The curl wrapper text written to /data/local/matchitool/bin/curl must parse in a real sh (a missing ';' before 'do' made every
-  // plugin's curl fail with "syntax error: unexpected 'if'" on the F50, found by the AdGuard Home preflight 2026-11-18).
   { const m = src.match(/cat > \$\{P\.curl\} <<'MATCHI_CURL_EOF'\n([\s\S]*?)\nMATCHI_CURL_EOF/);
     ok(!!m, 'curl wrapper text found in plugin-host-api.js');
     if (m) { const cp = require('child_process'); const f = path.join(require('os').tmpdir(), 'matchi-curl-wrapper-' + process.pid + '.sh');
       fs.writeFileSync(f, m[1] + '\n');
       const r = cp.spawnSync('sh', ['-n', f], { encoding: 'utf8' });
       ok(r.status === 0, 'curl wrapper parses in sh: ' + (r.stderr || '').trim()); fs.unlinkSync(f); } }
-  // ---- matchi.gate.open: opens the tab inside the click, then points it at the gate with the one-time ticket ----
   { const G = win.matchi.gate;
     ok(G && typeof G.open === 'function' && Object.isFrozen(G), 'matchi.gate.open exists and is frozen');
     const mkTab = () => { const t = { closed: false, opener: 'x', loc: null, location: { replace: (u) => { t.loc = u; } }, close: () => { t.closed = true; } }; return t; };
@@ -205,10 +203,8 @@ state.api = async (p, o) => { calls.push([p, JSON.parse(o.body)]); return env._a
     eq(1, opened, 'gate.open: one tab'); eq(null, tab.opener, 'gate.open: opener cut');
     eq([['/api/gate/open', JSON.stringify({ name: 'adguard' })]], calls, 'gate.open: asks the host with the name only');
     eq('http://192.168.0.1:3101/__matchi/enter?t=' + 'a'.repeat(64), tab.loc, 'gate.open: tab goes to the gate port with the ticket');
-    // a bad name never reaches the host and the empty tab is closed
     tab = mkTab(); calls = [];
     ok(/a-z/.test(await G.open('Bad Name!')), 'gate.open: bad name gives an error text'); eq(0, calls.length, 'gate.open: bad name sends nothing'); ok(tab.closed, 'gate.open: bad name closes the tab');
-    // the host refuses: the error text comes back, the tab is closed, nothing is thrown
     tab = mkTab(); state.api = async () => { throw new Error('Session too old for root commands - sign in again'); };
     eq('Session too old for root commands - sign in again', await G.open('adguard'), 'gate.open: host error returned as text'); ok(tab.closed, 'gate.open: host error closes the tab');
     // reply without a ticket

@@ -1,11 +1,3 @@
-// Browser test for the HttpOnly session cookie. usage: node test_session_cookie_browser.js INDEX_HTML   (needs Playwright; not part of validate.sh)
-//
-// It drives the REAL page in Chromium against a tiny Node server that follows the rules of SessionCookie.kt / WebServer.kt: login sets the cookie and
-// returns no token, every other /api route needs cookie + marker header (x-token), a foreign Origin is refused, logout clears the cookie. The cookie name,
-// path and flags are read from SessionCookie.kt, so the server here cannot drift from the Kotlin text. What it proves is what only a real browser can:
-// the page and a plugin cannot read the session, plugins keep working through the cookie, a reload stays signed in, an old stored token is dropped,
-// and a page from ANOTHER PORT on the same IP (same site, so the cookie is sent) still cannot use the session because it cannot send the marker header.
-// What it does not test: the Kotlin itself (SessionCookieTest.kt does, when gradle runs) and the real host.
 const { chromium } = require('playwright'); const fs = require('fs'), http = require('http'), path = require('path');
 const html = fs.readFileSync(process.argv[2], 'utf8');
 const kt = fs.readFileSync(path.join(__dirname, '../../app/src/main/java/com/matchi/tool/SessionCookie.kt'), 'utf8');
@@ -25,7 +17,6 @@ const primary = http.createServer((req, res) => {
     const send = (code, o, extra = {}) => { res.writeHead(code, { 'content-type': 'application/json', ...extra }); res.end(JSON.stringify(o)); };
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(html); }
     if (!u.pathname.startsWith('/api/')) { res.writeHead(404); return res.end('404'); }
-    // same-origin rule of WebServer.serve: a request that carries an Origin must match the Host
     const origin = req.headers.origin;
     if (origin && origin !== 'http://' + req.headers.host) { log.push({ p: u.pathname, m: req.method, refused: 'origin', origin }); return send(403, { error: 'cross-origin request refused' }); }
     const cookie = cookieOf(req.headers.cookie), marker = req.headers['x-token'];
@@ -37,7 +28,7 @@ const primary = http.createServer((req, res) => {
       const tok = require('crypto').randomBytes(32).toString('hex'); sessions.add(tok); entry.issued = tok;
       return send(200, { ok: true }, { 'set-cookie': `${COOKIE}=${tok}; Path=${CPATH}; ${FLAGS}` });   // no Secure: this server is plain HTTP
     }
-    const tok = (marker && cookie) ? cookie : null;   // requestToken(): cookie only, and only with the marker header
+    const tok = (marker && cookie) ? cookie : null;
     const authed = !!tok && sessions.has(tok); entry.authed = authed;
     if (!authed) return send(401, { error: 'Session expired or invalid - log in again' });
     if (u.pathname === '/api/logout' && req.method === 'POST') { sessions.delete(tok); return send(200, { ok: true }, { 'set-cookie': `${COOKIE}=; Path=${CPATH}; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; ${FLAGS}` }); }
@@ -47,7 +38,6 @@ const primary = http.createServer((req, res) => {
   });
 });
 
-// A second web server on the same IP, other port: a page here is "same site" for the browser, so SameSite does not keep the cookie away.
 const other = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end('<!doctype html><title>other</title><p>other site</p>'); });
 
 (async () => {
@@ -55,7 +45,7 @@ const other = http.createServer((req, res) => { res.writeHead(200, { 'content-ty
   primaryPort = primary.address().port; const otherPort = other.address().port;
   const base = `http://127.0.0.1:${primaryPort}`;
   const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 900, height: 900 } });
-  const OLD = 'f'.repeat(64);   // a real-looking token an older version left in sessionStorage
+  const OLD = 'f'.repeat(64);
   await ctx.addInitScript((old) => { try { if (!sessionStorage.getItem('__seeded')) { sessionStorage.setItem('__seeded', '1'); sessionStorage.setItem('matchi_token', old); } } catch (_) {} }, OLD);
   const page = await ctx.newPage(); const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -78,7 +68,7 @@ const other = http.createServer((req, res) => { res.writeHead(200, { 'content-ty
   ok(!seen.cookie.includes(COOKIE) && !seen.cookie.includes(issued), 'document.cookie does not show the session cookie (HttpOnly): "' + seen.cookie + '"');
   ok(seen.token === 'cookie' && seen.stored === 'cookie', 'TOKEN and the stored value are only the marker word');
   ok(!seen.all.includes(issued), 'the session value is nowhere in page storage, cookies or TOKEN');
-  const ck = await ctx.cookies(base + '/api/ping');   // the cookie is scoped to /api, so ask for a URL under it
+  const ck = await ctx.cookies(base + '/api/ping');
   const sc = ck.find((c) => c.name === COOKIE);
   ok(sc && sc.httpOnly === true && sc.sameSite === 'Strict' && sc.path === '/api', 'the browser stored it HttpOnly, SameSite=Strict, path /api: ' + JSON.stringify(sc && { httpOnly: sc.httpOnly, sameSite: sc.sameSite, path: sc.path }));
   const stolen = await page.evaluate(() => window.__stolen);
@@ -95,7 +85,6 @@ const other = http.createServer((req, res) => { res.writeHead(200, { 'content-ty
   ok(log.slice(before).some((x) => x.p === '/api/ping' && x.authed), 'after a reload the tab is still signed in (cookie + marker)');
   ok(await page.evaluate(() => document.getElementById('login').style.display) !== 'block', 'and does not show the sign-in card');
 
-  // another site on the same IP, other port: the cookie is sent, but it cannot send the marker, so it is not signed in
   const evil = await ctx.newPage(); await evil.goto(`http://127.0.0.1:${otherPort}/`);
   const mark = log.length;
   const res = await evil.evaluate(async (p) => {

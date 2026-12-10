@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Browser test (Chromium via Playwright) for dialogs, the language switch, the cell lock fallback, the no-service warning and the PCI source label
-against a fake router.   usage: python3 test_round5_browser.py INDEX_HTML     (needs playwright + chromium; not part of validate.sh)"""
+"""Browser test (Chromium via Playwright) for dialogs, the language switch, the cell lock fallback, the no-service warning and the PCI source label"""
 import json, sys, re
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -53,7 +52,6 @@ def run(p, router_keys, tele_text, name):
     return b, page, log, errors
 
 with sync_playwright() as p:
-    # ---- items 19 and 21: dialogs and language -------------------------------------------------------------------
     b, page, log, errors = run(p, {}, '', 'ui')
     ok(page.evaluate("document.documentElement.lang") == 'en', 'page language starts as en')
     opener = page.locator("#home button[onclick*=\"'terminal'\"]"); opener.focus(); opener.click(); page.wait_for_timeout(300)
@@ -73,7 +71,6 @@ with sync_playwright() as p:
     ok(page.get_attribute('#tok', 'placeholder') == 'Admin password', 'untranslated key keeps its English')
     page.reload(); page.wait_for_timeout(1500)
     ok(page.inner_text('#logoutbtn') == 'Mag-sign out' and page.input_value('#langsel') == 'fil', 'language choice survives a reload')
-    # dashboard text built by other scripts (Live device status, Radio settings, Cell lock, tool buttons) follows the switch, also after a re-render
     def home_texts():
         return page.evaluate("(()=>{const o=[];const w=document.createTreeWalker(document.getElementById('home'),NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode()){const s=n.nodeValue.trim();if(s&&!['SCRIPT','STYLE'].includes(n.parentNode.nodeName))o.push(s)}return o})()")
     page.select_option('#langsel', 'en'); page.wait_for_timeout(300)
@@ -90,7 +87,6 @@ with sync_playwright() as p:
     ok(page.inner_text('#logoutbtn') == 'Sign out', 'back to English')
     ok(not errors, 'no page errors ' + ' | '.join(errors)); b.close()
 
-    # ---- items 22 and 25: serving cell from telephony, source label ----------------------------------------------
     b, page, log, errors = run(p, {'network_type': 'LTE'}, TELE, 'tele')
     ok(page.evaluate("typeof window.MatchiLive === 'object'"), 'MatchiLive snapshot is exposed')
     snap = page.evaluate("window.MatchiLive.snapshot()")
@@ -116,7 +112,6 @@ with sync_playwright() as p:
     ok(bool(snap) and snap['lte']['src'] == 'router' and snap['lte']['pci'] == '55', 'router values win and are labelled router')
     ok('router' in page.inner_text('#liv_inline .liv-kv'), 'the 4G box says router'); b.close()
 
-    # ---- band lock active + no service -----------------------------------------------------------------
     b, page, log, errors = run(p, {'network_type': 'LTE', 'lte_band_lock': '1,3'}, '', 'warn')
     page.evaluate("window.MatchiLive = { snapshot: () => ({ ageMs: 1000, noService: false }) }; document.dispatchEvent(new CustomEvent('matchi:live'))"); page.wait_for_timeout(200)
     ok(page.locator('#dash_radio .dr-warn').count() == 0, 'lock active, service fine: no warning')
@@ -128,7 +123,6 @@ with sync_playwright() as p:
     b, page, log, errors = run(p, {'network_type': 'LTE', 'lte_band_lock': '1,2,3,4,5,7,8,12,13,17,18,19,20,25,26,28,34,38,39,40,41,42,43', 'nr_band_lock': '78,41'}, '', 'nolock')
     page.evaluate("window.MatchiLive = { snapshot: () => ({ ageMs: 1000, noService: true }) }; document.dispatchEvent(new CustomEvent('matchi:live'))"); page.wait_for_timeout(200)
     ok(page.locator('#dash_radio .dr-warn').count() == 0, 'no band lock (every band allowed) + no service: no band-lock warning'); b.close()
-    # sign-in card keeps one width, with or without the error text under the button (it shrank after Sign out)
     b = p.chromium.launch(); pg = b.new_page(viewport={'width': 1366, 'height': 700})
     pg.route('**/*', lambda r: r.abort() if 'localhost' not in r.request.url else (r.fulfill(content_type='text/html', body=html) if r.request.url.rstrip('/').endswith('localhost') else r.fulfill(status=401, content_type='application/json', body='{}')))
     pg.goto('http://localhost/'); pg.wait_for_timeout(800)

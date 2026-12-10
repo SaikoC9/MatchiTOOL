@@ -1,7 +1,3 @@
-// Browser test, dashboard "Cell lock" card against a fake router: closed by default and no cell reads until opened, serving-cell shortcut,
-// bare-number neighbour asks for the type, lock sends CELL_LOCK with no radio restart, auto-unlock fires when not registered,
-// Lock buttons off while bands are pending, Unlock all always on.
-// usage: node test_dash_cell_browser.js INDEX_HTML     (needs Playwright; not part of validate.sh)
 const { chromium } = require('playwright'); const fs = require('fs');
 const html = fs.readFileSync(process.argv[2], 'utf8');
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
@@ -57,7 +53,6 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   ok(log.sfun === 0, 'no radio restart after a cell lock');
   ok(/5G · EARFCN 636666 · PCI 120/.test(await t('#dash_cell .dc-dyn')), 'locked now shows the cell from the router');
   ok(await page.evaluate(() => !!localStorage.getItem('matchi_cell_watch')), 'auto-unlock check is pending');
-  // pending band ticks turn the Lock buttons off, Unlock all stays on
   await page.locator('#dash_radio .dr-b[data-t="lte"][data-b="8"]').click();
   ok(await page.locator('#dash_cell [data-a=sv]').isDisabled(), 'Lock buttons off while bands are ticked but not saved');
   ok(await page.locator('#dash_cell [data-a=unlock]').isEnabled(), 'Unlock all cells still enabled');

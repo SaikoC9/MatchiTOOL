@@ -5,12 +5,6 @@ import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
 
-// Log Catcher routes: live entries, streams, search, export, device and boot capture, session files, the log basket.
-// Split out of WebServer.kt (route groups are extension functions; helpers moved with them). Each route function
-// returns null when the path is not one of its own, so WebServer.route() can ask the next group.
-
-/** Read-only diagnostics: no modem settings or partitions are modified. */
-/** Per-source counters of the in-app capture for /api/logs/status (see SourceCounters). */
 internal fun WebServer.countersJson(): JSONObject {
     val o = JSONObject()
     SourceStats.all().forEach { (name, c) ->
@@ -20,10 +14,8 @@ internal fun WebServer.countersJson(): JSONObject {
     return o.put("queueDropped", SourceStats.queueDropped.get()).put("swallowedErrors", Quiet.total())
 }
 
-/** Last [maxBytes] of a file as text, and whether the start was cut (the first partial line is dropped then). */
 internal fun WebServer.readTail(file: File, maxBytes: Long): Pair<String, Boolean> {
     java.io.RandomAccessFile(file, "r").use { raf ->
-        // Length taken from the open file, so a log rotated between two calls cannot make the read run past the end.
         val len = raf.length()
         val start = (len - maxBytes).coerceAtLeast(0L)
         raf.seek(start)
@@ -48,7 +40,6 @@ internal fun WebServer.routeLogs(s: Req, uri: String): Reply? = when {
         LogCatcher.start(ctx)
         json(St.OK, JSONObject().put("ok", LogCatcher.isRunning()).put("running", LogCatcher.isRunning()).put("session", LogCatcher.currentSession() ?: JSONObject.NULL))
     }
-    // JavaScript errors from the web page go into the app log (the page sends at most 20 per load, text is clipped here too).
     uri == "/api/logs/clienterror" && s.method == Method.POST -> {
         val req = body(s, 8 * 1024)
         val plugin = PluginLog.pluginFromSource(req.optString("src"))
@@ -63,8 +54,6 @@ internal fun WebServer.routeLogs(s: Req, uri: String): Reply? = when {
     }
     uri == "/api/logs/entries" && s.method == Method.GET -> {
         val rows = JSONArray()
-        // ?since=<id> returns only newer entries, so a 3 s poll does not resend the whole 3000-entry buffer.
-        // If the client's id is ahead of ours (app restarted, ids began again) it is told to start over.
         val all = LogCatcher.snapshot()
         val lastId = all.lastOrNull()?.id ?: 0L
         val askedSince = s.parameters["since"]?.firstOrNull()?.toLongOrNull() ?: 0L
@@ -93,7 +82,7 @@ internal fun WebServer.routeLogs(s: Req, uri: String): Reply? = when {
         val report = kind == "report" || bundle
         val redact = s.parameters["redact"]?.firstOrNull() != "0"
         val gate = if (report) rootGate(s) else null
-        if (bundle && gate != null) gate   // the bundle reads root-only files: no silent downgrade to a plain export
+        if (bundle && gate != null) gate
         else {
             val zip = LogExport.build(ctx, report, report && gate == null, bundle, redact)
             if (zip == null) json(St.INTERNAL_ERROR, JSONObject().put("error", "Could not build the archive (another export is running, or storage is full)"))
@@ -113,7 +102,6 @@ internal fun WebServer.routeLogs(s: Req, uri: String): Reply? = when {
         val st = DeviceLogs.settings(ctx)
         json(St.OK, JSONObject().put("ok", true).put("logcat", st.logcat).put("dmesg", st.dmesg).put("level", st.level).put("keepAll", st.keepAll).put("active", DeviceLogs.isActive()))
     }
-    // Boot-time capture (Magisk script): every call reads or changes root-owned files, so all need the root gate.
     uri == "/api/logs/boot/status" && s.method == Method.GET -> rootGate(s) ?: json(St.OK, BootLogd.status(ctx))
     uri == "/api/logs/boot/files" && s.method == Method.GET -> rootGate(s) ?: json(St.OK, BootLogd.files(ctx))
     uri == "/api/logs/boot/counters" && s.method == Method.GET -> rootGate(s) ?: json(St.OK, BootLogd.counters(ctx))
@@ -146,7 +134,6 @@ internal fun WebServer.routeLogs(s: Req, uri: String): Reply? = when {
         LogCatcher.sessions(ctx).forEach { f -> rows.put(JSONObject().put("name", f.name).put("size", f.length()).put("modified", f.lastModified())) }
         json(St.OK, JSONObject().put("sessions", rows).put("bootEnabled", BootLogd.enabled(ctx)))
     }
-    // Log basket (step 1): one list of every log file. Boot files are added only when capture is installed and the root gate passes.
     uri == "/api/logs/basket" && s.method == Method.GET -> {
         val rows = ArrayList<LogBasket.Row>()
         val activeName = LogCatcher.currentSession()?.let { "$it.log" }
@@ -175,13 +162,10 @@ internal fun WebServer.routeLogs(s: Req, uri: String): Reply? = when {
         json(St.OK, JSONObject().put("rows", out).put("running", LogCatcher.isRunning())
             .put("bootNote", LogBasket.bootNote(installed, rootOk)))
     }
-    // Log basket (step 6): one redacted snapshot file (version, plugin problem counts, session tail) saved as an export row, so a before and an after run can be compared.
     uri == "/api/logs/snapshot" && s.method == Method.POST -> {
         if (!snapshotBusy.tryAcquire()) json(St.TOO_MANY, JSONObject().put("error", "A snapshot is already being made")) else try {
         val label = body(s).optString("label", "").takeIf { it in LogSnapshot.LABELS } ?: ""
         val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())
-        // Counts cover every kept part of the newest session (a session rotates into "_part" files at 8 MB), not just the 3000-line recent buffer,
-        // so a before and an after snapshot taken at different times still compare like with like. Capped at 64 MB, oldest part dropped first.
         val all = LogCatcher.sessions(ctx)
         val base = all.firstOrNull()?.nameWithoutExtension?.substringBefore("_part")
         val parts = if (base == null) emptyList() else all.filter { it.nameWithoutExtension.substringBefore("_part") == base }.sortedBy { it.lastModified() }
@@ -228,7 +212,6 @@ internal fun WebServer.routeLogs(s: Req, uri: String): Reply? = when {
                 .put("truncated", cut || lines.size >= tail))
         }
     }
-    // Log basket: delete finished sessions, exports, the audit log and rotated boot files. Audit and boot rows need the root gate; clearing the audit log leaves a new line saying so. The active session and the live boot files are refused per row.
     uri == "/api/logs/basket/delete" && s.method == Method.POST -> {
         val ids = body(s).optJSONArray("ids") ?: JSONArray()
         if (ids.length() > 100) throw IllegalArgumentException("at most 100 rows at once")

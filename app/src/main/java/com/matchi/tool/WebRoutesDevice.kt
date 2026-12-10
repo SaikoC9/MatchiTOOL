@@ -7,34 +7,12 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.xmlpull.v1.XmlPullParser
 
-// Status, diagnostics, screen control, USB mode and firmware inspection routes.
-// Split out of WebServer.kt (route groups are extension functions; helpers moved with them). Each route function
-// returns null when the path is not one of its own, so WebServer.route() can ask the next group.
-
 internal fun WebServer.diagnostics(): Reply {
-    val script = """
-        echo '--- identity ---'; id
-        echo '--- platform ---'; getprop ro.product.manufacturer; getprop ro.product.model; getprop ro.build.version.release; getprop ro.build.version.sdk
-        echo '--- kernel ---'; uname -a
-        echo '--- architecture ---'; getprop ro.product.cpu.abi; getprop ro.product.cpu.abilist
-        echo '--- network ---'; ip -brief address 2>/dev/null || ip addr 2>/dev/null | head -80
-        echo '--- routes (main table) ---'; ip route 2>/dev/null; ip -6 route 2>/dev/null
-        echo '--- policy routing rules ---'; ip rule 2>/dev/null | head -30
-        echo '--- default routes in all tables ---'; ip route show table all 2>/dev/null | grep '^default' | head -10; echo '(empty = no default route in any table)'
-        echo '--- dns ---'; getprop 2>/dev/null | grep -iE 'dns[0-9]' | head -8
-        echo '--- tool availability ---'
-        for x in busybox ip nft iptables ip6tables tc bpftool; do p=$(command -v "${'$'}x" 2>/dev/null); echo "${'$'}x: ${'$'}{p:-unavailable}"; done
-        [ -x "${ctx.filesDir.absolutePath}/sendat" ] && echo "sendat: ${ctx.filesDir.absolutePath}/sendat" || echo "sendat: unavailable"
-        [ -x "${ctx.filesDir.absolutePath}/curl" ] && echo "curl: ${ctx.filesDir.absolutePath}/curl (bundled)" || echo "curl: bundled copy unavailable"
-        [ -x /data/local/matchitool/dpi/nfqws ] && echo "nfqws: /data/local/matchitool/dpi/nfqws" || echo "nfqws: not installed (optional)"
-        echo '--- root capabilities ---'; [ "$(id -u)" = 0 ] && echo 'UID 0 confirmed' || echo 'root unavailable'
-        echo '--- storage ---'; df -h /data 2>/dev/null; echo '(the mount point shown can be a bind mount such as Android/obb; it is the same /data partition)'; grep ' /data ' /proc/mounts | head -1 | cut -d' ' -f1-3
-    """.trimIndent()
-    val r = RootShell.run(ctx, script, 30_000)
-    // The bundled binaries, checked against the hashes the build was made with (BinaryGuard).
-    // matchi-doctor (tools/doctor) reads the same facts again as one JSON report. Additive: the script above and BinaryCheck.report stay,
-    // so a doctor that is missing, refused or failing only means this section says why it did not run.
-    val doctor = runDoctor()
+    val dir = ctx.filesDir.absolutePath
+    var r = RootShell.run(ctx, DiagScript.script(dir, false), 30_000)
+    val user = RootShell.matchiUserMode(r)
+    if (user) r = UserShell.run(ctx.filesDir, DiagScript.script(dir, true), 30_000)
+    val doctor = runDoctor(user)
     val report = r.content + "\n--- bundled binaries ---\n" + BinaryCheck.report(ctx) +
         "\n--- matchi-doctor ---\n" + (if (doctor.second != null) DoctorReport.section(doctor.second!!) else Doctor.notRun(doctor.first))
     val out = JSONObject().put("success", r.success).put("report", report).put("generatedAt", System.currentTimeMillis())
@@ -42,18 +20,27 @@ internal fun WebServer.diagnostics(): Reply {
     return json(St.OK, out)
 }
 
-/** Runs the bundled doctor as root. First is why it did not run (used when Second is null); Second is the parsed report. */
-private fun WebServer.runDoctor(): Pair<String, DoctorReport.Parsed?> {
+private fun WebServer.runDoctor(userMode: Boolean): Pair<String, DoctorReport.Parsed?> {
     BinaryCheck.problem(ctx, Doctor.BINARY)?.let { return Pair(it, null) }
-    val cmd = Doctor.command(ctx.filesDir.absolutePath, BinaryHashes.table())
-        ?: return Pair("the files folder path or a hash was not in the expected form", null)
-    val r = RootShell.run(ctx, cmd, 20_000)
-    val parsed = DoctorReport.parse(r.content)
+    val dir = ctx.filesDir.absolutePath
+    val rootCmd = Doctor.command(dir, BinaryHashes.table())
+    val userCmd = Doctor.command(dir, BinaryHashes.table(), Doctor.USER_SKIP)
+    if (rootCmd == null || userCmd == null) return Pair("the files folder path or a hash was not in the expected form", null)
+    var user = userMode
+    var r = if (user) UserShell.run(ctx.filesDir, userCmd, 20_000) else RootShell.run(ctx, rootCmd, 20_000)
+    if (!user && RootShell.matchiUserMode(r)) {
+        user = true
+        r = UserShell.run(ctx.filesDir, userCmd, 20_000)
+    }
+    var parsed = DoctorReport.parse(r.content)
+    if (parsed != null && user) {
+        val (ok, text) = AtRun.one(ctx, "AT", 0, 6_000)
+        parsed = DoctorReport.withExtra(parsed, listOf(Doctor.userRoot(), Doctor.userModem(ok && text.contains("OK"), text)))
+    }
     return if (parsed != null) Pair("", parsed)
     else Pair(if (r.success) "it gave no report" else r.content.ifBlank { "it failed to start" }.take(240), null)
 }
 
-/** Inspect XML/scatter text only. This endpoint never writes or flashes a device. */
 internal fun WebServer.inspectFirmware(req: JSONObject): Reply {
     val name = req.optString("name").take(160)
     val content = req.optString("content")
@@ -100,18 +87,20 @@ internal fun WebServer.inspectFirmware(req: JSONObject): Reply {
     return json(St.OK, summary)
 }
 
-/** USB controls expose Android gadget modes; support is confirmed from live USB properties/sysfs. */
 internal fun WebServer.usbStatus(): Reply {
     val script = """
         echo "ADB=$(settings get global adb_enabled 2>/dev/null | tr -d '\r')"
         echo "CONFIG=$(getprop sys.usb.config | tr -d '\r')"
         echo "STATE=$(getprop sys.usb.state | tr -d '\r')"
         echo "PERSIST=$(getprop persist.sys.usb.config | tr -d '\r')"
+        echo "TCP_SVC=$(getprop service.adb.tcp.port | tr -d '\r')"
+        echo "TCP_PERSIST=$(getprop persist.adb.tcp.port | tr -d '\r')"
         echo "RNDIS_SUPPORTED=$(for f in /config/usb_gadget/*/functions/rndis.* /sys/kernel/config/usb_gadget/*/functions/rndis.*; do [ -e "${'$'}f" ] && { echo 1; exit; }; done; case "$(getprop sys.usb.config),$(getprop sys.usb.state)" in *rndis*) echo 1;; *) echo 0;; esac)"
         echo "ECM_SUPPORTED=$(for f in /config/usb_gadget/*/functions/ecm.* /sys/kernel/config/usb_gadget/*/functions/ecm.* /config/usb_gadget/*/functions/cdc_ecm.* /sys/kernel/config/usb_gadget/*/functions/cdc_ecm.*; do [ -e "${'$'}f" ] && { echo 1; exit; }; done; case "$(getprop sys.usb.config),$(getprop sys.usb.state)" in *ecm*) echo 1;; *) echo 0;; esac)"
         echo "NETIFS=$(ip -o link show 2>/dev/null | sed 's/: .*//' | tr '\n' ' ')"
     """.trimIndent()
-    val r = RootShell.run(ctx, script, 15_000)
+    var r = RootShell.run(ctx, script, 15_000)
+    if (RootShell.matchiUserMode(r)) r = UserShell.run(ctx.filesDir, script, 15_000)
     val lines = r.content.lines().mapNotNull { line ->
         val i = line.indexOf('='); if (i > 0) line.substring(0, i) to line.substring(i + 1).trim() else null
     }.toMap()
@@ -121,15 +110,15 @@ internal fun WebServer.usbStatus(): Reply {
     val active = "$config,$state"
     val rndis = active.contains("rndis", true)
     val ecm = active.contains("ecm", true)
-    return json(St.OK, JSONObject().put("success", r.success).put("adbEnabled", adb)
+    val tcpRaw = lines["TCP_SVC"].orEmpty().ifEmpty { lines["TCP_PERSIST"].orEmpty() }
+    val tcpPort = (tcpRaw.toIntOrNull() ?: 0).let { if (it in 1..65535) it else 0 }
+    return json(St.OK, JSONObject().put("success", r.success).put("adbEnabled", adb).put("adbTcpPort", tcpPort)
         .put("usbConfig", config).put("usbState", state).put("persistConfig", lines["PERSIST"].orEmpty())
         .put("rndisActive", rndis).put("ecmActive", ecm).put("usbTethering", rndis || ecm)
         .put("rndisSupported", lines["RNDIS_SUPPORTED"] == "1").put("ecmSupported", lines["ECM_SUPPORTED"] == "1")
         .put("networkInterfaces", lines["NETIFS"].orEmpty()).put("detail", r.content))
 }
 
-/** Optional "keep after reboot": a reboot reloads persist.sys.usb.config, so the runtime switch alone falls back to the saved mode (ECM on the F50).
- *  The saved value is written once to usb_persist_orig so "Restore default USB mode" can put it back. Only runs when the function is really active. */
 private fun keepAfterRebootScript(fn: String): String = """
     if [ §OK = 1 ]; then
       W="§(getprop sys.usb.config)"
@@ -141,9 +130,6 @@ private fun keepAfterRebootScript(fn: String): String = """
     fi
 """.trimIndent().replace('§', '$')
 
-/** Switch the USB gadget function the way this ZTE/Unisoc build expects (via init's sys.usb.config triggers;
- *  `svc usb setFunctions` gets SIGKILLed on the F50), verify it in configfs, then bring the new USB network
- *  interface up and bridge it into br0 (the hotspot LAN) so a PC on the cable gets DHCP/NAT. */
 internal fun WebServer.usbEnableScript(fn: String, persist: Boolean = false): String {
     val keepAfterReboot = if (persist) keepAfterRebootScript(fn) else ""
     return """
@@ -184,12 +170,8 @@ internal fun WebServer.usbEnableScript(fn: String, persist: Boolean = false): St
 """.trimIndent().replace('§', '$')
 }
 
-// Shell snippets are written with § in place of $ so Kotlin does not treat shell variables as templates.
 private val USB_UNBRIDGE = "for IF in usb0 rndis0 ecm0 ncm0; do ip link set \"§IF\" nomaster 2>/dev/null; done; ".replace('§', '$')
 
-/** Back to the saved default mode without rndis / ecm, keeping adb if it is on. Applied through init (sys.usb.config)
- *  like the enable path; `svc usb setFunctions` is only a fallback and only ever gets ONE plain function, because
- *  "mtp,adb" or "ecm" make it throw IllegalArgumentException (that was the crash seen in the logcat). */
 private val USB_RESTORE = """
     BASE="§(getprop persist.sys.usb.config)"; [ -n "§BASE" ] || BASE=mtp
     BASE="§(printf '%s' "§BASE" | sed 's/\(^\|,\)rndis\($\|,\)/\1/g; s/\(^\|,\)ecm\($\|,\)/\1/g; s/\(^\|,\)cdc_ecm\($\|,\)/\1/g; s/,,*/,/g; s/^,//; s/,$//')"
@@ -213,123 +195,133 @@ private val USB_RESTORE = """
     [ -n "§(getprop sys.usb.config)" ]
 """.trimIndent().replace('§', '$')
 
+private val USB_NETADB_ON = """
+    setprop persist.adb.tcp.port 5555; setprop persist.service.adb.tcp.port 5555; setprop service.adb.tcp.port 5555
+    stop adbd; sleep 1; start adbd; sleep 1
+    [ "§(getprop service.adb.tcp.port)" = 5555 ]
+""".trimIndent().replace('§', '$')
+private val USB_NETADB_OFF = """
+    setprop persist.adb.tcp.port 0; setprop persist.service.adb.tcp.port 0; setprop service.adb.tcp.port 0
+    stop adbd; sleep 1; start adbd; sleep 2
+    [ "§(getprop service.adb.tcp.port)" = 0 ]
+""".trimIndent().replace('§', '$')
+
+private fun usbUserModeScript(fn: String): String = """
+    C="$fn,mtp"; case ",§(getprop sys.usb.config)," in *,adb,*) C="$fn,mtp,adb" ;; esac
+    setprop sys.usb.config "§C"; sleep 3
+    echo "config=§(getprop sys.usb.config) state=§(getprop sys.usb.state)"
+    case ",§(getprop sys.usb.state)," in *,$fn,*) ;; *) exit 3 ;; esac
+""".trimIndent().replace('§', '$')
+
 internal fun WebServer.controlUsb(req: JSONObject): Reply {
     val action = req.optString("action")
     val restoreDefault = USB_RESTORE
     val script = when (action) {
         "adb_enable" -> "settings put global adb_enabled 1 && [ \"$(settings get global adb_enabled)\" = 1 ]"
         "adb_disable" -> "settings put global adb_enabled 0 && [ \"$(settings get global adb_enabled)\" = 0 ]"
+        "netadb_enable" -> USB_NETADB_ON
+        "netadb_disable" -> USB_NETADB_OFF
         "rndis_enable" -> usbEnableScript("rndis", req.optBoolean("persist", false))
         "ecm_enable" -> usbEnableScript("ecm", req.optBoolean("persist", false))
         "tether_disable" -> USB_UNBRIDGE + restoreDefault
         else -> throw IllegalArgumentException("unsupported USB action")
     }
-    // The script runs in a subshell so its own "exit N" cannot skip the diagnostics. On failure, append the exit code and USB-related props so the UI can show why it failed.
-    val wrapped = "( $script\n)\nrc=${'$'}?\nif [ ${'$'}rc -ne 0 ]; then echo \"[exit code ${'$'}rc]\"; command -v svc || echo 'svc: not found'; getprop | grep -i usb | head -20; fi\nexit ${'$'}rc"
-    val r = RootShell.run(ctx, wrapped, 40_000)
-    // Always HTTP 200: the web UI only shows `output` when the response is not an HTTP error.
+    fun wrap(sc: String) = "( $sc\n)\nrc=${'$'}?\nif [ ${'$'}rc -ne 0 ]; then echo \"[exit code ${'$'}rc]\"; command -v svc || echo 'svc: not found'; getprop | grep -i usb | head -20; fi\nexit ${'$'}rc"
+    val wrapped = wrap(script)
+    var r = RootShell.run(ctx, wrapped, 40_000)
+    if (RootShell.matchiUserMode(r)) {
+        val rootless = when (action) {
+            "netadb_enable", "netadb_disable" -> wrapped.replace("stop adbd; sleep 1; start adbd", "setprop ctl.restart adbd")
+            "rndis_enable" -> wrap(usbUserModeScript("rndis"))
+            "ecm_enable" -> wrap(usbUserModeScript("ecm"))
+            "tether_disable" -> wrapped
+            else -> null
+        }
+        if (rootless != null) r = UserShell.run(ctx.filesDir, rootless, 40_000)
+    }
     return json(St.OK,
         JSONObject().put("success", r.success).put("action", action).put("output", r.content.ifBlank { "Command failed with no output" })
             .put("note", "USB gadget mode is firmware-dependent. Re-read USB status after switching; reconnect the cable if Android does not re-enumerate the USB device."))
 }
 
-/** The next JPEG frame newer than ?since= (waits up to 3.5 s; 204 = screen unchanged). Real screen size goes back in X-Screen-W / X-Screen-H. */
-internal fun WebServer.screenFrame(s: Req): Reply {
-    val scale = s.parameters["scale"]?.firstOrNull()?.toIntOrNull() ?: 50
-    val quality = s.parameters["q"]?.firstOrNull()?.toIntOrNull() ?: 60
-    val since = s.parameters["since"]?.firstOrNull()?.toLongOrNull() ?: 0L
-    return try {
-        val shot = ScreenStreamer.next(ctx, since, scale, quality, 3_500L, s.remoteIpAddress ?: "?")
-        if (shot == null) {
-            Reply(St.NO_CONTENT, "text/plain")
-        } else {
-            val f = shot.frame
-            Reply(St.OK, "image/jpeg", f.jpeg).also {
-                it.addHeader("X-Screen-W", f.width.toString())
-                it.addHeader("X-Screen-H", f.height.toString())
-                it.addHeader("X-Frame-Seq", shot.seq.toString())
-                it.addHeader("X-Capture-Mode", ScreenStreamer.modeName())
-                it.addHeader("X-Screen-Scale", ScreenStreamer.currentScale().toString())
-            }
-        }
-    } catch (e: Exception) {
-        json(St.INTERNAL_ERROR, JSONObject().put("error", e.message ?: "screen capture failed"))
+internal fun WebServer.screenVideo(s: Req): Reply {
+    val token = sessionToken(s)
+    val viewer = s.parameters["viewer"]?.firstOrNull()?.takeIf { it.length in 1..64 } ?: s.remoteIpAddress ?: "?"
+    val fps = s.parameters["fps"]?.firstOrNull()
+    val opened = ScreenVideoHub.open(ctx, viewer, fps) { Sessions.validate(ctx, token, touch = false) && RootGate.freshEnough(Sessions.ageMs(ctx, token)) }
+    val v = opened.viewer
+        ?: return json(if (opened.tooMany) St.TOO_MANY else St.CONFLICT, JSONObject().put("error", opened.error ?: "screen video could not start").put("mode", "off"))
+    auditBusy(s.remoteIpAddress ?: "?", "screen-video")
+    return Reply(St.OK, "application/octet-stream", stream = v).also {
+        it.addHeader("X-Accel-Buffering", "no")
+        it.addHeader("Cache-Control", "no-store")
+        it.addHeader("X-Screen-Stream", "matchi-video-1")
     }
 }
 
-/** Inject a tap / swipe / key / text event: {"type":"tap","x":100,"y":200}. */
+internal fun WebServer.screenMode(): Reply {
+    val st = AdbInstall.probe(ctx.cacheDir, 1_500L)
+    val c = ScreenMode.choose(st != AdbInstall.State.OFF, st == AdbInstall.State.READY)
+    return json(St.OK, ScreenVideoHub.status().put("mode", c.mode).put("reason", c.reason))
+}
+
 internal fun WebServer.screenInput(req: JSONObject): Reply {
     val r = ScreenCapture.input(ctx, req)
     return json(St.OK, JSONObject().put("success", r.success).put("output", r.content))
 }
 
-/**
- * The one root reader of the Live panel, shared by every browser (see LiveStream.kt). Nothing starts it until the first stream is opened,
- * and the last stream to close stops it. It asks RootShell's shared "su was refused" cool-down, so it never retries on its own.
- */
 internal val liveHub: LiveHub by lazy {
     liveHubMade = true
     LiveHub(LiveSampler.forRoot(
-        { RootShell.isDenied() }, { RootShell.noteDenied() },
+        { RootShell.inMatchiUserMode() }, { RootShell.noteMatchiUserMode() },
         binaryPath = { LiveEngineSetting.binaryPath() },
+        socketPath = { LiveEngineSetting.socketPath() },
         onFallback = { LogCatcher.log("WARNING", "LiveSampler", it) }
     ))
 }
 @Volatile private var liveHubMade = false
 
-/** Ends every live stream and the root reader. HostService calls it when the service goes away; it does not create the hub just to stop it. */
-internal fun stopLiveHub() { if (liveHubMade) liveHub.shutdown() }
+internal val appLiveHub: LiveHub by lazy { appLiveHubMade = true; LiveHub(LiveSampler.forApp()) }
+@Volatile private var appLiveHubMade = false
 
-/**
- * GET /api/live/stream: server-sent events (same shape as /api/logs/stream: chunked text/event-stream, read with fetch + the x-token header).
- * The caller has passed rootGate. Refused while su is in its refusal cool-down (403 "root-denied"), and at most LiveHub.MAX_VIEWERS at once (429).
- * The session is looked at again while the stream runs: sign-out, a password change or a sign-in older than 4 h end it with `event: end`.
- */
+private fun WebServer.rootGranted(): Boolean = !RootShell.inMatchiUserMode() && (RootShell.lastGranted ?: RootShell.status(ctx).granted)
+
+internal fun stopLiveHub() { if (liveHubMade) liveHub.shutdown(); if (appLiveHubMade) appLiveHub.shutdown() }
+
 internal fun WebServer.liveStream(s: Req): Reply {
-    if (RootShell.isDenied())
-        return json(St.FORBIDDEN, JSONObject().put("code", "root-denied")
-            .put("error", "Root was denied or su is not available. Allow MatchiTOOL in your root manager, then try again"))
+    val hub = if (rootGranted()) liveHub else appLiveHub
     val token = sessionToken(s)
-    val live = liveHub.open({ Sessions.validate(ctx, token, touch = false) && RootGate.freshEnough(Sessions.ageMs(ctx, token)) }, token ?: "")
+    val live = hub.open({ Sessions.validate(ctx, token, touch = false) && RootGate.freshEnough(Sessions.ageMs(ctx, token)) }, token ?: "")
         ?: return json(St.TOO_MANY, JSONObject().put("error", "too many live streams are open"))
-    auditBusy(s.remoteIpAddress ?: "?", "live-stream")   // one audit line per client per minute, so reconnects cannot flood the log
+    auditBusy(s.remoteIpAddress ?: "?", "live-stream")
     return try {
         Reply(St.OK, "text/event-stream; charset=utf-8", stream = live).also {
             it.addHeader("X-Accel-Buffering", "no")
-            it.addHeader("X-Live-Id", live.id)   // the page names this stream in POST /api/live/view
+            it.addHeader("X-Live-Id", live.id)
         }
     } catch (e: Exception) {
-        live.close()   // the answer was never handed to the server, so nobody else would free the slot (and stop the root reader)
+        live.close()
         throw e
     }
 }
 
-/**
- * POST /api/live/view {"id":"<X-Live-Id>","visible":true|false}: the page says its tab is hidden or visible again. With no visible
- * stream left the root reader stops after the grace time. The caller has passed rootGate; only the session that opened the stream may
- * change it (404 for an unknown stream and for somebody else's, so ids cannot be probed).
- */
 internal fun WebServer.liveView(s: Req): Reply {
     val req = body(s)
     val id = req.optString("id", "")
     if (id.length !in 8..64 || !req.has("visible") || req.opt("visible") !is Boolean)
         return json(St.BAD_REQUEST, JSONObject().put("error", "id and visible (true or false) are required"))
-    val ok = liveHub.setVisible(id, sessionToken(s) ?: "", req.getBoolean("visible"))
-    return if (ok) json(St.OK, JSONObject().put("ok", true).put("watching", liveHub.watching()))
+    val tok = sessionToken(s) ?: ""
+    val vis = req.getBoolean("visible")
+    val hub = listOfNotNull(if (liveHubMade) liveHub else null, if (appLiveHubMade) appLiveHub else null).firstOrNull { it.setVisible(id, tok, vis) }
+    return if (hub != null) json(St.OK, JSONObject().put("ok", true).put("watching", hub.watching()))
     else json(St.NOT_FOUND, JSONObject().put("error", "no such live stream"))
 }
 
-/** What GET /api/live/engine and POST /api/live/engine answer: the setting, whether the program is installed and intact, and which one runs now. */
 private fun WebServer.liveEngineState(): JSONObject = JSONObject()
     .put("fast", Prefs.liveBinary(ctx))
     .put("available", LiveEngineSetting.available())
     .put("running", if (liveHubMade) liveHub.engine() else "none")
 
-/**
- * POST /api/live/engine {"fast":true|false}: switch the Live panel's root reader between the shell loop (off, the default) and the bundled
- * matchi-sampler program (on). Turning it on is refused (409) when the program is not installed or is not the file the app was built with.
- * A running reader is restarted so the change shows at once; the page keeps its stream. The caller has passed rootGate.
- */
 internal fun WebServer.liveEngineSet(s: Req): Reply {
     val req = body(s)
     if (!req.has("fast") || req.opt("fast") !is Boolean)
@@ -344,12 +336,10 @@ internal fun WebServer.liveEngineSet(s: Req): Reply {
     return json(St.OK, liveEngineState().put("ok", true))
 }
 
-/** App version for /api/ping, read once per process (an update restarts the process, so it cannot go stale). */
 private val pingVersion = java.util.concurrent.atomic.AtomicReference<String?>(null)
 
 internal fun WebServer.routeDevice(s: Req, uri: String): Reply? = when {
     uri == "/api/ping" -> {
-        // The page pings every few seconds from every open tab: ask Android for the version once (it is a call into system_server, which can be slow on this device) and keep it.
         val ver = pingVersion.get() ?: run {
             @Suppress("DEPRECATION")
             val v = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
@@ -358,17 +348,17 @@ internal fun WebServer.routeDevice(s: Req, uri: String): Reply? = when {
         json(St.OK, JSONObject().put("ok", true).put("version", ver).put("page", pageTag.trim('"')))
     }
     uri == "/api/diagnostics" && s.method == Method.GET -> diagnostics()
-    // A screenshot can show one-time codes, passwords and messages, so it needs the same gate as the input route: no frames over plain HTTP unless the owner
-    // allowed it, and only with a sign-in younger than 4 h. The page's Screen tool answers the "insecure" / "reauth" replies (see fetchFrame in index.html).
-    uri == "/api/screen/frame" && s.method == Method.GET -> rootGate(s) ?: screenFrame(s)
+    uri == "/api/matchi_probe" && s.method == Method.GET -> json(St.OK, MatchiProbe.report())
+    uri == "/api/matchi_battery" && s.method == Method.GET -> json(St.OK, matchiBattery())
+    uri == "/api/matchi_cpu" && s.method == Method.GET -> json(St.OK, JSONObject().put("text", MatchiCpu.read()))
+    uri == "/api/screen/video" && s.method == Method.GET -> rootGate(s) ?: screenVideo(s)
+    uri == "/api/screen/mode" && s.method == Method.GET -> rootGate(s) ?: screenMode()
+    uri == "/api/screen/video/probe" && s.method == Method.GET -> rootGate(s) ?: json(St.OK, ScreenVideo.probe(ctx, 3_000))
     uri == "/api/screen/input" && s.method == Method.POST -> rootGate(s) ?: run { auditBusy(s.remoteIpAddress ?: "?", "screen-input"); screenInput(body(s)) }
-    // Live panel push stream: one persistent root reader shared by all viewers. It starts root, so it has the same gate as /api/shell.
     uri == "/api/live/stream" && s.method == Method.GET -> rootGate(s) ?: liveStream(s)
     uri == "/api/live/view" && s.method == Method.POST -> rootGate(s) ?: liveView(s)
-    // Live panel reader choice: the answer shows a setting and a file check only (open); changing it restarts the root reader, so that has the gate.
     uri == "/api/live/engine" && s.method == Method.GET -> json(St.OK, liveEngineState())
     uri == "/api/live/engine" && s.method == Method.POST -> rootGate(s) ?: liveEngineSet(s)
-    // Plugin guard: the report is a small file the program wrote (open, no root call); switching it on or off starts or ends a root process, so that has the gate.
     uri == "/api/guard/report" && s.method == Method.GET -> json(St.OK, guardState())
     uri == "/api/guard/state" && s.method == Method.POST -> rootGate(s) ?: guardSet(s)
     uri == "/api/usb/status" && s.method == Method.GET -> usbStatus()
@@ -379,4 +369,15 @@ internal fun WebServer.routeDevice(s: Req, uri: String): Reply? = when {
     }
     uri == "/api/firmware/inspect" && s.method == Method.POST -> inspectFirmware(body(s))
     else -> null
+}
+
+private fun WebServer.matchiBattery(): JSONObject {
+    val o = JSONObject()
+    val i = ctx.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)) ?: return o
+    val level = i.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1)
+    val scale = i.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1)
+    if (level >= 0 && scale > 0) o.put("level", level * 100 / scale)
+    o.put("status", i.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, 1))
+    if (i.hasExtra(android.os.BatteryManager.EXTRA_TEMPERATURE)) o.put("temp", i.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, 0))
+    return o
 }

@@ -43,7 +43,6 @@ class PluginUninstallTest {
         val code = "// @matchi-uninstall\n// @matchi-uninstall   \n// @matchi-uninstall $bad301\n// @matchi-uninstall a\tb\n" +
             "// @matchi-uninstall a\u0000b\n// @matchi-uninstall $ok300\n// @matchi-uninstall good\n"
         assertEquals(listOf(ok300, "good"), pluginUninstallDeclarations(code).commands)
-        // 10 bad lines first, then 10 good ones: all 10 good ones are kept.
         val mixed = (1..10).joinToString("\n") { "// @matchi-uninstall bad\t$it" } + "\n" + (1..10).joinToString("\n") { "// @matchi-uninstall ok$it" }
         assertEquals((1..10).map { "ok$it" }, pluginUninstallDeclarations(mixed).commands)
     }
@@ -69,7 +68,6 @@ class PluginUninstallTest {
         assertTrue(pluginUninstallDeclarations(filler + "var b;\n// @matchi-uninstall tooLate\n").isEmpty)
     }
 
-    // 1.4.2: the page parser plugStopDecls in web-src/plugin-meta.js must agree with this one; scripts/test_plugin_meta.js runs the same cases there.
     @Test fun whiteSpaceAndLineEndCharactersFollowJavaRules() {
         assertEquals(listOf("a\u00a0b"), pluginUninstallDeclarations("// @matchi-uninstall a\u00a0b\n").commands)
         assertEquals(listOf("\u00a0"), pluginUninstallDeclarations("// @matchi-uninstall \u00a0\n").commands)
@@ -85,7 +83,6 @@ class PluginUninstallTest {
     }
 }
 
-/** Uninstall commands in the capability list, and the rules for which of them may run. */
 class PluginUninstallRulesTest {
     private val none: (String) -> String? = { null }
     private val filter: (String) -> String? = { if (it.contains("wipe")) "wipes everything" else null }
@@ -137,7 +134,6 @@ class PluginUninstallRulesTest {
         assertTrue(refuseUninstallCommand("rm -f /data/local/x/b.sh", true, grant, none)!!.startsWith("not approved"))
         // exact text only: an added argument is a different command
         assertTrue(refuseUninstallCommand("rm -f /data/local/x/a.sh /data/local/y", true, grant, none) != null)
-        // no grant at all (for example because the file changed): everything is refused
         assertTrue(refuseUninstallCommand("rm -f /data/local/x/a.sh", true, sandboxGrant(grant, "changed"), none) != null)
         // a trusted plugin needs no grant
         assertNull(refuseUninstallCommand("rm -f /data/local/x/b.sh", false, emptyList(), none))
@@ -210,7 +206,7 @@ class PluginStopPlanTest {
     @Test fun aChangedFileBlocksTheWholePlan() {
         val p = plan(base, integrity = "changed")
         assertTrue(p.isEmpty); assertEquals("", p.planHash); assertNotNull(p.blocked)
-        assertEquals(3, p.refused.size)   // two commands and the check, each with the reason
+        assertEquals(3, p.refused.size)
         assertTrue(p.refused.all { it.second.contains("approve") })
         assertNotNull(plan(base, integrity = "weird").blocked)
         // no headers: nothing to block
@@ -320,7 +316,7 @@ class PluginStopRunTest {
         assertEquals(StopMode.RUN, stopMode(true, false, withCmds))
         assertEquals(StopMode.SKIP, stopMode(true, true, withCmds))
         assertEquals(StopMode.NONE, stopMode(true, false, none))     // empty plan: as today
-        assertEquals(StopMode.RUN, stopMode(true, false, blocked))   // everything refused: cannot succeed, plugin is kept
+        assertEquals(StopMode.RUN, stopMode(true, false, blocked))
         assertEquals(StopMode.SKIP, stopMode(true, true, blocked))
     }
 
@@ -417,7 +413,6 @@ class PluginStopVerifyTest {
 
     @Test fun oneCheckThatRanAndOneThatDidNotIsNotASuccess() {
         val p = plan(both); val clock = Clock()
-        // the check command uses 59.5 s; no time is left for the boot file test
         val v = verifyStop(p, 60_000L, 0L, clock::now, { _, _ -> clock.t += 59_500L; ShellResult(true, "") })
         assertTrue(v.checkRan); assertTrue(!v.checkPassed); assertEquals(1, v.notes.size)
     }

@@ -19,7 +19,7 @@ class ReaperModelTest {
         assertTrue(ReaperModel.needsReinstall(null, 1))      // nothing installed
         assertTrue(ReaperModel.needsReinstall(1, 2))         // older
         assertFalse(ReaperModel.needsReinstall(2, 2))
-        assertFalse(ReaperModel.needsReinstall(3, 2))        // never replace a newer copy with an older build
+        assertFalse(ReaperModel.needsReinstall(3, 2))
         assertFalse(ReaperModel.needsReinstall(null, null))  // shipped script unreadable: do nothing
     }
 
@@ -57,7 +57,7 @@ class ReaperModelTest {
 
     @Test fun installWritesBeforeItReplacesAndStartsDetached() {
         val cmd = ReaperModel.installCommand(script)!!
-        assertTrue(cmd.indexOf(".new\" <<'MATCHI_REAPER_EOF'") in 0 until cmd.indexOf("stopold\nmv "))   // check the new file first, stop the old copy second
+        assertTrue(cmd.indexOf(".new\" <<'MATCHI_REAPER_EOF'") in 0 until cmd.indexOf("stopold\nmv "))
         assertTrue(cmd.contains("setsid"))
         assertTrue(cmd.contains("nohup sh \"\$S\" watch </dev/null >/dev/null 2>&1 &"))
         assertTrue(cmd.contains("MATCHI_REAPER_STUB=${ReaperModel.STUB_VERSION}"))

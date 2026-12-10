@@ -24,7 +24,9 @@ Home button **Wipe on uninstall**, ON by default.
 | --- | --- |
 | `/data/local/matchitool/` (all) | removed |
 | `/data/adb/service.d/matchi_logd.sh`, `matchi_reaper.sh` | removed |
+| `/data/adb/service.d/matchi_samba.sh` | removes itself within 30 s once `hook.sh` is gone |
 | `/data/local/tmp/`: `matchi_jobs`, `matchi_memory_clean`, `mt_isms.sh`, `matchi_update.log`, `.matchi_out_prev.apk` | removed |
+| `/data/local/tmp/`: `scrcpy-server.jar`, `scrcpy-server.pid`, `scrcpy-server.log` | removed |
 | Port 2334 rules on `br*` `ap*` `swlan*` `usb*` `rndis*` `ecm*` (IPv4, IPv6) | removed |
 | Chain `AGH_UI` and its jump | removed |
 | Plugin chains and plugin rules in built-in chains (ledger `C`, `R`) | removed |
@@ -38,6 +40,7 @@ Home button **Wipe on uninstall**, ON by default.
 | OpenWrt VM network: chains `OWRT_FWD`, `OWRT_IN` (filter), `OWRT_NAT`, `OWRT_PRE` (nat) with their jumps, policy rules pref 5000-5002 for `192.168.66.0/24`, taps `owrt-lan`, `owrt-wan`, address `192.168.88.2/24` on `br0` | removed |
 | OpenWrt VM: `ip_forward` and KVM halt polling | put back to the values saved in `run/` |
 | `/data/local/matchi_owrt/`, always | removed |
+| `/data/system/graphicsstats/*/com.matchi.tool` (Android's GPU stats of the app) | removed |
 
 ## Stays
 

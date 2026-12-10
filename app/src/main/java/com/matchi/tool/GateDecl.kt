@@ -1,15 +1,5 @@
 package com.matchi.tool
 
-/*
- * Generic web gate: what a plugin may declare and which port MatchiTOOL gives it. Plain Kotlin with NO Android, JSON-library or
- * web-server-library imports, so scripts/kotlin_pure_tests.sh compiles it and GateDeclTest runs without the Android SDK.
- *
- * The declaration is read from the INSTALLED plugin file, never from a request, so a page cannot ask for an arbitrary port.
- * Header line (first 400 lines, must START with the comment, one line per plugin):
- *   // @matchi-gate name=adguard port=3000 logout=/control/logout idle=3600 tabclose=off
- * Only name and port are required. Anything else (unknown field, bad value, second line) makes the whole declaration invalid: fail closed.
- */
-
 internal const val GATE_LISTEN_MIN = 3100
 internal const val GATE_LISTEN_MAX = 3199
 internal const val GATE_MAX_OPEN = 4
@@ -19,18 +9,15 @@ internal const val GATE_IDLE_MAX_S = 43200
 
 internal class GateDecl(val name: String, val port: Int, val logout: String?, val idleS: Int, val tabClose: Boolean) {
     val idleMs: Long get() = idleS * 1000L
-    /** Same target, same rules: a running gate with an equal declaration need not be restarted. */
     fun sameAs(o: GateDecl): Boolean = name == o.name && port == o.port && logout == o.logout && idleS == o.idleS && tabClose == o.tabClose
 }
 
-/** Exactly one of [decl] (usable) or [error] (why not) is set; both null means the plugin declares no gate. */
 internal class GateParse(val decl: GateDecl?, val error: String?)
 
 private val GATE_LINE = Regex("^\\s*//\\s*@matchi-gate(?:\\s+(.*?))?\\s*$")
 private val GATE_NAME_RX = Regex("^[a-z0-9-]{1,32}$")
 private val GATE_FIELDS = setOf("name", "port", "logout", "idle", "tabclose")
 
-/** null when [port] may be the target of a gate, otherwise the reason. [consolePort] is the console's own port. */
 internal fun gateTargetProblem(port: Int, consolePort: Int): String? = when {
     port !in 1024..65535 -> "port must be between 1024 and 65535"
     port == consolePort -> "port is the MatchiTOOL console itself"
@@ -38,7 +25,6 @@ internal fun gateTargetProblem(port: Int, consolePort: Int): String? = when {
     else -> null
 }
 
-/** Reads the @matchi-gate line of [code]. [consolePort] is checked against the target port. Never throws. */
 internal fun parseGateDecl(code: String, consolePort: Int): GateParse {
     val lines = code.lineSequence().take(400).mapNotNull { GATE_LINE.find(it) }.toList()
     if (lines.isEmpty()) return GateParse(null, null)
@@ -66,11 +52,6 @@ internal fun parseGateDecl(code: String, consolePort: Int): GateParse {
     return GateParse(GateDecl(name, port, logout, idle, tc), null)
 }
 
-/**
- * Upload check: null when the plugin file [fileName] with text [code] may be installed as far as @matchi-gate goes, otherwise the reason.
- * A plugin without the line is fine. A broken line (bad port, unknown field, second line) is refused at upload, so the author sees it at once and
- * not only when Open is pressed. Only .js plugins can declare a gate; the same line in an .html plugin would do nothing, so it is refused too.
- */
 internal fun gateUploadProblem(fileName: String, code: String, consolePort: Int): String? {
     val r = parseGateDecl(code, consolePort)
     if (r.error != null) return "invalid @matchi-gate line: ${r.error}"
@@ -78,17 +59,12 @@ internal fun gateUploadProblem(fileName: String, code: String, consolePort: Int)
     return null
 }
 
-/**
- * Which listen port each gate name gets: the lowest free port of 3100-3199, remembered per name so the address stays the same between
- * runs. [saved] is the stored name -> port map (the caller persists [encode] after a change). Not thread safe: the caller locks.
- */
 internal class GatePortTable(saved: Map<String, Int> = emptyMap()) {
     private val map = LinkedHashMap<String, Int>()
     init { for ((n, p) in saved) if (GATE_NAME_RX.matches(n) && p in GATE_LISTEN_MIN..GATE_LISTEN_MAX && p !in map.values) map[n] = p }
 
     fun snapshot(): Map<String, Int> = LinkedHashMap(map)
 
-    /** The port for [name]; a port in [skip] (for example one that could not be bound) is never returned. Null when the range is full. */
     fun portFor(name: String, skip: Set<Int> = emptySet()): Int? {
         val have = map[name]
         if (have != null && have !in skip) return have

@@ -9,11 +9,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * The undo script (undoScript), what it says (parseUndoRun), the undo step of a stop (runUndoStop) and how it folds into the report (withUndo).
- * The script runs in a REAL sh here, against a fake iptables / ip6tables (a state file) and a fake stat, so what it does to rules, chains and files is checked,
- * not only its text. Needs sh and awk (Linux, like the kill script tests).
- */
 private const val UR_BOOT = "/data/local/matchitool/boot.d/20-bypass-ttl.sh"
 
 private fun urChain(table: String = "mangle", chain: String = "MY_CHAIN", tool: String = "iptables") = UndoItem("chain", "firewall chain $chain ($tool, table $table)", table = table, chain = chain, tool = tool)
@@ -49,13 +44,11 @@ esac
 
 private val UR_FAKE_STAT = "#!/bin/sh\ncase \"\$3\" in *owned-by-other*) echo 1000;; *) echo 0;; esac\n"
 
-/** A scratch world: fake tools first on PATH, state files for iptables (v4) and ip6tables (v6), and a folder standing in for "/" (the script's pathPrefix). */
 private class UrWorld(withIp6: Boolean = true) {
     val dir: File = Files.createTempDirectory("mtundo").toFile()
     val bin = File(dir, "bin").apply { mkdirs() }
     val root = File(dir, "root").apply { mkdirs() }
     val fw4 = File(dir, "fw4"); val fw6 = File(dir, "fw6")
-    // The system tools the scripts need, minus any real ip6tables: a PC that has one must not turn "ip6tables is missing" into "found".
     val sys = File(dir, "sys").apply { mkdirs() }
     init {
         for (d in listOf("/usr/bin", "/bin")) File(d).listFiles()?.forEach { f ->
@@ -108,9 +101,9 @@ class PluginUndoScriptTest {
         val u = undoScript(urPlan(urChain()))!!
         val v = undoVerifyScript(urPlan(urChain()))!!
         for (s in listOf(u, v)) {
-            assertTrue(s.contains("-w 5 -t"))                                      // one detection call with the fixed words "-w 5"
+            assertTrue(s.contains("-w 5 -t"))
             assertTrue(s.contains("W=\"-w 5\""))
-            assertTrue(s.contains("\"\$IPT\" \$W -t"))                              // every later call uses \$W, which is empty when -w is not known
+            assertTrue(s.contains("\"\$IPT\" \$W -t"))
         }
         assertFalse(Regex("\"\\\$IPT\" -t").containsMatchIn(u))                  // no call is left without \$W
         assertFalse(Regex("\"\\\$IPT\" -t").containsMatchIn(v))
@@ -119,7 +112,7 @@ class PluginUndoScriptTest {
     @Test fun theScriptEvaluatesNothingAndNeverTouchesAParentChain() {
         val s = undoScript(urPlan(urChain(), urBoot()))!!
         assertFalse(s.contains("eval"))
-        assertFalse(Regex("-[FX] \"\\\$p\"|-[FX] \"\\\$JP\"").containsMatchIn(s))          // a parent is only read; the rule is removed by number
+        assertFalse(Regex("-[FX] \"\\\$p\"|-[FX] \"\\\$JP\"").containsMatchIn(s))
         assertTrue(s.contains("-D \"\$IPT\" \"\$JP\" \"\$JN\"") || s.contains("-D \"\$JP\" \"\$JN\""))
         assertTrue(s.contains("undo_chain 'mangle' 'MY_CHAIN' 'iptables'"))
         assertTrue(s.contains("undo_boot '$UR_BOOT'"))
@@ -129,7 +122,7 @@ class PluginUndoScriptTest {
         val s = undoVerifyScript(urPlan(urChain()))!!
         assertTrue(s.contains("Table does not exist")); assertTrue(s.contains("can't initialize"))
         assertTrue(s.contains("|error")); assertTrue(s.contains("|absent"))
-        assertFalse(s.contains("2>/dev/null) || {"))   // a failed list is no longer an unconditional "error"
+        assertFalse(s.contains("2>/dev/null) || {"))
     }
 
     @Test fun parserKeepsOnlyKnownAnswers() {
@@ -185,14 +178,14 @@ class PluginUndoShellTest {
         val r = w.run(urPlan(urChain()))
         assertFalse(r.clean)
         assertEquals(listOf("still there: firewall chain MY_CHAIN (iptables, table mangle)"), r.leftovers)
-        assertEquals(before, w.rules())                                       // not flushed while something still jumps to it
+        assertEquals(before, w.rules())
     }
 
     @Test fun ip4AndIp6AreSeparateAndAMissingToolIsReported() = world(withIp6 = false) { w ->
         w.v4("mangle|-N A", "mangle|-A A -j ACCEPT")
         val r = w.run(urPlan(urChain(chain = "A"), urChain(chain = "A", tool = "ip6tables")))
         assertFalse(r.clean)
-        assertTrue(w.rules().isEmpty())                                       // the iptables chain went; ip6tables is not on this device, so that item is reported
+        assertTrue(w.rules().isEmpty())
         assertTrue(r.leftovers.single().contains("ip6tables not found"))
     }
 
@@ -249,7 +242,7 @@ class PluginUndoStopTest {
 
     @Test fun everyNonCleanAnswerIsALeftover() {
         val r = runUndoStop(plan, 60_000L, 0L, { 0L }, { _, _ -> ok("MTUNDO|chain|mangle|MY_CHAIN|iptables|failed") })
-        assertFalse(r.clean); assertEquals(2, r.leftovers.size)                       // the chain failed, the boot script got no answer
+        assertFalse(r.clean); assertEquals(2, r.leftovers.size)
         assertTrue(r.leftovers[1].contains("no answer"))
         val t = runUndoStop(plan, 60_000L, 0L, { 0L }, { _, _ -> ShellResult(false, "x\n[timeout after 20 s]") })
         assertFalse(t.clean); assertTrue(t.log.any { it.startsWith("undo TIMEOUT") })
@@ -320,7 +313,7 @@ class PluginUndoVerifyTest {
         File(w.bootDir(), "20-bypass-ttl.sh").writeText("x")
         val a = w.verify(plan)
         assertTrue(a.ran); assertEquals(listOf("still there: firewall chain MY_CHAIN (iptables, table mangle)", "still there: boot script 20-bypass-ttl.sh"), a.leftovers)
-        w.v4("mangle|-P POSTROUTING ACCEPT", "nat|-N MY_CHAIN")                      // same name in ANOTHER table is not this chain
+        w.v4("mangle|-P POSTROUTING ACCEPT", "nat|-N MY_CHAIN")
         File(w.bootDir(), "20-bypass-ttl.sh").delete()
         val b = w.verify(plan); assertTrue(b.ran); assertTrue(b.leftovers.isEmpty()); assertTrue(b.notes.isEmpty())
     }
@@ -358,13 +351,13 @@ class PluginUndoVerifyTest {
     }
 
     @Test fun aCleanReCountsAsTheCheckForAPluginWithoutOne() {
-        val noCheck = StopVerify(false, false, emptyList())                      // nothing declared, no sweep: today this can never succeed
+        val noCheck = StopVerify(false, false, emptyList())
         val ok = withUndoVerify(noCheck, UndoVerify(true, true, emptyList(), emptyList()))
         assertTrue(ok.checkRan); assertTrue(ok.checkPassed)
         val still = withUndoVerify(noCheck, UndoVerify(true, true, listOf("still there: x"), emptyList()))
         assertTrue(still.checkRan); assertFalse(still.checkPassed); assertEquals(listOf("still there: x"), still.leftovers)
         val blind = withUndoVerify(noCheck, UndoVerify(true, false, emptyList(), listOf("re-check gave no answer for x")))
-        assertFalse(blind.checkRan); assertFalse(blind.checkPassed)             // "undone" is never said when the look did not run
+        assertFalse(blind.checkRan); assertFalse(blind.checkPassed)
         assertTrue(withUndoVerify(noCheck, null) === noCheck); assertTrue(withUndoVerify(noCheck, UndoVerify(false, false, emptyList(), emptyList())) === noCheck)
     }
 
@@ -382,6 +375,6 @@ class PluginUndoVerifyTest {
         fun report(v: UndoVerify) = withUndo(stopReport(none, emptyList(), withUndoVerify(StopVerify.NOT_RUN, v)), undoOk)
         assertTrue(report(UndoVerify(true, true, emptyList(), emptyList())).success)
         assertFalse(report(UndoVerify(true, false, emptyList(), listOf("n"))).success)                    // the script said removed, nobody looked
-        assertFalse(report(UndoVerify(true, true, listOf("still there: y"), emptyList())).success)      // the script said removed, the look disagrees
+        assertFalse(report(UndoVerify(true, true, listOf("still there: y"), emptyList())).success)
     }
 }

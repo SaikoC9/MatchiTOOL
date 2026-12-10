@@ -7,7 +7,6 @@ import org.junit.Test
 import java.io.File
 import java.nio.file.Files
 
-/** Runs the real CurlCa.prelude in the host `sh` (no Android classes needed). */
 class CurlCaTest {
     private fun tmp(): File = Files.createTempDirectory("curlca").toFile().apply { deleteOnExit() }
 
@@ -16,7 +15,6 @@ class CurlCaTest {
         names.forEach { File(dir, it).writeText("-----BEGIN CERTIFICATE-----\n$it\n-----END CERTIFICATE-----\n") }
     }
 
-    /** Runs prelude + [after] in sh with CURL_CA_BUNDLE / SSL_CERT_FILE taken from [env]; returns stdout and the exit code. */
     private fun run(pem: File, dirs: List<File>, after: String, env: Map<String, String> = emptyMap()): Pair<String, Int> {
         val script = CurlCa.prelude(pem.path, dirs.map { it.path }) + after
         val pb = ProcessBuilder("sh", "-c", script).redirectErrorStream(true)

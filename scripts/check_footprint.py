@@ -1,20 +1,5 @@
 #!/usr/bin/env python3
-"""Fails when the sources create a root-side item that Footprint.kt does not cover (docs/UNINSTALL_WIPE.md, Phase 2).
-
-Checks, over app/src/main (Kotlin, assets/bin/*.sh, web-src/*.js):
-  1. every literal /data/local/... and /data/adb/... path is inside /data/local/matchitool, or listed in Footprint.kt, or a known read-only path
-  2. no new iptables/ip6tables "-N CHAIN" with a literal name other than Footprint.AGH_CHAIN
-  3. "tc qdisc|class|filter add|replace" only in SpeedLimit.kt
-  4. INPUT rules ("-I/-A INPUT") only in HostControl.kt
-  5. Footprint constants agree with Prefs.PORT and HostService.OLD_TMP_CLEANUP
-  6. assets/bin/matchi_reaper.sh constants agree with Footprint.kt
-  7. ReaperModel.kt (install of the reaper, Phase 4) agrees with the reaper script and Footprint.kt, and ApkUpdater writes the "updating" marker
-  8. Plugin snapshot (Phase 5): the files the app writes (ReaperModel.SNAP_PATH / MANIFEST_PATH) are the ones the reaper reads, the tag limit agrees,
-     and the web server binds the snapshot source
-
-Known blind spot (plan S9): templated paths (/data/local/$base, /data/local/tmp/$base in PluginPaths) are not literals. The plugin files
-below are exempt; plugin leftovers are covered by the plugin ledger, not by this registry.
-usage: check_footprint.py [ROOT]    (exit 1 on a problem)"""
+"""Fails when the sources create a root-side item that Footprint.kt does not cover (docs/UNINSTALL_WIPE.md, Phase 2)."""
 from pathlib import Path
 import re, sys
 
@@ -37,7 +22,7 @@ PATH_RX = re.compile(r'/data/(?:local|adb)(?:/[A-Za-z0-9_.\-]+)*')
 for f in sorted(files):
     if f.name in PLUGIN_EXEMPT or f.name == 'Footprint.kt':
         continue
-    path_check = f.name != 'matchi_reaper.sh'   # the reaper's constants are compared with Footprint.kt in check 6
+    path_check = f.name != 'matchi_reaper.sh'
     text = f.read_text(errors='replace')
     for no, line in enumerate(text.splitlines(), 1):
         for m in (PATH_RX.finditer(line) if path_check else ()):
@@ -63,7 +48,6 @@ legacy = set(re.findall(r'"(/data/local/tmp/[^"]+)"', re.search(r'LEGACY_TMP\s*=
 if old != legacy:
     problems.append(f'Footprint.LEGACY_TMP differs from HostService.OLD_TMP_CLEANUP: {sorted(old ^ legacy)}')
 
-# 6. the reaper script's constants agree with Footprint.kt (it cannot read Kotlin, so they are copied; this keeps them from drifting)
 reaper = (main / 'assets/bin/matchi_reaper.sh').read_text()
 def sh(name):
     m = re.search(r'^' + name + r'=("?)(.*?)\1\s*$', reaper, re.M)
@@ -80,6 +64,7 @@ same('PROCS', (sh('PROCS') or '').split(), kt_list('PROCESS_NAMES'))
 same('TCDEV', sh('TCDEV'), kt_str('TC_DEVICE'))
 same('TCIN', (sh('TCIN') or '').split(), kt_list('TC_INGRESS_DEVICES'))
 same('LEGACY', (sh('LEGACY') or '').split(), kt_list('LEGACY_TMP'))
+same('SCRCPY', (sh('SCRCPY') or '').split(), kt_list('SCRCPY_TMP'))
 same('BYPASS', (sh('BYPASS') or '').split(), kt_list('BYPASS_DIRS'))
 same('PLUGDIRS', (sh('PLUGDIRS') or '').split(), kt_list('PLUGIN_KNOWN_DIRS'))
 same('LOGF', sh('LOGF'), kt_str('REAPER_LOG'))
@@ -97,7 +82,6 @@ v4 = re.search(r'TC_PRIO_V4\s*=\s*(\d+)\.\.(\d+)', fp_text); v6 = re.search(r'TC
 same('V4', [re.search(r'^V4LO=(\d+)', reaper, re.M).group(1), re.search(r'V4HI=(\d+)', reaper).group(1)], list(v4.groups()) if v4 else None)
 same('V6', [re.search(r'^V6LO=(\d+)', reaper, re.M).group(1), re.search(r'V6HI=(\d+)', reaper).group(1)], list(v6.groups()) if v6 else None)
 
-# 7. ReaperModel (where the app installs the reaper and its stub, and the update marker) must be the places the reaper script watches and removes
 rm_text = (kt / 'ReaperModel.kt').read_text()
 def rm_const(name): m = re.search(r'const val ' + name + r'\s*=\s*"([^"]*)"', rm_text); return m.group(1) if m else None
 base = kt_str('BASE_DIR') or (re.search(r'const val BASE_DIR\s*=\s*"([^"]*)"', fp_text) or [None, None])[1]
@@ -113,7 +97,6 @@ if 'ReaperModel.updatingMarkerCommand()' not in (kt / 'ApkUpdater.kt').read_text
 if 'Reaper.ensureCurrent' not in (kt / 'HostService.kt').read_text():
     problems.append('HostService.kt must call Reaper.ensureCurrent (install and refresh of the reaper)')
 
-# 8. plugin snapshot: the app writes the files the reaper reads; limits agree
 same('ReaperModel.SNAP_PATH', (rm_const('SNAP_PATH') or '').replace('$DIR', (rm_const('DIR') or '').replace('$BASE_DIR', base or '')), f"{rd}/plugins.snap" if 'plugins.snap' in reaper else None)
 same('ReaperModel.MANIFEST_PATH', (rm_const('MANIFEST_PATH') or '').replace('$DIR', (rm_const('DIR') or '').replace('$BASE_DIR', base or '')), f"{rd}/plugins.manifest" if 'plugins.manifest' in reaper else None)
 snap_kt = (kt / 'PluginSnapshot.kt').read_text()

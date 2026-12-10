@@ -1,9 +1,7 @@
 #!/usr/bin/env node
-// "Turn off and stop" (web-src/plugin-disable-ui.js), the page function pluginTurnOff run against scripted stubs, and the host route's keep branch (source order).
 'use strict';
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const sweepUi = require('../app/src/main/web-src/plugin-sweep-ui.js'), undoUi = require('../app/src/main/web-src/plugin-undo-ui.js');
-// plugin-disable-ui.js uses the helpers of the other two modules as page globals (one script scope in index.html): load it the same way, with them as parameters.
 const deps = Object.assign({}, sweepUi, undoUi), depKeys = Object.keys(deps);
 const dmod = { exports: {} };
 new Function('module', ...depKeys, fs.readFileSync(path.join(__dirname, '../app/src/main/web-src/plugin-disable-ui.js'), 'utf8'))(dmod, ...depKeys.map((k) => deps[k]));
@@ -19,7 +17,6 @@ const mkInfo = (o) => Object.assign({ rootOk: true, items: [], uploads: [], effe
   sweep: { rootOk: true, candidates: [], notStopped: [], notes: [], found: 0, overCap: false, complete: true, sweepHash: '' }, undo: { items: [], notUndone: [], hash: '' } }, o || {});
 const withSweep = (c, h) => ({ sweep: { rootOk: true, candidates: c, notStopped: [], notes: [], found: c.length, overCap: false, complete: true, sweepHash: h } });
 
-// ---- the pure helpers
 const sw0 = sweepUi.sweepNorm(mkInfo()), un0 = undoUi.undoNorm(mkInfo()), unF = undoUi.undoNorm(mkInfo({ undo: UNDO }));
 test('dialog: stop mode lists commands, says the file stays and the data stays unless the commands remove it, offers \"Turn off only\"', () => {
   const d = ui.disableDialog('A.js', { commands: ['pkill -f beat'], check: 'pgrep -f beat' }, sw0, un0, 'stop', false);
@@ -70,7 +67,6 @@ test('toast: claims \"stopped\" only when the host reported a successful stop', 
   assert.ok(ui.disableToast('A.js', { ok: true, stop: { success: true } }, unF).includes('stopped what it started (2 items no longer in the system)'));
 });
 
-// ---- the real page function
 const a = page.indexOf('async function pluginTurnOff(p){'), b = page.indexOf('\n}\n', a);
 assert.ok(a > 0 && b > a);
 const src = page.slice(a, b + 3);
@@ -154,7 +150,6 @@ test('page: the toggle handler turns OFF through pluginTurnOff and falls back to
   assert.ok(t.indexOf('pluginTurnOff(p)') < t.indexOf("api('/api/plugins/toggle'"));
 });
 
-// ---- the host route: the keep branch (source order; the Kotlin is compiled by the Android build only)
 test('host: keep is validated, switches off only AFTER a failed stop returned, and never reaches the file delete or the erase', () => {
   const iKeep = kt.indexOf('val keep = req.optBoolean("keep", false)'), iVal = kt.indexOf('if (keep && (!wantStop || skipStop || req.optBoolean("erase", false))) throw');
   const iFail = kt.indexOf('if (!report.success) return@run json(St.OK, JSONObject().put("ok", false).put("kept", true)');

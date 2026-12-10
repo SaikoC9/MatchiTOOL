@@ -12,8 +12,6 @@ import (
 	"time"
 )
 
-// Helpers that are disposable: a plugin script starts them for one short job. One that has run longer than helper-max and used a
-// quarter of that time as CPU is stuck (the `tr` on /proc/PID/cmdline). `sleep` is not in the list: it uses no CPU.
 var helpers = map[string]bool{"tr": true, "du": true, "grep": true, "cat": true, "awk": true, "cut": true, "find": true}
 
 type cfg struct {
@@ -24,14 +22,14 @@ type cfg struct {
 	budgets      map[string]float64 // percent of ONE core (800 = all 8 cores)
 	defBudget    float64
 	helperMax    time.Duration
-	throttleAt   int    // consecutive rounds over budget before throttling
-	escalateAt   int    // consecutive rounds over budget before freeze/kill
-	calmAt       int    // consecutive rounds under budget before release
-	action       string // throttle | freeze | kill  (the strongest action allowed)
+	throttleAt   int
+	escalateAt   int
+	calmAt       int
+	action       string
 	freezeRounds int
-	runawayPct   float64         // untagged processes: percent of ONE core (summed per program name) that counts as runaway, 0 = off
-	runawayAt    int             // consecutive sweeps at or over runawayPct before the process is killed
-	protect      map[string]bool // exact program names that are never killed as runaway
+	runawayPct   float64
+	runawayAt    int
+	protect      map[string]bool
 	cg           cgHost
 	cgOn         bool
 }
@@ -56,7 +54,6 @@ type action struct {
 	Why    string `json:"why"`
 }
 
-// otherRow is a busy process that carries no plugin tag. othersMin is the share of one core that makes it worth listing.
 type otherRow struct {
 	PID   int     `json:"pid"`
 	Comm  string  `json:"comm"`
@@ -95,10 +92,10 @@ type report struct {
 type watcher struct {
 	c       cfg
 	prev    map[key]uint64
-	tags    map[key]string  // tag of every process seen in the last sweep (own tag, or the one inherited from a tagged ancestor)
-	own     map[key]tagMemo // what reading the environ of a process gave; see tagFor
+	tags    map[key]string
+	own     map[key]tagMemo
 	plugins map[string]*plugState
-	runaway map[string]int // consecutive sweeps each untagged program name has been over the runaway limit
+	runaway map[string]int
 	actions []action
 	last    time.Time
 	now     time.Time // start of the sweep in progress
@@ -126,17 +123,11 @@ type usage struct {
 	procs []procInfo
 }
 
-// tagMemo is what the last read of one process's environ gave. A found tag never changes and is kept. "No tag" is NOT final: at boot
-// a process can be seen before its environment is complete (between fork and exec), or the read can time out while the phone is busy
-// starting everything. Remembering that forever left plugins started by boot.sh invisible until the guard was switched off and on
-// (which emptied the memory). So an empty answer is asked again: every sweep while the process is young, every 10th sweep later.
 type tagMemo struct {
 	tag string
 	at  time.Time
 }
 
-// Time based, so the cost does not grow when the sweep is every second: a process younger than youngSecs is asked again after youngRetry
-// (or at the next sweep when sweeps are further apart), an older one without a tag after oldRetrySecs.
 const (
 	youngSecs    = 300
 	youngRetry   = 5 * time.Second
@@ -193,8 +184,6 @@ func (w *watcher) round(now time.Time) report {
 		cur[k] = p.Ticks
 	}
 	w.own = own
-	// A process that carries no tag of its own (its environment was cleared, e.g. by su or env -i) still belongs to the plugin whose
-	// tagged process started it. Parents are looked up through the pid table, up to 6 steps.
 	for i := range procs {
 		p := &procs[i]
 		k := key{p.PID, p.Start}
@@ -222,7 +211,6 @@ func (w *watcher) round(now time.Time) report {
 			continue
 		}
 		if tag == "" {
-			// Not a plugin process (or one the guard cannot attribute): still reported when it is busy, so nothing can hide from the table.
 			if pv, seen := w.prev[k]; seen && !baseline && secs > 0 && p.Ticks >= pv {
 				pct := float64(p.Ticks-pv) / (secs * clkTck) * 100
 				free = append(free, freeProc{*p, pct})
@@ -247,7 +235,6 @@ func (w *watcher) round(now time.Time) report {
 	}
 	w.prev = cur
 
-	// 1. stuck helpers that belong to a plugin (tagged, or a parent within 6 steps is tagged)
 	for i := range procs {
 		p := &procs[i]
 		if !stuckHelper(*p, up, w.c.helperMax) || !w.owned(p, byPID, 6) {
@@ -268,7 +255,7 @@ func (w *watcher) round(now time.Time) report {
 	for n := range agg {
 		names = append(names, n)
 	}
-	for n, ps := range w.plugins { // a plugin that went quiet is still handled (thaw, release)
+	for n, ps := range w.plugins {
 		if _, ok := agg[n]; !ok && ps.state != "ok" {
 			names = append(names, n)
 		}
@@ -300,13 +287,11 @@ func (w *watcher) round(now time.Time) report {
 		Procs: len(procs), Plugins: rows, Others: busy, Actions: append([]action{}, w.actions...)}
 }
 
-// freeProc is an untagged process and the share of one core it used since the last sweep.
 type freeProc struct {
 	p   procInfo
 	pct float64
 }
 
-// Programs (and name prefixes) that are never killed as runaway: the system, the radio, the network, root itself and MatchiTOOL.
 var protectedNames = map[string]bool{
 	"init": true, "zygote": true, "zygote64": true, "system_server": true, "surfaceflinger": true, "servicemanager": true,
 	"hwservicemanager": true, "vndservicemanager": true, "vold": true, "netd": true, "adbd": true, "logd": true, "ueventd": true,
@@ -328,9 +313,6 @@ func protectedName(c cfg, comm string) bool {
 	return false
 }
 
-// judgeRunaway kills a program that keeps the CPU busy without belonging to a plugin: the share of ONE core is summed over every
-// process with the same name, so a spinner that moves to another core, forks, or comes back under a new PID still adds up. It must be
-// at or over the limit for runawayAt sweeps in a row. Only the members that use 10 % or more are killed, one by one (PID + start time).
 func (w *watcher) judgeRunaway(free []freeProc) {
 	if w.c.runawayPct <= 0 {
 		return
@@ -417,7 +399,7 @@ func (w *watcher) judge(name string, ps *plugState, u *usage, pct float64) {
 			w.throttle(name, ps, u, fmt.Sprintf("%d%% CPU, budget %d%% for %d rounds", int(pct), int(w.budget(name)), ps.strikes))
 		}
 	case "throttled":
-		w.throttle(name, ps, u, "") // new processes of a throttled plugin get the same treatment
+		w.throttle(name, ps, u, "")
 		if ps.calm >= w.c.calmAt {
 			w.release(name, ps, u)
 			return
@@ -568,8 +550,6 @@ func cmdWatch(args []string) int {
 	return 0
 }
 
-// roundsFor turns a wait in seconds into a number of sweeps (never fewer than min): at a 1 s sweep a 2-second burst must not count as
-// "over budget for 2 rounds", so the limits stay about the same in real time (20 s to slow a plugin, 60 s to escalate, 20 s to release).
 func roundsFor(secs, interval, min int) int {
 	n := (secs + interval - 1) / interval
 	if n < min {

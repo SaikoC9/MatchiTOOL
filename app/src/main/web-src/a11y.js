@@ -1,5 +1,3 @@
-/* Accessibility pass: gives form controls, dialogs, toasts and icon-only buttons the names and roles a screen reader needs. It runs once and again
-   (debounced) when the page changes, because plugins build their own UI. It only adds missing attributes and never changes what is shown. */
 (function(){
   function txt(n){return (n&&n.textContent||'').replace(/\s+/g,' ').trim().slice(0,80)}
   function nameFor(el){
@@ -24,9 +22,6 @@
   try{new MutationObserver(later).observe(document.body,{childList:true,subtree:true})}catch(_){}
 })();
 
-/* Accessibility pass 2: dialog focus, Escape, keyboard for click-only elements, live regions and tab semantics.
-   Like pass 1 it only adds behaviour and attributes; what is shown does not change. Dialogs it knows: the page's own popups (.card.pop.open,
-   closed with closePop()) and plugin modals (.modal-bg.show, closed through their own .mclose button). */
 (function(){
   var FOCUSABLE='a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex="-1"])';
   var opener=null,lastTop=null,lastOutside=null;
@@ -45,12 +40,10 @@
     var top=topDialog();
     if(top===lastTop)return;
     var bg=document.getElementById('popbg');if(bg)bg.setAttribute('aria-hidden','true');
-    /* the button that opened the dialog: the last element focused while no dialog was open (a popup may move focus itself before this runs) */
     if(top&&!lastTop){opener=lastOutside&&document.contains(lastOutside)?lastOutside:null}
     if(top){
       if(top.classList.contains('pop')){top.setAttribute('role','dialog');top.setAttribute('aria-modal','true');nameCard(top)}
       if(!top.hasAttribute('tabindex'))top.setAttribute('tabindex','-1');
-      /* keep focus where the person already is when it is inside the dialog (the terminal focuses its own input) */
       if(!top.contains(document.activeElement)){
         var f=focusables(top).filter(function(e){return !e.classList.contains('popx')&&!e.classList.contains('mclose')});
         (f[0]||top).focus({preventScroll:true});
@@ -75,7 +68,6 @@
       else if(!e.shiftKey&&a===last){e.preventDefault();first.focus()}
       return;
     }
-    /* Enter / Space on a click-only element that pass 2 made a button */
     var t=e.target;
     if((e.key==='Enter'||e.key===' ')&&t&&t.getAttribute&&t.getAttribute('data-a11y-kb')==='1'){e.preventDefault();t.click()}
   },true);

@@ -43,4 +43,20 @@ class DoctorTest {
         assertTrue(Doctor.notRun("not installed").startsWith("matchi-doctor did not run"))
         assertNotNull(Doctor.BINARY)
     }
+
+    @Test fun userCommandSkipsRootAndModem() {
+        val c = Doctor.command(dir, mapOf("curl" to h1), Doctor.USER_SKIP)!!
+        assertEquals("exec '$dir/matchi-doctor' -files '$dir' -tls example.com:443 -skip root,at -hash curl=$h1 </dev/null", c)
+        assertNull(Doctor.command(dir, mapOf("curl" to h1), "root;id"))
+    }
+
+    @Test fun userChecksAreMarkedAndOrdered() {
+        assertEquals("skip", Doctor.userRoot().status)
+        assertEquals("ok", Doctor.userModem(true, "OK").status)
+        val bad = Doctor.userModem(false, "")
+        assertEquals("fail", bad.status)
+        assertEquals("no answer", bad.detail)
+        assertTrue(Doctor.rank("root") < Doctor.rank("selinux"))
+        assertTrue(Doctor.rank("router") < Doctor.rank("at") && Doctor.rank("at") < Doctor.rank("binaries"))
+    }
 }

@@ -23,12 +23,6 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 
-/*
- * Ktor routes (1.5.0 step 5). One module: the guard, the page, login, the APK upload, then one handler for every other /api path.
- * That handler reads the body, runs the WebRoutes*.kt groups on Dispatchers.IO (root shell, router and modem calls block; never on a Netty thread)
- * and writes the Reply. A route refuses by throwing IllegalArgumentException (the guard answers 400). Root routes use rootGate(s).
- */
-
 internal fun Application.matchiModule(web: WebServer, env: GuardEnv) {
     install(MatchiGuard) { this.env = env }
     routing {
@@ -36,7 +30,6 @@ internal fun Application.matchiModule(web: WebServer, env: GuardEnv) {
         get("/index.html") { call.respondPage(web) }
         loginRoutes(web)
         updateStageRoute(web)
-        // Every other /api path. Method and path are decided by the groups, in the same order as before; an unknown path is the JSON 404.
         route("/api/{path...}") {
             handle {
                 val raw = if ((call.request.headers[HttpHeaders.ContentLength]?.trim()?.toLongOrNull() ?: 0L) > 0L) call.receive<ByteArray>() else ByteArray(0)
@@ -48,7 +41,6 @@ internal fun Application.matchiModule(web: WebServer, env: GuardEnv) {
     }
 }
 
-/** The page: ETag (reload = 304), gzipped once in WebServer, Cache-Control no-cache comes from the guard. */
 internal suspend fun ApplicationCall.respondPage(web: WebServer) {
     val h = response.headers
     h.append(HttpHeaders.ETag, web.pageTag)
@@ -60,13 +52,10 @@ internal suspend fun ApplicationCall.respondPage(web: WebServer) {
     respondBytes(if (useGz) gz!! else web.pageBytes, ContentType.Text.Html.withCharset(Charsets.UTF_8), HttpStatusCode.OK)
 }
 
-/** The client address (socket address; never a forwarded header). */
 internal fun ApplicationCall.clientIp(): String = attributes[GuardEnvKey].clientIp(this)
 
-/** The session token of this call (set by the guard from the cookie + x-token header). */
 internal fun ApplicationCall.sessionToken(): String? = attributes.getOrNull(SessionTokenKey)
 
-/** A small JSON body (login). A missing Content-Length is an empty body. Decoded as UTF-8 whatever the Content-Type says. */
 internal suspend fun ApplicationCall.jsonBody(max: Int): JSONObject {
     val len = request.headers[HttpHeaders.ContentLength]?.trim()?.toLongOrNull() ?: 0L
     if (len > max) throw IllegalArgumentException("request body too large")
@@ -75,10 +64,6 @@ internal suspend fun ApplicationCall.jsonBody(max: Int): JSONObject {
     return JSONObject(if (text.isEmpty()) "{}" else text)
 }
 
-/**
- * APK upload (multipart field "apk"). The guard does not size-limit this path (GUARD_UPLOAD_PATHS); the cap is here: Content-Length first, then the bytes counted
- * while they are written to a temp file. One upload at a time, free space checked, then ApkUpdater checks size, package and signature.
- */
 private fun io.ktor.server.routing.Route.updateStageRoute(web: WebServer) = post("/api/update/stage") {
     if (call.denyRoot()) return@post
     val len = call.request.headers[HttpHeaders.ContentLength]?.toLongOrNull() ?: -1L

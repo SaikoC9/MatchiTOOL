@@ -1,5 +1,4 @@
 // Runs the page's redaction function (between REDACT-BEGIN / REDACT-END in index.html) on the same cases as
-// RedactorTest.kt, so the browser copy of the rules cannot drift from the Kotlin one.
 const fs = require('fs'), path = require('path');
 const html = fs.readFileSync(path.join(__dirname, '..', 'app/src/main/assets/web/index.html'), 'utf8');
 const a = html.indexOf('/* REDACT-BEGIN'), b = html.indexOf('/* REDACT-END */');
@@ -16,7 +15,6 @@ eq('x-token: [REDACTED]', r('x-token: abcdef1234567890'), 'x-token');
 eq('Authorization: [REDACTED]', r('Authorization: Bearer abcdef1234567890'), 'authorization');
 eq('GET /api?token=[REDACTED]&x=1', r('GET /api?token=abc123def&x=1'), 'query token');
 eq('cookie=[REDACTED]', r('cookie="a b c"'), 'cookie');
-// Network tools plan, rule 9: same cases as RedactorTest.routerReplyPasswords
 eq('{"Password":[REDACTED],"PasswordShow":[REDACTED],"SSID":"home"}', r('{"Password":"MyWifiPass123","PasswordShow":"MyWifiPass123","SSID":"home"}'), 'router reply json');
 eq('goformId=APN_PROC_EX&apn_ppp_passwd=[REDACTED]&apn_wan_apn=internet', r('goformId=APN_PROC_EX&apn_ppp_passwd=secret1&apn_wan_apn=internet'), 'apn form');
 eq('ppp_passwd: [REDACTED]', r('ppp_passwd: abc'), 'ppp_passwd');

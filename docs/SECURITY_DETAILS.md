@@ -105,7 +105,7 @@ The updater (upload or https link, max 120 MB, redirects stay https) accepts an 
 
 - **IMEI rewrite:** `AT+SPIMEI`, re-applied at boot. Restricted or illegal in some countries. Use only on your own device, where allowed.
 - **Logs** may contain device and network data. Exports can hide private data (SMS text, numbers, IMEI / ICCID, passwords, tokens). Keep exports private.
-- **Not done:** allowlist or "pause console" switch for hotspot clients; host-enforced permissions for trusted plugins; visibility into what a plugin did outside command text.
+- **Not done:** visibility into what a plugin did outside command text.
 
 ## Report a problem
 

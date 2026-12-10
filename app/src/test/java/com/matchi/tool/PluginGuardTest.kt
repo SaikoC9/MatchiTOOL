@@ -64,7 +64,6 @@ class PluginScanTest {
         assertEquals("warn", r.risk)
         assertEquals("ok", scanPlugin(src, listOf("evil.example.org")).risk)
         assertEquals("ok", scanPlugin("fetch('https://raw.githubusercontent.com/o/r/main/x.js')", emptyList()).risk)
-        // not on the default list any more: a plugin that names it is warned until the person allows it
         assertEquals("warn", scanPlugin("fetch('https://api.ipify.org')", emptyList()).risk)
         assertEquals("ok", scanPlugin("xmlns='http://www.w3.org/2000/svg'", emptyList()).risk)
     }

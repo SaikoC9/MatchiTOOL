@@ -1,29 +1,19 @@
-/* memclean-core.js: the logic of the Memory Cleaner tool, with no DOM and no network (scripts/test_memclean.js runs this file as it is).
- *   scanScript()          one root shell script: memory numbers, the foreground / home / keyboard app, every process with its RSS, the user-installed packages.
- *   parseScan(text)       its output -> {mem, top, home, ime, running: Map(pkg -> kB), user: [pkg]}
- *   candidates(scan)      the apps that may be offered for stopping: user-installed, running now, and not protected, biggest first.
- *   stopScript(pkgs, o)   the root script that stops the chosen apps, then (optionally) releases cached memory. Package names are checked here again.
- *   parseResult(text)     its output -> {beforeKb, afterKb, stopped}
- * Only apps the user installed (pm list packages -3) are ever offered. System packages are never touched. */
 (() => {
   'use strict';
 
   const PKG_RX = /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$/;
 
-  // Never offered, whatever the scan says: this app itself, and the apps that carry the router's connection (tunnels, proxies, root managers).
   const KEEP_EXACT = new Set(['com.matchi.tool']);
   const KEEP_PART = /easytier|mihomo|clash|v2ray|xray|sing-?box|wireguard|openvpn|tailscale|zerotier|magisk|apatch|kernelsu|ksu|sukisu|shizuku|termux/i;
 
   const kb = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.round(n) : 0; };
 
-  // "com.foo/.Main", "com.foo/com.foo.Main", "ComponentInfo{com.foo/...}" or a bare "com.foo" -> "com.foo". "", "null" -> ''.
   function pkgOf(s) {
     const t = String(s == null ? '' : s).trim();
     if (!t || t === 'null') return '';
     const m = t.match(/([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+)(?:\/|$|\})/);
     return m ? m[1] : '';
   }
-  // The package of the app on screen. `dumpsys activity top` says "ACTIVITY com.foo/.Main ..."; mCurrentFocus is the fallback ("Window{x u0 com.foo/com.foo.Main}").
   function topPkg(activityLine, focusLine) {
     const a = String(activityLine || '').match(/ACTIVITY\s+([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+)\//);
     if (a) return a[1];
@@ -87,7 +77,6 @@
     return list.sort((a, b) => b.kb - a.kb || (a.pkg < b.pkg ? -1 : 1));
   }
 
-  // opts.release: also sync, drop the page cache and compact memory. Nothing outside the stopped apps is changed permanently (no sysctl is written to stay).
   function stopScript(pkgs, opts) {
     const list = [...new Set((pkgs || []).filter((p) => PKG_RX.test(p) && !KEEP_EXACT.has(p)))];
     const o = opts || {};

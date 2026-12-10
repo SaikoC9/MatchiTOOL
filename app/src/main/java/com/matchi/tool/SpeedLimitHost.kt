@@ -5,18 +5,12 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 
-/**
- * The root side of the per-device speed limit: runs the scripts [SpeedLimit] builds, reads the result back, and keeps the saved
- * limits in [Prefs]. One lock covers every change, so the routes and the loop never write at the same time.
- * Blocking: worker or request thread only. See docs/LIMIT_SPEED.md.
- */
 object SpeedLimitHost {
     private val lock = Any()
     private const val READ_MS = 15_000L
     private const val WRITE_MS = 30_000L
 
     class Outcome(val ok: Boolean, val message: String, val v6Note: String = "")
-    /** One saved limit as the page shows it. [active] is null when the phone state could not be read or the device has no address yet. */
     class Row(val mac: String, val down: Int?, val up: Int?, val ip: String?, val online: Boolean, val active: Boolean?)
     class View(val rows: List<Row>, val lanUp: Boolean, val rootBusy: Boolean, val note: String)
 
@@ -41,7 +35,6 @@ object SpeedLimitHost {
         }
     }
 
-    /** Sets or clears one device's limit. [ipRaw] is only a check: the address comes from the phone's neighbour table. */
     fun set(ctx: Context, macRaw: String?, ipRaw: String?, limit: SpeedLimit.Limit): Outcome =
         synchronized(lock) { setLocked(ctx, macRaw, ipRaw, limit) }
 
@@ -58,7 +51,7 @@ object SpeedLimitHost {
         val list = stored(ctx)
         val old = list.firstOrNull { it.mac == mac }
         val oldOctet = SpeedLimit.octetOf(old?.ip)
-        if (oldOctet != null && oldOctet != octet) runScript(ctx, SpeedLimit.removeScript(listOf(oldOctet)))   // the device moved: drop what it left behind
+        if (oldOctet != null && oldOctet != octet) runScript(ctx, SpeedLimit.removeScript(listOf(oldOctet)))
         if (limit.none) {
             val out = runScript(ctx, SpeedLimit.removeScript(listOf(octet)))
             if (!out.ok) return out
@@ -85,7 +78,6 @@ object SpeedLimitHost {
         return Outcome(true, "ok")
     }
 
-    /** Brings the phone in line with the saved limits (missing rules, moved devices). Returns what it did, for the log; null when nothing was saved. */
     fun reconcile(ctx: Context): String? = synchronized(lock) {
         val list = stored(ctx)
         if (list.isEmpty()) return@synchronized null
@@ -110,7 +102,6 @@ object SpeedLimitHost {
         text
     }
 
-    /** What the Devices tab shows: the saved limits, whether each is really on the phone, after one reconcile. */
     fun view(ctx: Context): View {
         reconcile(ctx)
         val list = stored(ctx)
@@ -132,11 +123,6 @@ object SpeedLimitHost {
     }
 }
 
-/**
- * Keeps the saved limits on the phone. The rules are lost on a reboot and when the hotspot or USB tether restarts, so while any
- * limit is saved this looks every 30 s (one short root read) and puts back what is missing. With no saved limit it does not run
- * and asks for no root. Started with the host (so after a boot too) and when a limit is set.
- */
 object SpeedLimitLoop {
     private const val EVERY_S = 30L
     private var pool: ScheduledExecutorService? = null
@@ -153,6 +139,7 @@ object SpeedLimitLoop {
     private fun tick(app: Context) {
         try {
             if (SpeedLimitHost.stored(app).isEmpty()) { stop(); return }
+            if (RootShell.inMatchiUserMode()) return
             SpeedLimitHost.reconcile(app)
         } catch (e: Exception) { Quiet.note("SpeedLimitLoop.tick", e) }
     }

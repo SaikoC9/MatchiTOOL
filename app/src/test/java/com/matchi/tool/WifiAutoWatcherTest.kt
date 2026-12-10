@@ -5,7 +5,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The rules R1-R7, run through the watcher with a fake router and a fake clock (3 s poll, like the real loop). Wi-Fi off needs 15 s of ACTIVE in a row, Wi-Fi on needs 5 s of IDLE. */
 class WifiAutoWatcherTest {
     private class Fake : WifiAutoPort {
         var now = 0L
@@ -19,7 +18,7 @@ class WifiAutoWatcherTest {
         var onCalls = 0
         var failRescue = false
         var rescueCalls = 0
-        var lagUntil = 0L          // after turning Wi-Fi off, the read-back still says "on" until this time
+        var lagUntil = 0L
         val logs = ArrayList<String>()
         override fun link() = link
         override fun wifiOn(): Boolean? = if (now < lagUntil) true else wifi
@@ -37,14 +36,13 @@ class WifiAutoWatcherTest {
         var enabled = true
         /** Runs [seconds] of 3 s ticks. */
         fun run(seconds: Int) { var s = 0; while (s < seconds) { port.now += 3_000; bootMs += 3_000; w.tick(port.now, bootMs, enabled); s += 3 } }
-        /** The app (or the router) restarts: a fresh watcher, the state file and Wi-Fi stay as they are. */
         fun restart(newBootMs: Long? = null) { w = WifiAutoWatcher(port); if (newBootMs != null) bootMs = newBootMs }
     }
 
     // R1
     @Test fun r1_tetheringActiveTurnsWifiOffAfterDebounce() {
         val r = Run(); r.port.link = TetherLink.ACTIVE
-        r.run(12); assertEquals(true, r.port.wifi); assertFalse(r.port.state)  // 12 s is not enough (15 s in a row are needed)
+        r.run(12); assertEquals(true, r.port.wifi); assertFalse(r.port.state)
         r.run(6)
         assertEquals(false, r.port.wifi); assertTrue(r.port.state)
     }
@@ -55,7 +53,6 @@ class WifiAutoWatcherTest {
     }
 
     @Test fun r1_flappingLinkNeverTurnsWifiOff() {
-        // the 2026-11-19 21:07 log: ACTIVE for 7-9 s, IDLE for 3-4 s, over and over, while the PC side was stuck
         val r = Run()
         repeat(6) { r.port.link = TetherLink.ACTIVE; r.run(9); r.port.link = TetherLink.IDLE; r.run(3) }
         assertEquals(true, r.port.wifi); assertEquals(0, r.port.offCalls); assertFalse(r.port.state)
@@ -211,7 +208,7 @@ class WifiAutoWatcherTest {
         r.port.link = TetherLink.ACTIVE; r.run(3)
         assertEquals(0, r.port.offCalls)                                         // the row restarted
         r.run(12)
-        assertEquals(0, r.port.offCalls)                                         // 21 s after the first look, but only 12 s of the new row
+        assertEquals(0, r.port.offCalls)
         r.run(3)
         assertEquals(1, r.port.offCalls)
     }
@@ -235,17 +232,16 @@ class WifiAutoWatcherTest {
 
     @Test fun failedTurnOnKeepsTheStateFileSoItIsTriedAgain() {
         val r = Run(); r.port.link = TetherLink.ACTIVE; r.run(18)
-        r.port.failOn = true; r.port.link = TetherLink.IDLE; r.run(30)          // 15 s settle pause, then 5 s idle row, then the failed try
+        r.port.failOn = true; r.port.link = TetherLink.IDLE; r.run(30)
         assertEquals(WifiAutoWatcher.ATTEMPTS, r.port.onCalls)
         assertTrue(r.port.state); assertEquals(false, r.port.wifi)
         r.port.failOn = false; r.run(60)
         assertEquals(true, r.port.wifi); assertFalse(r.port.state)
     }
 
-    // Root fallback: the router API cannot be read while the link is IDLE and we hold the state file (seen after a boot with the data link out)
     @Test fun rescue_unreadableRouterAfterTheWaitStartsTheRootFallback() {
         val r = Run(); r.port.state = true; r.port.wifi = null; r.port.link = TetherLink.IDLE
-        r.run(21); assertEquals(0, r.port.rescueCalls)                           // 18 s of unreadable so far, 20 s are needed
+        r.run(21); assertEquals(0, r.port.rescueCalls)
         r.run(3)
         assertEquals(1, r.port.rescueCalls); assertEquals(true, r.port.wifi); assertFalse(r.port.state)
         r.run(60); assertEquals(1, r.port.rescueCalls)                           // done: nothing left to undo
@@ -253,7 +249,7 @@ class WifiAutoWatcherTest {
 
     @Test fun rescue_notDuringTheBootWait() {
         val r = Run(bootMs = 0L); r.port.state = true; r.port.wifi = null; r.port.link = TetherLink.IDLE
-        r.run(60); assertEquals(0, r.port.rescueCalls)                           // the 45 s boot wait, then 15 s of unreadable
+        r.run(60); assertEquals(0, r.port.rescueCalls)
         r.run(9); assertEquals(1, r.port.rescueCalls)
     }
 
@@ -294,7 +290,7 @@ class WifiAutoWatcherTest {
     @Test fun rescue_failedIsTriedAtMostThreeTimesAndKeepsTheStateFile() {
         val r = Run(); r.port.failRescue = true; r.port.state = true; r.port.wifi = null; r.port.link = TetherLink.IDLE
         r.run(600)
-        assertEquals(WifiAutoRules.MAX_RESCUES, r.port.rescueCalls)              // 24 s, 75 s, 126 s (30 s pause + 20 s unreadable between tries)
+        assertEquals(WifiAutoRules.MAX_RESCUES, r.port.rescueCalls)
         assertTrue(r.port.state); assertTrue(r.port.logs.size >= WifiAutoRules.MAX_RESCUES)
     }
 

@@ -4,9 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
-import java.io.File
 
-/** One snapshot for the home screen's Live signal card. Null numbers mean "not available". */
 data class SignalInfo(
     val rootOk: Boolean,
     val bars: Int,
@@ -22,10 +20,6 @@ data class SignalInfo(
     val note: String            // short explanation when data is missing
 )
 
-/**
- * Reads the same sources the web "Live Status" tool uses, in ONE root call: modem AT commands
- * (sendat) and Android telephony. The router web API is not needed. Battery comes from Android directly.
- */
 object LiveSignal {
     private val ACT = mapOf(
         "0" to "2G", "1" to "2G", "2" to "3G", "3" to "2G EDGE", "4" to "3G HSDPA", "5" to "3G HSUPA",
@@ -36,6 +30,7 @@ object LiveSignal {
         "0" to "Not registered", "1" to "Registered (home)", "2" to "Searching",
         "3" to "Denied", "4" to "Unknown", "5" to "Registered (roaming)"
     )
+    private val AT_CMDS = listOf("AT+COPS?", "AT+CESQ", "AT+CEREG?", "AT+C5GREG?")
 
     fun batteryPercent(ctx: Context): Int? {
         val i: Intent = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return null
@@ -49,56 +44,37 @@ object LiveSignal {
         return if (v in lo..hi) v else null
     }
 
-    private fun section(text: String, name: String): String {
-        val start = text.indexOf("##$name")
-        if (start < 0) return ""
-        val from = text.indexOf('\n', start).let { if (it < 0) text.length else it + 1 }
-        val next = text.indexOf("##", from)
-        return text.substring(from, if (next < 0) text.length else next)
+    private fun telephony(ctx: Context): String {
+        if (RootShell.inMatchiUserMode()) return ""
+        val r = RootShell.run(ctx, "dumpsys telephony.registry 2>/dev/null | grep -E 'mSignalStrength|mServiceState|mCellIdentity|mCellInfo' | head -30", 6_000)
+        return if (r.success) r.content else ""
     }
 
     fun read(ctx: Context): SignalInfo {
         val battery = batteryPercent(ctx)
-        val sendat = File(ctx.filesDir, "sendat").absolutePath
-        BinaryCheck.problem(ctx, "sendat")?.let { why -> return SignalInfo(false, 0, null, "", "", "", "", "", null, null, battery, why) }
-        val script = listOf(
-            "echo '##ID'; id -u",
-            "echo '##COPS'; \"$sendat\" -n 0 -c 'AT+COPS?' 2>/dev/null",
-            "echo '##CESQ'; \"$sendat\" -n 0 -c 'AT+CESQ' 2>/dev/null",
-            "echo '##CEREG'; \"$sendat\" -n 0 -c 'AT+CEREG?' 2>/dev/null",
-            "echo '##TELE'; dumpsys telephony.registry 2>/dev/null | grep -E 'mSignalStrength|mServiceState|mCellIdentity|mCellInfo' | head -30",
-            "echo '##END'"
-        ).joinToString("\n")
+        val b = AtRun.batch(ctx, AT_CMDS, 0, 14_000)
+        val at = b.texts ?: return SignalInfo(false, 0, null, "", "", "", "", "", null, null, battery, b.note)
+        return build(at[0], at[1], at[2], at[3], telephony(ctx), battery)
+    }
 
-        val r = RootShell.run(ctx, script, 14_000)
-        val out = r.content
-        val rootOk = section(out, "ID").trim().lines().firstOrNull()?.trim() == "0"
-        if (!rootOk) {
-            return SignalInfo(false, 0, null, "", "", "", "", "", null, null, battery,
-                "Root access is needed to read the modem")
-        }
-
-        val cops = section(out, "COPS")
-        val cesq = section(out, "CESQ")
-        val cereg = section(out, "CEREG")
-        val tele = section(out, "TELE")
-
+    private fun build(cops: String, cesq: String, cereg: String, c5greg: String, tele: String, battery: Int?): SignalInfo {
         val copsM = Regex("""\+COPS:\s*\d+,\d+,"([^"]*)",(\d+)""").find(cops)
         val plmn = copsM?.groupValues?.get(1)
         val act = copsM?.groupValues?.get(2)?.let { ACT[it] }
-        val regStat = Regex("""\+CEREG:\s*\d+,(\d)""").find(cereg)?.groupValues?.get(1)
+        val eRegStat = Regex("""\+CEREG:\s*\d+,(\d)""").find(cereg)?.groupValues?.get(1)
+        val nRegStat = Regex("""\+C5GREG:\s*\d+,(\d)""").find(c5greg)?.groupValues?.get(1)
+        val regStat = if (nRegStat == "1" || nRegStat == "5") nRegStat else eRegStat ?: nRegStat
 
-        val cesqM = Regex("""\+CESQ:\s*(\d+),(\d+),(\d+),(\d+),(\d+),(\d+)""").find(cesq)
-        val cesqRsrq = cesqM?.groupValues?.get(5)?.toIntOrNull()?.takeIf { it <= 34 }?.let { Math.round(-19.5 + 0.5 * it).toInt() }
-        val cesqRsrp = cesqM?.groupValues?.get(6)?.toIntOrNull()?.takeIf { it <= 97 }?.let { -140 + it }
+        val cv = Cesq.parse(cesq)
+        val cesqRsrq = cv?.lteRsrq
+        val cesqRsrp = cv?.lteRsrp
 
-        // Android telephony (out-of-range values such as 2147483647 mean "unavailable")
         val lteRsrp = num("""CellSignalStrengthLte[^\n]*?\brsrp\s*=\s*(-?\d+)""", tele, -140, -40)
         val lteRsrq = num("""CellSignalStrengthLte[^\n]*?\brsrq\s*=\s*(-?\d+)""", tele, -34, 3)
         val lteSnr = num("""CellSignalStrengthLte[^\n]*?\brssnr\s*=\s*(-?\d+)""", tele, -23, 40)
-        val nrRsrp = num("""\bssRsrp\s*=\s*(-?\d+)""", tele, -140, -40)
-        val nrRsrq = num("""\bssRsrq\s*=\s*(-?\d+)""", tele, -43, 20)
-        val nrSinr = num("""\bssSinr\s*=\s*(-?\d+)""", tele, -23, 40)
+        val nrRsrp = num("""\bssRsrp\s*=\s*(-?\d+)""", tele, -140, -40) ?: cv?.nrRsrp
+        val nrRsrq = num("""\bssRsrq\s*=\s*(-?\d+)""", tele, -43, 20) ?: cv?.nrRsrq
+        val nrSinr = num("""\bssSinr\s*=\s*(-?\d+)""", tele, -23, 40) ?: cv?.nrSinr
         val level = num("""CellSignalStrength(?:Nr|Lte)[^\n]*?\blevel\s*=\s*(\d)""", tele, 0, 4)
 
         val hasNr = nrRsrp != null || nrSinr != null

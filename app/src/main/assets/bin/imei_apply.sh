@@ -1,6 +1,3 @@
-# MatchiTOOL IMEI keeper. Run as root. Re-writes the IMEI the user chose whenever the modem reports a different one
-# (the firmware can put the factory IMEI back at boot). Target list: one "<slot> <imei>" per line.
-# WAIT=<n> : wait up to n * 3 seconds for the modem to answer (boot); 0 = do not wait.
 D=/data/local/matchitool
 T=$D/imei_target.txt
 C=$D/imei_tries.txt
@@ -31,7 +28,6 @@ while read -r slot imei rest; do
   echo "slot $slot: $cur -> $imei : $r"
   if echo "$r" | grep -q 'OK'; then
     changed=1
-    # the write was accepted: only FAILED writes count toward the 3-try limit (the firmware may restore the old IMEI at every boot)
     [ -f "$C" ] && { grep -v "^$slot " "$C" > "$C.n" 2>/dev/null; mv -f "$C.n" "$C"; }
   fi
 done < "$T"

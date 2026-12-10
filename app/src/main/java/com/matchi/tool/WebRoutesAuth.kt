@@ -3,22 +3,30 @@ package com.matchi.tool
 import org.json.JSONArray
 import org.json.JSONObject
 
-// Sign-out, console password and network/HTTP security switches.
-// Split out of WebServer.kt (route groups are extension functions; helpers moved with them). Each route function
-// returns null when the path is not one of its own, so WebServer.route() can ask the next group.
-
 internal fun WebServer.routeAuth(s: Req, uri: String): Reply? = when {
     uri == "/api/logout" && s.method == Method.POST -> {
         Sessions.revoke(ctx, sessionToken(s))
-        AghDoor.sweepAsync(ctx)   // the AdGuard Home page door of this session closes with it
+        AghDoor.sweepAsync(ctx)
         json(St.OK, JSONObject().put("ok", true)).also { it.addHeader("Set-Cookie", clearSessionCookieHeader(Tls.active)) }
+    }
+    uri == "/api/terms" && s.method == Method.GET ->
+        TermsGate.accepted(Prefs.terms(ctx)).let { ok ->
+            val o = JSONObject().put("accepted", ok)
+            if (!ok) RootShell.lastGranted?.let { o.put("root", it) }
+            json(St.OK, o)
+        }
+    uri == "/api/terms" && s.method == Method.POST -> run {
+        if (!body(s).optBoolean("accept", false)) return@run json(St.BAD_REQUEST, JSONObject().put("error", "accept must be true"))
+        if (!TermsGate.accepted(Prefs.terms(ctx))) {
+            Prefs.setTerms(ctx, TermsGate.OK)
+            LogCatcher.log("INFO", "WebServer", "Terms accepted from " + (s.remoteIpAddress ?: "?"))
+        }
+        json(St.OK, JSONObject().put("ok", true).put("accepted", true))
     }
     uri == "/api/console/password" && s.method == Method.GET ->
         json(St.OK, JSONObject().put("separate", Prefs.hasConsolePassword(ctx)).put("minLength", Prefs.MIN_CONSOLE_PW))
     uri == "/api/console/password" && s.method == Method.POST -> run {
         val req = body(s, MAX_LOGIN_BODY)
-        // The current sign-in password is required again, so a stolen session cannot take the console over. Guesses count
-        // toward the same lockout as /api/login, otherwise a stolen session could try passwords here without any limit.
         passwordGate(s, req.optString("current").take(200), "Current password is wrong")?.let { return@run it }
         Prefs.setConsolePassword(ctx, req.optString("password").take(200))   // empty = go back to the router password
         Sessions.revokeAllExcept(ctx, sessionToken(s))
@@ -26,8 +34,6 @@ internal fun WebServer.routeAuth(s: Req, uri: String): Reply? = when {
         auditShell(s.remoteIpAddress ?: "?", "console-password " + (if (Prefs.hasConsolePassword(ctx)) "set" else "removed"), "console-password")
         json(St.OK, JSONObject().put("ok", true).put("separate", Prefs.hasConsolePassword(ctx)))
     }
-    // Network rules for plugins. Reading is open to any signed-in page. Changing needs the sign-in password again (same lockout as
-    // /api/login), so a plugin that holds the session token cannot add its own host or switch the filter off.
     uri == "/api/security/net" && s.method == Method.GET ->
         json(St.OK, JSONObject().put("strict", Prefs.netStrict(ctx)).put("defaults", JSONArray(NetPolicy.DEFAULT_HOSTS)).put("extra", JSONArray(Prefs.netHosts(ctx))))
     uri == "/api/security/net" && s.method == Method.POST -> rootGate(s) ?: run {
@@ -45,8 +51,6 @@ internal fun WebServer.routeAuth(s: Req, uri: String): Reply? = when {
         auditShell(ip, "net-policy strict=" + Prefs.netStrict(ctx) + " hosts=" + Prefs.netHosts(ctx).joinToString(","), "net-policy")
         json(St.OK, JSONObject().put("ok", true).put("strict", Prefs.netStrict(ctx)).put("extra", JSONArray(Prefs.netHosts(ctx))).put("rejected", bad))
     }
-    // "Root over HTTP" switch. Not behind rootGate on purpose: it must be reachable when HTTPS failed, otherwise nobody could ever turn it on.
-    // It needs a recent sign-in AND the password again (same lockout as /api/login).
     uri == "/api/security/http" && s.method == Method.GET ->
         json(St.OK, JSONObject().put("allowRootOverHttp", Prefs.rootOverHttp(ctx)).put("tls", Tls.active))
     uri == "/api/security/http" && s.method == Method.POST -> run {

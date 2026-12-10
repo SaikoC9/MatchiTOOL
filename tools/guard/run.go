@@ -58,7 +58,6 @@ func measureGroup(root string, pgid int) (groupUse, []procInfo) {
 
 var superviseTick = 500 * time.Millisecond
 
-// terminateGroup: TERM, up to 2 s of grace, then KILL, always by PID + start time.
 func terminateGroup(root string, pgid int) {
 	_, m := measureGroup(root, pgid)
 	for _, p := range m {

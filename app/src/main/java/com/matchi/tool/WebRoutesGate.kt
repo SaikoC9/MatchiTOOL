@@ -3,15 +3,8 @@ package com.matchi.tool
 import org.json.JSONObject
 import java.io.File
 
-// Generic web gate (see WebGate.kt and WebGateProxy.kt). The declaration is read from the installed plugin file, never from the request.
-
-/** The AdGuard Home gate as plugin 0.9.7 knew it (it has no @matchi-gate line). Used only by the old route /api/agh/gate. */
 internal val LEGACY_ADGUARD_GATE = GateDecl("adguard", 3000, "/control/logout", GATE_IDLE_DEFAULT_S, false)
 
-/**
- * The declaration of gate [gateName]: from the ENABLED plugin files (.js) whose approved file is not marked changed. Exactly one plugin may declare it.
- * Returns (declaration, null) or (null, reason).
- */
 internal fun WebServer.gateDeclFor(gateName: String): Pair<GateDecl?, String?> {
     val off = Prefs.disabled(ctx)
     val records = Prefs.pluginRecords(ctx)
@@ -36,7 +29,6 @@ internal fun WebServer.gateDeclFor(gateName: String): Pair<GateDecl?, String?> {
     }
 }
 
-/** Gate names the plugin file [pluginName] declares (empty when none or invalid). Used to stop its gate when it is deleted or switched off. */
 internal fun WebServer.gateNamesOfPlugin(pluginName: String): List<String> {
     val f = File(pluginDir, pluginName)
     if (!f.isFile || !pluginName.endsWith(".js")) return emptyList()
@@ -45,7 +37,6 @@ internal fun WebServer.gateNamesOfPlugin(pluginName: String): List<String> {
 }
 
 internal fun WebServer.routeGate(s: Req, uri: String): Reply? = when {
-    // {"name":"adguard"} -> one-time entry ticket + the gate's port. Same fresh sign-in rule as every root-capable route.
     uri == "/api/gate/open" && s.method == Method.POST -> rootGate(s) ?: run {
         val req = body(s)
         val name = req.optString("name")
@@ -53,7 +44,6 @@ internal fun WebServer.routeGate(s: Req, uri: String): Reply? = when {
         if (!Regex("^[a-z0-9-]{1,32}$").matches(name)) throw IllegalArgumentException("invalid gate name")
         openGate(s, ip, name, gateDeclFor(name))
     }
-    // Kept for one release: plugin 0.9.7 calls this. Same gate, built-in AdGuard Home declaration.
     uri == "/api/agh/gate" && s.method == Method.POST -> rootGate(s) ?: run {
         openGate(s, s.remoteIpAddress ?: "?", LEGACY_ADGUARD_GATE.name, LEGACY_ADGUARD_GATE to null)
     }

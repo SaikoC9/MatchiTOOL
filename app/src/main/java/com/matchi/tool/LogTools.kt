@@ -33,49 +33,32 @@ fun entryJson(e: CatchLog): JSONObject = JSONObject()
     .put("function", e.function).put("message", e.message).put("session", e.session)
     .put("source", e.source)
 
-/**
- * Stops floods: the same line (same tag and text once digits are ignored) is let through [perWindow] times per
- * [windowMs]; the rest are dropped and, when the window ends, one summary says how many were hidden. Android
- * emits thousands of identical lines such as "tagSocket(85) with statsTag=..." that would otherwise bury real
- * events and fill the bounded write queue. One instance per capture thread (not thread-safe on purpose).
- */
 class NoiseGate(private val perWindow: Int = 3, private val windowMs: Long = 2000L,
                 private val emit: (String, String, String) -> Unit) {
     private class Slot(val level: String, val tag: String, val sample: String, var n: Int)
 
     companion object {
-        /**
-         * Global switch ("Keep every line" on the Log Catcher page). When true, [allow] lets every line through: nothing is
-         * dropped or collapsed at capture time and the noise rules only apply when the page filters for display.
-         * [levelFor] (benign ERROR shown as INFO) is not affected: it changes the label, never removes a line.
-         */
         @Volatile var keepEverything = false
 
         private val SILENT_TAGS = setOf("TrafficStats", "mali_gralloc")
 
-        /** Unisoc/ZTE kernel driver heartbeat and per-packet tracing (seen at ~18 lines/s on the F50); never actionable. Kernel lines arrive with their "[ 5284.5] [c0] " prefix, which is skipped before matching. */
         private val KERNEL_CHATTER = Regex(
             """^(?:\[\s*\d+\.\d+\]\s*)?(?:\[c\d+\]\s*)?(?:""" +
-            // Wi-Fi driver (tx/rx bookkeeping, flow control, DNS/packet filter tracing): everything except lines that report a problem.
             """(?:sprd-wlan: |sc2355_\w+[:,])(?!.*(?i:disconn|fail|error|\berr\b|timeout))""" +
             """|\[SPRD_PDBG\]|sprd-mpm:|sprd-cpufreq|sprd_cpufreq_cooling:|sprd_wdt_fiq:|WCN (BASE|PCIE)|sipa_rm:|sipa_dele:|sipa \d+\.sipa:|sipa resume|sipa_eth: (dev |stop queue|wakeup queue)""" +
             """|sc27xx-fgu|charger-manager|healthd:|wlan0: sprd_cfg80211_get_station|bq2560x: set watchdog|systemserver cmd\d)""")
 
-        /** ZTE service modules that poll the modem every second; their INFO/DEBUG lines are dropped (WARNING and ERROR are kept). */
         private val POLLING_TAGS = setOf("PinModule", "PinApi", "EmptyModule", "PollingCommandProcessor", "DispatchModule",
             "MobilePhoneStateCache", "ThermalManager", "BatteryService", "ZteBatteryService", "ThermalHalWrapper", "UnisocWatchdog",
             "DeviceCommandProcesser", "DataUsageStats", "DataUsageManager", "keystore2")
 
-        /** Lines the platform prints as ERROR/WARNING although they are expected on this hardware. Shown as INFO. */
         private val BENIGN = Regex(
             """sprd_wdt_fiq: sprd wdt load value|UnisocWatchdog|WDT_Monitor|UNISOCWATCHDOG_MESSAGE|can't find this type sensor|Failed to getCurrentTemperaturesWithType""" +
             """|No SAE PMK found|sipa_eth: fail to send, ret -115|succeeded to send cmd|Getting response size|Bluetooth service is null|Unable to start service Intent \{ act=EVENT_WIFI_STATION_CONNECTED|Calling a method in the system process without a qualified user""")
 
-        /** Level to record: known-benign platform ERROR/WARNING lines are demoted to INFO so real faults stand out. */
         fun levelFor(level: String, msg: String): String =
             if ((level == "ERROR" || level == "WARNING") && BENIGN.containsMatchIn(msg)) "INFO" else level
 
-        /** Kernel level from the text; watchdog "timeout =40" heartbeats and similar are not warnings. */
         fun kernelLevel(line: String, err: Regex, warn: Regex): String = when {
             BENIGN.containsMatchIn(line) -> "INFO"
             err.containsMatchIn(line) -> "ERROR"
@@ -88,13 +71,11 @@ class NoiseGate(private val perWindow: Int = 3, private val windowMs: Long = 200
     private val digits = Regex("\\d+")
     private var windowStart = 0L
 
-    /** Optional counters: lines removed outright, lines let through, and lines collapsed into a repeat summary. */
     var stats: SourceCounters? = null
 
     fun allow(level: String, tag: String, msg: String): Boolean {
         if (keepEverything) { stats?.passed(); return true }
-        // Pure platform chatter that never needs action: dropped outright instead of 3-per-window.
-        val bare = tag.removePrefix("device/")   // device-wide capture prefixes the tag; the same noise must be dropped there too
+        val bare = tag.removePrefix("device/")
         if (bare in SILENT_TAGS && level != "ERROR") { stats?.dropped(); return false }
         if (bare in POLLING_TAGS && (level == "INFO" || level == "DEBUG")) { stats?.dropped(); return false }   // ZTE polling chatter, see POLLING_TAGS
         if (bare == "kernel" && level == "INFO" && KERNEL_CHATTER.containsMatchIn(msg)) { stats?.dropped(); return false }   // driver heartbeat spam
@@ -109,7 +90,6 @@ class NoiseGate(private val perWindow: Int = 3, private val windowMs: Long = 200
         return allowed
     }
 
-    /** Report what was hidden in the window that just ended, then start a fresh one. */
     fun flush() {
         for (slot in slots.values) {
             if (slot.n > perWindow) emit(slot.level, slot.tag, "(repeated ${slot.n - perWindow} more times, hidden) ${slot.sample}")
@@ -118,13 +98,6 @@ class NoiseGate(private val perWindow: Int = 3, private val windowMs: Long = 200
     }
 }
 
-/**
- * Optional root capture of the WHOLE device (not just this app): `logcat` for every process and the kernel ring
- * buffer (`dmesg`). It only runs while a Log Catcher session is active, only when the owner switched it on, and
- * it is stopped with the session. Lines go through [LogCatcher.log], so they share the ring buffer, the session
- * files, the size limits and the write-queue limit. Device logcat is filtered by priority (default W and above)
- * because an unfiltered system log would overflow the bounded queue within seconds.
- */
 object DeviceLogs {
     private const val TAG = "MatchiDeviceLogs"
     private const val PREFS = "matchi_log_catcher"
@@ -135,7 +108,6 @@ object DeviceLogs {
     private val procs = CopyOnWriteArrayList<Process>()
     @Volatile private var running = false
 
-    // threadtime: "MM-DD HH:MM:SS.mmm  PID  TID L Tag     : message"
     private val KERN_ERR = Regex("""(?i)\b(error|fail(ed|ure)?|panic|oops|fatal|segfault)\b""")
     private val KERN_WARN = Regex("""(?i)\b(warn(ing)?|timeout|timed out|retry)\b""")
 
@@ -143,14 +115,13 @@ object DeviceLogs {
         val p = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val level = (p.getString("device_level", "W") ?: "W").take(1).uppercase(Locale.US)
         val keep = p.getBoolean("keep_all", false)
-        NoiseGate.keepEverything = keep      // the in-app capture loops read this switch line by line
+        NoiseGate.keepEverything = keep
         return Settings(p.getBoolean("device_logcat", false), p.getBoolean("device_dmesg", false),
             if (level in listOf("V", "D", "I", "W", "E")) level else "W", keep)
     }
 
     fun isActive(): Boolean = running
 
-    /** [keepAll] null leaves the "keep every line" switch as it is (an older page that does not send it). */
     fun configure(ctx: Context, logcat: Boolean, dmesg: Boolean, level: String, keepAll: Boolean? = null) {
         val lvl = level.take(1).uppercase(Locale.US).let { if (it in listOf("V", "D", "I", "W", "E")) it else "W" }
         val ed = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
@@ -165,7 +136,7 @@ object DeviceLogs {
         stop()
         val st = settings(ctx)
         if (!st.logcat && !st.dmesg) return
-        if (RootShell.isDenied()) {
+        if (RootShell.inMatchiUserMode()) {
             LogCatcher.log("WARNING", "DeviceLogs", "Root was refused recently; device capture not started")
             return
         }
@@ -212,17 +183,12 @@ object DeviceLogs {
         } finally {
             try { p?.destroy() } catch (e: Exception) { Quiet.note("LogTools.runLogcat", e) }
             if (p != null) procs.remove(p)
-            if (gen.get() == g) SourceStats.device.gap()   // ended without stop(): lines may be missing from here
+            if (gen.get() == g) SourceStats.device.gap()
             if (gen.get() == g && System.currentTimeMillis() - started < 3000 && lines <= 1)
                 LogCatcher.log("WARNING", "DeviceLogs", "Device logcat ended immediately: root access refused or logcat unavailable")
         }
     }
 
-    /**
-     * dmesg is polled by one long-lived root shell instead of one su per poll. The shell runs a command only when it
-     * receives a line on stdin, so when this app dies its stdin closes and the shell exits by itself (no root loop is
-     * left behind). The first reply is only a baseline; afterwards only lines not seen before are logged.
-     */
     private fun runDmesg(g: Int) {
         var p: Process? = null
         try {
@@ -267,12 +233,6 @@ object DeviceLogs {
     }
 }
 
-/**
- * Server-sent-events source for the web page: new entries are pushed as they happen instead of the page asking
- * every few seconds. At most [MAX_STREAMS] run at once and each one ends by itself after [MAX_LIFETIME_MS], so a
- * browser that vanished can never keep a thread forever. If the page cannot keep up, entries are dropped and a
- * `lagged` event tells it to fetch the gap with a normal request.
- */
 class LogStream private constructor() : InputStream() {
     companion object {
         private const val MAX_STREAMS = 3
@@ -299,8 +259,6 @@ class LogStream private constructor() : InputStream() {
         queue.offer(": connected\n\n".toByteArray(Charsets.UTF_8))
         LogCatcher.subscribe(listener)
         val snap = LogCatcher.snapshot()
-        // The page's id is ahead of ours: the host restarted and ids began again. Tell the page to drop its old rows and
-        // resend everything, otherwise it would ignore every new entry until the ids caught up with the old number.
         val from = if (since > (snap.lastOrNull()?.id ?: 0L)) {
             queue.offer("event: reset\ndata: 1\n\n".toByteArray(Charsets.UTF_8)); 0L
         } else since
@@ -326,7 +284,7 @@ class LogStream private constructor() : InputStream() {
             cur = when {
                 next != null -> next
                 overflow -> { overflow = false; "event: lagged\ndata: 1\n\n".toByteArray(Charsets.UTF_8) }
-                else -> ": ping\n\n".toByteArray(Charsets.UTF_8)   // keeps proxies open and lets a dead client be noticed
+                else -> ": ping\n\n".toByteArray(Charsets.UTF_8)
             }
             pos = 0
         }
@@ -342,7 +300,6 @@ class LogStream private constructor() : InputStream() {
     }
 }
 
-/** Search every saved session file for a keyword or regular expression, optionally within a time range. */
 object LogSearch {
     class Hit(val session: String, val line: Int, val text: String)
 
@@ -365,7 +322,6 @@ object LogSearch {
         fun check() { if ((++n and 0x3ff) == 0 && System.nanoTime() > until) throw Timeout() }
     }
 
-    /** A regex runs on this view of the line so a pathological pattern is cut off instead of freezing the device. */
     private class Guarded(private val s: CharSequence, private val d: Deadline) : CharSequence {
         override val length: Int get() = s.length
         override fun get(index: Int): Char { d.check(); return s[index] }
@@ -431,26 +387,14 @@ object LogSearch {
     }
 }
 
-/**
- * Zip archives for the web page: every saved session, or a problem-report bundle that also carries device info
- * and (when root and a recent sign-in allow it) the kernel log. No password, token or router credential is ever
- * written into an archive.
- */
 object LogExport {
     private val busy = Semaphore(1)
     private const val MAX_BYTES = 64L * 1024L * 1024L
 
-    /** Deletes the archive as soon as the HTTP response has been sent (or abandoned). */
     class DeleteOnClose(private val file: File) : FilterInputStream(FileInputStream(file)) {
         override fun close() { try { super.close() } finally { file.delete() } }
     }
 
-    /**
-     * Builds the export archive. [report] adds device info and dmesg; [bundle] (needs root) also adds everything the boot capture
-     * holds (logcat, kernel log, context, Magisk log, modules, app files). With [redact] every text entry goes through [Redactor]
-     * line by line (SMS text, phone numbers, IMEI/ICCID, passwords, tokens) and REDACTION.txt says what was hidden.
-     * The files on the device are never changed. Entries are deflate-compressed by the zip.
-     */
     fun build(ctx: Context, report: Boolean, rootOk: Boolean, bundle: Boolean = false, redact: Boolean = true): File? {
         if (!busy.tryAcquire()) return null
         var out: File? = null
@@ -467,7 +411,6 @@ object LogExport {
                 fun put(name: String, text: String) {
                     z.putNextEntry(ZipEntry(name)); z.write((red?.text(text) ?: text).toByteArray(Charsets.UTF_8)); z.closeEntry()
                 }
-                /** One file into the archive: copied as it is, or line by line through the redactor. Returns the bytes read. */
                 fun putFile(name: String, file: File): Long {
                     z.putNextEntry(ZipEntry(name))
                     if (red == null) file.inputStream().use { it.copyTo(z) }
@@ -481,13 +424,19 @@ object LogExport {
                 }
                 if (report || bundle) put("device.txt", deviceInfo(ctx, rootOk))
                 put("recent_buffer.txt", LogCatcher.snapshot().joinToString("\n") { it.line() })
-                if ((report || bundle) && rootOk) {
-                    val r = RootShell.run(ctx, "dmesg 2>&1 | tail -n 500", 15_000)
-                    put("dmesg.txt", r.content)
+                var rootUsable = rootOk
+                if (report || bundle) {
+                    val r = if (rootOk) RootShell.run(ctx, BootUser.DMESG, 15_000) else null
+                    if (r != null && !RootShell.matchiUserMode(r)) put("dmesg.txt", r.content)
+                    else {
+                        rootUsable = false
+                        put("dmesg.txt", UserShell.run(ctx.filesDir, BootUser.DMESG, 15_000).content)
+                        put("boot_user.txt", UserShell.run(ctx.filesDir, BootUser.INFO, 15_000).content)
+                    }
                 }
                 var total = 0L
-                if (bundle && rootOk) {
-                    // The capture folder is root-only: a root call copies it into the app's cache (owned by the app), then it is read normally.
+                if (bundle && !rootUsable) put("BOOT_CAPTURE_SKIPPED.txt", BootUser.SKIPPED_NOTE + "\n")
+                if (bundle && rootUsable) {
                     val t = File(ctx.cacheDir, "boot_export").also { tmp = it }
                     val uid = android.os.Process.myUid()
                     val cp = RootShell.run(ctx, "T='${t.absolutePath}'; rm -rf \"\$T\"; mkdir -p \"\$T\" && cp ${BootLogdModel.LOG_DIR}/* \"\$T\"/ 2>/dev/null; " +
@@ -510,7 +459,6 @@ object LogExport {
                     }
                     total += putFile("sessions/" + file.name, file)
                 }
-                // Written last so the counts are complete (the note itself is never redacted).
                 z.putNextEntry(ZipEntry("REDACTION.txt"))
                 z.write((if (red != null) "Private data was hidden in this archive (SMS text, phone numbers, IMEI/ICCID, passwords, tokens).\n" +
                     "The files on the device are unchanged. Rules lean towards hiding too much.\n\n" + red.summary() + "\n"
@@ -552,7 +500,7 @@ object LogExport {
         if (rootOk) {
             try { val st = RootShell.status(ctx); line("root", "granted=${st.granted}, uid=${st.uid}, manager=${st.managerHint}") }
             catch (_: Exception) { line("root", "status check failed") }
-        } else line("root", "not queried (HTTP needs confirmation, or the sign-in is too old); dmesg left out")
+        } else line("root", "not queried (HTTP needs confirmation, or the sign-in is too old); dmesg read as app user")
         return sb.toString()
     }
 }

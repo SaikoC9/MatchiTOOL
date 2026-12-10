@@ -3,9 +3,6 @@ package com.matchi.tool
 import org.json.JSONArray
 import org.json.JSONObject
 
-// Per-device speed limit: the list of saved limits and the call that sets or clears one. See SpeedLimit.kt and docs/LIMIT_SPEED.md.
-// Each route function returns null when the path is not its own.
-
 private fun WebServer.limitsJson(): Reply {
     val v = SpeedLimitHost.view(ctx)
     val rows = JSONArray()
@@ -17,7 +14,6 @@ private fun WebServer.limitsJson(): Reply {
         .put("note", v.note).put("minKbps", SpeedLimit.MIN_KBPS).put("maxKbps", SpeedLimit.MAX_KBPS).put("limits", rows))
 }
 
-/** A whole number of KB/s, or null for a missing, null or empty value (= Unlimited). */
 private fun limitKb(req: JSONObject, key: String): Int? {
     val v = req.opt(key)
     return when {
@@ -33,9 +29,7 @@ private fun limitKb(req: JSONObject, key: String): Int? {
 }
 
 internal fun WebServer.routeLimit(s: Req, uri: String): Reply? = when {
-    // Reads the live tc state as root and puts back saved limits that are missing, so it needs the fresh sign-in like the change below.
     uri == "/api/net/limits" && s.method == Method.GET -> rootGate(s) ?: limitsJson()
-    // Sets (or, with both values empty, clears) one device's limit. The address is taken from the phone, not from the request.
     uri == "/api/net/limit" && s.method == Method.POST -> rootGate(s) ?: run {
         val req = body(s)
         val limit = SpeedLimit.Limit(limitKb(req, "down"), limitKb(req, "up"))

@@ -48,7 +48,6 @@ func TestParseTagAndName(t *testing.T) {
 	}
 }
 
-// A read that never ends (like /proc/PID/cmdline on the MU300) must stop at the byte cap.
 func TestReadCapStopsAtCap(t *testing.T) {
 	b, err := readCap("/dev/zero", 1024)
 	if err != nil || len(b) != 1024 {
@@ -106,7 +105,7 @@ func TestKillSafety(t *testing.T) {
 	if !ok {
 		t.Fatal("cannot read child")
 	}
-	if killIdentity("", cmd.Process.Pid, p.Start+1, syscall.SIGKILL) { // PID reused by someone else: wrong start time
+	if killIdentity("", cmd.Process.Pid, p.Start+1, syscall.SIGKILL) {
 		t.Fatal("killed a process with another start time")
 	}
 	if killIdentity("", 1, 0, syscall.SIGKILL) || killIdentity("", 2, 0, syscall.SIGKILL) || killIdentity("", os.Getpid(), 0, syscall.SIGKILL) {
@@ -217,7 +216,6 @@ func testCfg(root string, action string) cfg {
 		action: action, freezeRounds: 2, cg: h, cgOn: true, budgets: map[string]float64{}}
 }
 
-// Fake /proc: plugin "P" has a process using 100% of a core (3000 ticks per 30 s round); an untagged one does too and is ignored.
 func TestWatchThrottleEscalateRelease(t *testing.T) {
 	var c calls
 	defer hook(&c)()
@@ -316,7 +314,6 @@ func TestWatchReapsStuckHelperOfPlugin(t *testing.T) {
 	root := t.TempDir()
 	os.MkdirAll(root+"/proc", 0o755)
 	os.WriteFile(root+"/proc/uptime", []byte("1000.0 0\n"), 0o644)
-	// plugin script (tagged) -> stuck tr (untagged child, busy 80 s of 100 s) ; plus an unrelated stuck tr under init
 	fakeProc(t, root, 700, statLine(700, "sh", "S", 1, 700, 1, 1, 90000, 100), "MATCHI_PLUGIN=AdGuard\x00")
 	fakeProc(t, root, 701, statLine(701, "tr", "R", 700, 700, 8000, 0, 90000, 10), "")
 	fakeProc(t, root, 800, statLine(800, "tr", "R", 1, 800, 8000, 0, 90000, 10), "")
@@ -351,8 +348,6 @@ func TestDispatch(t *testing.T) {
 	}
 }
 
-// Boot case: a plugin process first seen with no tag (environ not ready yet) must show up once its tag can be read, without the guard
-// being restarted. A process whose environ never carries a tag but whose parent does is counted for the parent's plugin.
 func TestWatchTagSeenLaterAndInherited(t *testing.T) {
 	var c calls
 	defer hook(&c)()
@@ -373,7 +368,6 @@ func TestWatchTagSeenLaterAndInherited(t *testing.T) {
 	}
 }
 
-// An OLD process without a tag is asked again only every oldRetryGap sweeps (cost), but it is asked again.
 func TestWatchOldUntaggedRetried(t *testing.T) {
 	var c calls
 	defer hook(&c)()
@@ -393,7 +387,6 @@ func TestWatchOldUntaggedRetried(t *testing.T) {
 	}
 }
 
-// A busy process with no plugin tag is listed in "others" (top 5, 10 % of a core or more); a tagged one and an idle one are not.
 func TestWatchOthersListsBusyUntagged(t *testing.T) {
 	var c calls
 	defer hook(&c)()
@@ -423,7 +416,6 @@ func TestRoundsFor(t *testing.T) {
 	}
 }
 
-// Untagged runaway: a spinner that changes PID (and so "core") every sweep still adds up by name; a protected name is never killed.
 func TestWatchRunawayKillsUntaggedByName(t *testing.T) {
 	var c calls
 	defer hook(&c)()
@@ -469,7 +461,7 @@ func TestWatchRunawayOffByDefaultAndBurstsIgnored(t *testing.T) {
 	cf := testCfg(root, "throttle")
 	cf.runawayPct, cf.runawayAt = 90, 3
 	w = newWatcher(cf)
-	for i, tk := range []uint64{0, 3000, 3000, 6000, 6000, 9000} { // busy, idle, busy, idle, busy: never 3 in a row
+	for i, tk := range []uint64{0, 3000, 3000, 6000, 6000, 9000} {
 		fakeProc(t, root, 900, statLine(900, "burst", "R", 1, 900, tk, 0, 100, 1000), "A=b\x00")
 		w.round(time.Unix(2000+int64(i)*30, 0))
 	}

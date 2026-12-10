@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# One-time build bootstrap. Run on a machine WITH internet access and: JDK 17, Gradle 8.14.8, Android SDK 35
-# (ANDROID_HOME set). It creates the Gradle wrapper, then does the first real build and unit-test run.
-# Afterwards commit: gradlew, gradlew.bat, gradle/wrapper/. CI uses ./gradlew automatically once it exists.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 command -v gradle >/dev/null || { echo "gradle 8.14.8 not found"; exit 1; }

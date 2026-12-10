@@ -1,13 +1,9 @@
 #!/system/bin/sh
-# MATCHI_LOGD_VERSION=7
-# MatchiTOOL boot log capture. Installed by the app to /data/adb/service.d/ (Magisk runs it as root at boot).
-# Runs Android's own logcat (all buffers) and dmesg -w straight into size-capped rotating files, independent of the
-# app: if the app is killed, updated or crashes, capture goes on. Never filters or drops lines at capture time.
-# Settings come from $D/logd.conf (FILE_KB, FILES, MIN_FREE_MB); defaults below are used when it is missing.
+# MATCHI_LOGD_VERSION=11
 
 D=${MATCHI_DIR:-/data/local/matchitool}
 L=$D/bootlogs
-TICK=${LOGD_TICK:-30}            # janitor / heartbeat interval in seconds (tests lower it)
+TICK=${LOGD_TICK:-30}
 FILE_KB=2048; FILES=10; MIN_FREE_MB=200; RETAIN_DAYS=0
 [ -f "$D/logd.conf" ] && . "$D/logd.conf"
 case $FILE_KB in ''|*[!0-9]*) FILE_KB=2048;; esac
@@ -21,7 +17,6 @@ case $RETAIN_DAYS in ''|*[!0-9]*) RETAIN_DAYS=0;; esac
 [ "$FILES" -gt 40 ] && FILES=40
 SELF=${LOGD_SELF:-/data/adb/service.d/matchi_logd.sh}
 
-# Detach: Magisk must not wait for this script, and the app's root shell must not own it.
 if [ "$1" != "--child" ]; then
   if command -v setsid >/dev/null 2>&1; then setsid sh "$SELF" --child </dev/null >/dev/null 2>&1 &
   else nohup sh "$SELF" --child </dev/null >/dev/null 2>&1 &
@@ -32,9 +27,6 @@ fi
 mkdir -p "$L" 2>/dev/null || exit 1
 chmod 700 "$D" "$L" 2>/dev/null
 
-# True when PID $1 is a running copy of this script. A pid file that survived a reboot or a hard kill can hold a number that
-# now belongs to some other process (or to this very shell), so "kill -0" alone is not proof. The command line comes from
-# ps, never from /proc/PID/cmdline (docs/PLUGIN_RULES.md). Without any ps output we fall back to the plain kill -0 answer.
 is_logd() {
   case $1 in ''|*[!0-9]*) return 1;; esac
   [ "$1" = "$$" ] && return 1
@@ -51,13 +43,14 @@ OLDPID=$(cat "$L/logd.pid" 2>/dev/null)
 if [ -n "$OLDPID" ] && is_logd "$OLDPID"; then exit 0; fi
 echo $$ > "$L/logd.pid"
 
-note() { echo "$(date '+%F %T') $*" >> "$L/events.log" 2>/dev/null; }
+# note: events.log is a file and cannot be written on a full disk, so every note
+# also goes to the logcat ring buffer (tag MatchiLogd), which survives ENOSPC.
+note() { echo "$(date '+%F %T') $*" >> "$L/events.log" 2>/dev/null; log -p i -t MatchiLogd "$*" 2>/dev/null; }
+STEP=init; CLEAN=0
 VER=$(sed -n 's/^# MATCHI_LOGD_VERSION=//p' "$SELF" 2>/dev/null | head -n 1)
 STARTED=$(date '+%F %T')
 LC_RESTARTS=0; DM_RESTARTS=0; LAST_RESTART=-
 LOW_SPACE=0
-# Real temperatures: the battery sensor on some F50 builds reads a fixed 750 / 25.0, so list every kernel thermal zone instead.
-# Output "type=raw" pairs (raw is the sysfs value, normally milli-degrees C), at most 16 zones.
 thermal_zones() {
   tz_n=0
   for tz in /sys/class/thermal/thermal_zone*; do
@@ -69,10 +62,14 @@ thermal_zones() {
   done
   echo
 }
-note "capture started (script v${VER:-?}, pid $$, ${FILES} x ${FILE_KB} KB per source)"
+note "capture started (script v${VER:-?}, pid $$, ppid $PPID, ${FILES} x ${FILE_KB} KB per source)"
 [ -n "$OLDPID" ] && note "logd.pid held $OLDPID, which is not a running copy of this script: ignored"
+# .paused only means something while a running copy holds LOW_SPACE=1. One left by a
+# copy that died (or by a reboot) while paused would keep both loops idle forever,
+# because a fresh copy starts with LOW_SPACE=0 and never reaches the resume branch.
+# If space is still low, the first tick pauses again.
+if [ -f "$L/.paused" ]; then rm -f "$L/.paused"; note "stale .paused from an earlier copy removed at start"; fi
 
-# Context header: what the device looked like when capture began.
 {
   echo "started=$STARTED"
   echo "script_version=${VER:-?}"
@@ -88,14 +85,17 @@ note "capture started (script v${VER:-?}, pid $$, ${FILES} x ${FILE_KB} KB per s
   ip -o addr 2>/dev/null | head -n 20
   echo "--- thermal zones (type=raw) ---"
   thermal_zones
-  # Names only (never file contents): what could start apps or scripts at boot.
   echo "--- boot scripts (names only) ---"
   ls -1 /data/adb/service.d /data/adb/post-fs-data.d 2>/dev/null | head -n 40
 } > "$L/context.txt" 2>/dev/null
 
+# A copy that ends without cleanup() (crash, SIGKILL cannot be caught, a failing
+# builtin) leaves a note saying which step it was in.
+on_exit() { rc=$?; [ "$CLEAN" = 1 ] || note "capture script exiting without cleanup: rc=$rc step=$STEP"; }
+trap on_exit EXIT
 kids=""
-# The package service is not up yet this early in boot, so the app version is filled in later (up to ~5 min of retries).
 fill_app_version() {
+  trap - EXIT
   n=0
   while [ $n -lt 60 ]; do
     v=$(dumpsys package com.matchi.tool 2>/dev/null | sed -n 's/^ *versionName=//p' | head -n 1)
@@ -108,13 +108,21 @@ fill_app_version() {
   sed -i "s/^app=pending/app=unknown (package service not ready after 5 min)/" "$L/context.txt" 2>/dev/null
 }
 fill_app_version & kids="$kids $!"
-cleanup() { for p in $kids; do kill "$p" 2>/dev/null; done; for f in "$L"/.cap.*; do [ -f "$f" ] && kill "$(cat "$f")" 2>/dev/null; done; rm -f "$L"/.cap.* "$L/logd.pid"; note "capture stopped"; exit 0; }
-trap cleanup TERM INT HUP
+# On a signal, list who is around (the sender is not known to a shell script, but the
+# parent and the other root shells alive at that moment narrow it down).
+snapshot() { ps -A -o PID,PPID,ARGS 2>/dev/null | grep -v grep | grep -E 'matchi_logd|logcat|dmesg|su -c| su$|sh -c|\.sh' | head -n 15 | while IFS= read -r l; do note "  ps: $l"; done; }
+# TERM on one of this script's own subshells makes Android's sh signal the whole process
+# group, this script included (seen on the F50). Those get KILL; logcat and dmesg get TERM.
+stop_cap() { case $(cat /proc/$1/cmdline 2>/dev/null | tr '\0' ' ') in *matchi_logd.sh*) kill -9 "$1" 2>/dev/null;; *) kill "$1" 2>/dev/null;; esac; }
+cleanup() { CLEAN=1; note "signal $1 received (step=$STEP, pid $$, ppid $PPID)"; snapshot; for p in $kids; do kill "$p" 2>/dev/null; done; for f in "$L"/.cap.*; do [ -f "$f" ] && stop_cap "$(cat "$f")"; done; rm -f "$L"/.cap.* "$L/logd.pid"; note "capture stopped"; exit 0; }
+trap 'cleanup TERM' TERM
+trap 'cleanup INT' INT
+trap 'cleanup HUP' HUP
 
 free_mb() { df -k /data 2>/dev/null | tail -n 1 | awk '{ print int($4/1024) }' 2>/dev/null; }
 
-# ---- logcat supervisor: tries flag sets from richest to simplest; restarts with backoff and writes a gap marker ----
 logcat_loop() {
+  trap - EXIT
   back=2; try=0
   while :; do
     if [ -f "$L/.paused" ]; then sleep 10 & wait $!; continue; fi
@@ -141,7 +149,6 @@ logcat_loop() {
   done
 }
 
-# ---- dmesg supervisor: follow mode, rotated by this script (dmesg has no rotation of its own) ----
 rotate_dm() {
   i=$((FILES-1))
   while [ $i -ge 1 ]; do
@@ -160,8 +167,6 @@ dmesg_follow() {
   done
   exec 3>&-
 }
-# Kernel source variants, richest first: dmesg -w, then the kernel logcat buffer, then /proc/kmsg.
-# exec: the background process IS the reader, so its pid can be killed on stop (no orphan left behind).
 kernel_src() {
   case $1 in
     0) exec dmesg -w 2>&1;;
@@ -170,6 +175,7 @@ kernel_src() {
   esac
 }
 dmesg_loop() {
+  trap - EXIT
   back=2; try=0
   while :; do
     if [ -f "$L/.paused" ]; then sleep 10 & wait $!; continue; fi
@@ -182,7 +188,7 @@ dmesg_loop() {
       echo $kp > "$L/.cap.dmesg"; echo $fp > "$L/.cap.dmesg.f"
       wait $fp
       kill $kp 2>/dev/null
-    else   # no mkfifo: plain pipeline (a stopped capture then ends at the producer's next write)
+    else
       kernel_src $try | dmesg_follow &
       echo $! > "$L/.cap.dmesg"
       wait $!
@@ -198,13 +204,11 @@ dmesg_loop() {
   done
 }
 
-# ---- extra sources: Magisk log, module list, app files. Small copies (last 256 KB), refreshed only when they changed. ----
-# MATCHI_EXTRA_* can be overridden by tests; the defaults are the real device paths.
 MAGISK_LOGS=${MATCHI_MAGISK_LOGS:-"/data/adb/magisk.log /cache/magisk.log /data/cache/magisk.log"}
 MODULES_DIR=${MATCHI_MODULES_DIR:-/data/adb/modules}
 APP_AUDIT=${MATCHI_APP_AUDIT:-/data/data/com.matchi.tool/files/shell_audit.log}
 UPD_LOG=${MATCHI_UPD_LOG:-$D/tmp/matchi_update.log}
-copy_tail() {   # copy_tail <source> <name>: keep the last 256 KB of <source> as $L/<name>, only rewritten when different
+copy_tail() {
   [ -f "$1" ] || return 1
   tail -c 262144 "$1" > "$L/.$2.tmp" 2>/dev/null || { rm -f "$L/.$2.tmp"; return 1; }
   if [ -f "$L/$2" ] && cmp -s "$L/.$2.tmp" "$L/$2" 2>/dev/null; then rm -f "$L/.$2.tmp"; else mv "$L/.$2.tmp" "$L/$2"; fi
@@ -214,7 +218,7 @@ collect_extras() {
   for f in $MAGISK_LOGS; do copy_tail "$f" magisk.log && break; done
   copy_tail "$APP_AUDIT" app_shell_audit.log
   copy_tail "$UPD_LOG" updater.log
-  copy_tail "${MATCHI_APP_EVENTS:-$D/events.log}" app_events.log   # the app's boot-task log (IMEI/boot scripts), separate from this script's own events.log
+  copy_tail "${MATCHI_APP_EVENTS:-$D/events.log}" app_events.log
   if [ -d "$MODULES_DIR" ]; then
     {
       for m in "$MODULES_DIR"/*; do
@@ -225,43 +229,56 @@ collect_extras() {
     } > "$L/.modules.tmp" 2>/dev/null && mv "$L/.modules.tmp" "$L/modules.txt"
   fi
 }
-( sleep "${EXTRAS_DELAY:-45}" & wait $!; collect_extras ) & kids="$kids $!"
+( trap - EXIT; sleep "${EXTRAS_DELAY:-45}" & wait $!; collect_extras ) & kids="$kids $!"
 
 logcat_loop & kids="$kids $!"
 dmesg_loop & kids="$kids $!"
 
-# ---- janitor: hard size cap, low-space pause, heartbeat status, events.log trim ----
 SE=$(getenforce 2>/dev/null); WTICK=0; XT=0; SIG=""; STALE=0
 while :; do
+  STEP=size
   used=$(du -sk "$L" 2>/dev/null | awk '{ print $1 }'); used=${used:-0}
-  cap=$(( (FILE_KB*FILES*2) + 2048 ))      # two rotated sources + small files; anything beyond is a bug, so enforce it
+  cap=$(( (FILE_KB*FILES*2) + 2048 ))
   if [ "$used" -gt "$cap" ]; then
     # delete the oldest rotated parts first
     for f in $(ls -t "$L"/logcat.log.* "$L"/dmesg.log.* 2>/dev/null | tail -n 4); do rm -f "$f"; done
     note "size cap exceeded (${used} KB > ${cap} KB): removed oldest parts"
   fi
-  # Retention by age (0 = off): rotated parts older than RETAIN_DAYS days go; the files being written now (logcat.log, dmesg.log) never do.
   if [ "$RETAIN_DAYS" -gt 0 ]; then
     for f in $(find "$L" -maxdepth 1 \( -name 'logcat.log.*' -o -name 'dmesg.log.*' \) -mtime +"$RETAIN_DAYS" 2>/dev/null); do
       rm -f "$f" && note "retention: removed $(basename "$f") (older than ${RETAIN_DAYS} days)"
     done
   fi
+  STEP=free
   fm=$(free_mb); fm=${fm:-0}
   if [ "$fm" -lt "$MIN_FREE_MB" ] && [ "$fm" -gt 0 ]; then
     if [ "$LOW_SPACE" = 0 ]; then
+      STEP=pause
+      # Say what is about to happen before doing it: if this copy gets a signal in the
+      # middle, the notes show how far it got.
+      note "low space: ${fm} MB free on /data (minimum ${MIN_FREE_MB} MB), pausing capture (pid $$)"
       LOW_SPACE=1; touch "$L/.paused"
-      for f in "$L"/.cap.*; do [ -f "$f" ] && kill "$(cat "$f")" 2>/dev/null; done
+      STEP=pause-kill
+      for f in "$L"/.cap.*; do
+        [ -f "$f" ] || continue
+        cp=$(cat "$f" 2>/dev/null)
+        case $cp in ''|*[!0-9]*) note "pause: ${f##*/} holds '$cp', not a pid: skipped"; continue;; esac
+        if [ "$cp" -le 1 ] || [ "$cp" = "$$" ]; then note "pause: ${f##*/} holds $cp (init or this script): skipped"; continue; fi
+        note "pause: stopping ${f##*/} pid $cp ($(cat /proc/$cp/cmdline 2>/dev/null | tr '\0' ' ' | cut -c1-60))"
+        stop_cap "$cp"
+      done
+      STEP=pause-done
       note "capture paused: only ${fm} MB free on /data (minimum ${MIN_FREE_MB} MB)"
     fi
   elif [ "$LOW_SPACE" = 1 ] && [ "$fm" -ge $((MIN_FREE_MB+50)) ]; then
+    STEP=resume
     LOW_SPACE=0; rm -f "$L/.paused"; note "capture resumed: ${fm} MB free"
   fi
-  # SELinux watch: log mode changes, and (every 10 ticks) prove the files still grow: the script writes its own marker line
-  # to logcat, then compares the size/time of the logcat files. Two checks in a row without change = a write problem.
+  STEP=misc
   se_now=$(getenforce 2>/dev/null)
   [ "$se_now" != "$SE" ] && { note "SELinux changed: ${SE:-?} -> ${se_now:-?}"; SE=$se_now; }
   WTICK=$((WTICK+1))
-  XT=$((XT+1)); [ $XT -ge "${EXTRAS_EVERY:-10}" ] && { XT=0; collect_extras; }   # magisk.log / app files / modules refresh (every 10 ticks = 5 min)
+  XT=$((XT+1)); [ $XT -ge "${EXTRAS_EVERY:-10}" ] && { XT=0; collect_extras; }
   if [ $WTICK -ge 10 ] && [ ! -f "$L/.paused" ]; then
     WTICK=0
     log -p i -t MatchiLogd "alive $(date '+%F %T')" 2>/dev/null
@@ -274,6 +291,7 @@ while :; do
     SIG=$sig
   fi
   [ "$(wc -c < "$L/events.log" 2>/dev/null || echo 0)" -gt 262144 ] && { tail -n 500 "$L/events.log" > "$L/events.tmp" && mv "$L/events.tmp" "$L/events.log"; }
+  STEP=status
   {
     echo "version=${VER:-?}"; echo "pid=$$"; echo "started=$STARTED"; echo "heartbeat=$(date '+%F %T')"
     echo "selinux=${se_now:-?}"; echo "state=$([ "$LOW_SPACE" = 1 ] && echo paused-low-space || echo running)"
@@ -282,5 +300,6 @@ while :; do
     echo "used_kb=$used"; echo "free_mb=$fm"; echo "file_kb=$FILE_KB"; echo "files=$FILES"; echo "retain_days=$RETAIN_DAYS"
     echo "thermal=$(thermal_zones)"
   } > "$L/status.tmp" 2>/dev/null && mv "$L/status.tmp" "$L/status"
-  sleep "$TICK" & wait $!     # wait is interrupted by TERM at once; a plain sleep would delay the trap by up to $TICK
+  STEP=sleep
+  sleep "$TICK" & wait $!
 done

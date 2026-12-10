@@ -8,9 +8,6 @@ import (
 	"time"
 )
 
-// Bounded /proc access. Nothing here reads to end-of-file: a read stops at a byte cap, and reads that can hang (environ) also stop at a
-// deadline. This is the rule that keeps a /proc/PID/cmdline that never ends (seen on the MU300 kernel) from pinning a CPU.
-
 const (
 	clkTck      = 100 // USER_HZ on Linux and Android
 	maxStat     = 1024
@@ -27,11 +24,10 @@ type procInfo struct {
 	Comm            string
 	State           byte
 	Ticks           uint64 // utime + stime
-	Start           uint64 // start time in ticks since boot: with PID it identifies a process for good
+	Start           uint64
 	RSSPages        int64
 }
 
-// readCap reads at most max bytes and never waits for end-of-file.
 func readCap(path string, max int) ([]byte, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -50,7 +46,6 @@ func readCap(path string, max int) ([]byte, error) {
 	return buf[:n], nil
 }
 
-// readBounded is readCap with a deadline. On timeout the reader is abandoned (it ends when the read returns).
 func readBounded(path string, max int, d time.Duration) ([]byte, error) {
 	type res struct {
 		b   []byte
@@ -66,7 +61,6 @@ func readBounded(path string, max int, d time.Duration) ([]byte, error) {
 	}
 }
 
-// parseStat reads /proc/PID/stat. The name sits between the first "(" and the LAST ")" because it may hold spaces and brackets.
 func parseStat(b []byte) (procInfo, bool) {
 	s := string(b)
 	l, r := strings.IndexByte(s, '('), strings.LastIndexByte(s, ')')
@@ -79,7 +73,7 @@ func parseStat(b []byte) (procInfo, bool) {
 		return procInfo{}, false
 	}
 	p.Comm = s[l+1 : r]
-	f := strings.Fields(s[r+1:]) // f[0] is field 3 (state), so field n is f[n-3]
+	f := strings.Fields(s[r+1:])
 	if len(f) < 22 {
 		return procInfo{}, false
 	}
@@ -132,7 +126,6 @@ func readUptime(root string) float64 {
 	return v
 }
 
-// validName: a plugin name is letters, digits, "_", "." or "-", 1 to 40 characters (never a path or a shell word).
 func validName(s string) bool {
 	if s == "" || len(s) > 40 {
 		return false
@@ -145,7 +138,6 @@ func validName(s string) bool {
 	return true
 }
 
-// parseTag finds MATCHI_PLUGIN=NAME in an environ block; "" when absent or the name is not valid.
 func parseTag(env []byte) string {
 	for _, e := range strings.Split(string(env), "\x00") {
 		if strings.HasPrefix(e, tagVar+"=") {

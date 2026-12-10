@@ -20,7 +20,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The guard in front of fake routes. Host and client address are read from X-Test-* headers so the tests do not depend on the test engine's own values. */
 private class FakeEnv : GuardEnv {
     override val login = LoginGuard()
     override var tlsActive = false
@@ -48,6 +47,8 @@ private fun ApplicationTestBuilder.setup(e: FakeEnv) {
         routing {
             get("/") { call.respondText("page") }
             get("/api/ping") { call.respondText("pong") }
+            get("/api/terms") { call.respondText("terms") }
+            post("/api/terms") { call.respondText("terms-ok") }
             post("/api/login") { call.attributes[LoginSlotKey].release(); call.respondText("login-ok") }
             post("/api/boom") { throw IllegalArgumentException("nope") }
             post("/api/bug") { throw RuntimeException("bug") }
@@ -86,6 +87,19 @@ class KtorGuardTest {
         val r = client.get("/other")
         assertEquals(HttpStatusCode.NotFound, r.status)
         assertEquals("404", r.bodyAsText())
+    }
+
+    @Test fun termsNeedNoSession() = testApplication {
+        val e = FakeEnv(); setup(e)
+        assertEquals("terms", client.get("/api/terms").bodyAsText())
+        assertEquals("terms-ok", client.post("/api/terms") { setBody("{}") }.bodyAsText())
+    }
+
+    @Test fun termsStillNeedTheHotspotAndHost() = testApplication {
+        val e = FakeEnv(); setup(e)
+        assertEquals(HttpStatusCode.Forbidden, client.get("/api/terms") { header("X-Test-Host", "evil.example") }.status)
+        e.hotspot = false
+        assertEquals(HttpStatusCode.Forbidden, client.get("/api/terms").status)
     }
 
     @Test fun apiNeedsSession() = testApplication {

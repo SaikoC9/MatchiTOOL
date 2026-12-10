@@ -1,16 +1,7 @@
-/* Info tips: a long explanation is shown as a small icon button; a click opens or closes the text under it.
-   One blue pill for every note: the "i" icon and the word Info (the kind argument is ignored), that follows the kind of message: info circle blue, warning triangle amber, alert circle red (high risk),
-   circular arrow purple (the router restarts). The opened text is a plain thin box.
-   window.MatchiTip.make(text, kind)  -> a node: the icon button plus the hidden text. kind is optional: without it kindOf(text) picks one.
-   window.MatchiTip.enhance(root)     -> turns every element with a data-tip="kind" attribute under root into the same thing: the element stays
-                                         (class, text and translation untouched) and is hidden until its icon button is clicked.
-   window.MatchiTip.LONG              -> texts of this length or more are shown as a tip, shorter ones stay as plain lines.
-   Text only: the text is put on the page with textContent, never as markup. */
 (function () {
   'use strict';
   if (window.MatchiTip) return;
   const LONG = 100;
-  // Line icons on a 24 x 24 grid: [tag, attributes]. Drawn with createElementNS; where that is missing a plain character stands in.
   const DOT = ['circle', { cx: 12, cy: 16.4, r: 0.7, fill: 'currentColor' }];
   const KINDS = {
     info:    { glyph: 'i',      label: 'More information', short: 'Info', shapes: [['circle', { cx: 12, cy: 12, r: 9 }], ['path', { d: 'M12 11v5.5' }], ['circle', { cx: 12, cy: 7.8, r: 0.7, fill: 'currentColor' }]] },
@@ -59,7 +50,7 @@ html body button.mt-tip-btn.mt-tip-btn.mt-tip-btn.mt-tip-btn.mt-tip-btn.mt-dock{
   // The button for a text element; the element is the panel.
   function attach(panel, kind) {
     addStyle();
-    const k = KINDS.info, kk = 'info';   // simple: every note uses the same plain blue info icon
+    const k = KINDS.info, kk = 'info';
     const id = 'mt_tip_' + (++seq);
     panel.id = panel.id || id;
     panel.className = (panel.className ? panel.className + ' ' : '') + 'mt-tip-body mt-tip-' + kk;
@@ -100,11 +91,9 @@ html body button.mt-tip-btn.mt-tip-btn.mt-tip-btn.mt-tip-btn.mt-tip-btn.mt-dock{
       el.setAttribute('data-tip-done', '1');
       const btn = attach(el, el.getAttribute('data-tip'));
       const wrap = document.createElement('div'); wrap.className = 'mt-tip';
-      el.parentNode.insertBefore(wrap, el); wrap.append(btn, el);   // button and text travel together when the card is moved
+      el.parentNode.insertBefore(wrap, el); wrap.append(btn, el);
     }
   }
-  // Docking: when a tip sits in a section whose FIRST element is a heading (h1-h6) or a header row (.mt-head, .dr-h, .dc-h), its Info button moves to the
-  // right end of that heading row and the text opens right under the heading. One button per heading; a tip anywhere else stays where it is.
   const HEAD_ROW = /(^|\s)(mt-head|dr-h|dc-h)(\s|$)/;
   function dock(wrap) {
     if (!wrap || wrap.getAttribute('data-docked')) return;
@@ -119,7 +108,7 @@ html body button.mt-tip-btn.mt-tip-btn.mt-tip-btn.mt-tip-btn.mt-tip-btn.mt-dock{
     } else if (HEAD_ROW.test(head.className || '')) row = head;
     if (!row || row.querySelector('.mt-tip-btn')) { if (row && row !== head && row.parentNode) { par.insertBefore(head, row); row.remove(); } return; }
     btn.classList.add('mt-dock');
-    const last = row.lastElementChild;   // Info goes just before the row's own buttons (Refresh), never before the title
+    const last = row.lastElementChild;
     if (last && last !== row.firstElementChild && (last.tagName === 'BUTTON' || /(^|\s)dc-hb(\s|$)/.test(last.className || ''))) row.insertBefore(btn, last); else row.appendChild(btn);
     if (row.nextSibling !== wrap) par.insertBefore(wrap, row.nextSibling);
   }

@@ -22,7 +22,6 @@ import android.os.Looper
     val function: String, val message: String, val session: String
 ) {
     fun line(): String = "$timestamp [$level] [$function] $message"
-    /** app = this process, device = system-wide logcat (root), kernel = dmesg (root). */
     val source: String get() = when {
         function.startsWith("device/") -> "device"
         function == "kernel" -> "kernel"
@@ -30,11 +29,6 @@ import android.os.Looper
     }
 }
 
-/**
- * Process-wide, non-blocking diagnostic collector. Disk writes are serialized on a
- * dedicated worker so shell/network/UI threads never wait for filesystem I/O.
- * A session is a distinct file and is closed in queue order when Stop is pressed.
- */
 object LogCatcher {
     private const val TAG = "MatchiLogCatcher"
     private const val MAX_RECENT = 3000
@@ -62,13 +56,12 @@ object LogCatcher {
 
     @Synchronized fun initialize(context: Context) {
         app = context.applicationContext
-        // Failures that used to be swallowed silently now reach the log (rate limited inside Quiet).
         Quiet.sink = { site, message -> log("WARNING", "quiet/" + site.replace('.', '_'), message) }
         if (!crashHandlerInstalled) {
             val previous = Thread.getDefaultUncaughtExceptionHandler()
             Thread.setDefaultUncaughtExceptionHandler { thread, error ->
                 log("ERROR", "UncaughtException", "${thread.name}: ${error.javaClass.simpleName}: ${error.message}")
-                flush(1500L)   // the writer is a daemon thread: give it a moment before the process dies
+                flush(1500L)
                 try { previous?.uncaughtException(thread, error) } catch (handlerError: Throwable) {
                     Log.e(TAG, "Previous crash handler failed", handlerError)
                 }
@@ -78,11 +71,6 @@ object LogCatcher {
         recoverInterruptedSession()
     }
 
-    /**
-     * A session is deliberately persisted as active until Stop has durably queued its footer.
-     * If Android kills the process or the device reboots, the next service/activity initialization
-     * reopens the same pair of files and records the interruption instead of losing the session.
-     */
     private fun recoverInterruptedSession() {
         val context = app ?: return
         synchronized(lock) {
@@ -114,12 +102,11 @@ object LogCatcher {
                 } catch (e: Exception) { Log.e(TAG, "Unable to append session recovery marker", e) }
             }
         }
-        DeviceLogs.settings(context)   // loads the "keep every line" switch before capture starts
+        DeviceLogs.settings(context)
         startLogcatCapture()
         DeviceLogs.start(context)
     }
 
-    /** Wait (bounded) until every write queued so far has reached disk. Never call with a long timeout on the UI thread. */
     fun flush(timeoutMs: Long) {
         val latch = java.util.concurrent.CountDownLatch(1)
         if (!enqueueWrite(critical = true) { latch.countDown() }) return
@@ -146,7 +133,6 @@ object LogCatcher {
             id = "session_${stamp}_${UUID.randomUUID().toString().take(8)}"
             file = File(dir, "$id.log")
             val textFile = File(dir, "$id.txt")
-            // Initialize both durable formats before advertising an active session.
             try {
                 val header = "# MatchiTOOL Log Catcher\n# Session: $id\n# Started: ${now()}\n"
                 BufferedWriter(FileWriter(file, false)).use { it.append(header) }
@@ -165,7 +151,7 @@ object LogCatcher {
                 .putString("session_id", id).putBoolean("session_active", true).commit()
         }
         // Start capture only after the session file is ready.
-        DeviceLogs.settings(app!!)   // loads the "keep every line" switch before capture starts
+        DeviceLogs.settings(app!!)
         startLogcatCapture()
         DeviceLogs.start(app!!)
         log("INFO", "LogCatcher", "Logging session started")
@@ -181,8 +167,6 @@ object LogCatcher {
             active = false
             sessionId = null
             sessionFile = null
-            // Clear the persisted flag now (in-process reads see it at once); the queued write below makes it durable.
-            // Otherwise a quick Stop -> Start runs recovery against the stale flag and reopens the old session.
             app?.getSharedPreferences("matchi_log_catcher", Context.MODE_PRIVATE)?.edit()
                 ?.putBoolean("session_active", false)?.apply()
         }
@@ -248,22 +232,15 @@ object LogCatcher {
     }
 
     fun snapshot(): List<CatchLog> = synchronized(lock) { recent.toList() }
-    /** Id of the newest entry in the recent buffer (0 when empty): the same number /api/logs/entries reports as lastId. */
     fun lastId(): Long = synchronized(lock) { recent.lastOrNull()?.id ?: 0L }
     fun droppedWriteCount(): Long = synchronized(lock) { droppedWrites }
 
     fun sessions(context: Context): List<File> {
         val dir = File(context.applicationContext.filesDir, "logs/sessions")
-        // .log is the canonical session index; its same-named .txt companion is saved automatically.
         return dir.listFiles()?.filter { it.isFile && it.extension == "log" }
             ?.sortedByDescending { it.lastModified() } ?: emptyList()
     }
 
-    /**
-     * Delete one finished session (.log plus its .txt companion). The active session is refused.
-     * The delete runs on the log writer so it is ordered after any footer still queued for that file, and the call
-     * waits (up to 3 s) until it has finished so a list refreshed straight afterwards no longer shows the session.
-     */
     fun deleteSession(context: Context, name: String): Boolean {
         val file = sessions(context).firstOrNull { it.name == name } ?: return false
         synchronized(lock) { if (sessionFile?.name == file.name) return false }
@@ -276,7 +253,6 @@ object LogCatcher {
             } finally { done.countDown() }
         }
         if (!queued) return false
-        // Callers refresh their session list right after this returns, so wait (bounded) for the files to be gone.
         val finished = try { done.await(3, java.util.concurrent.TimeUnit.SECONDS) } catch (_: InterruptedException) { false }
         return if (finished) !file.exists() else true
     }
@@ -285,7 +261,6 @@ object LogCatcher {
         if (!file.isFile || file.length() > MAX_SESSION_BYTES * 2) emptyList() else file.readLines().takeLast(MAX_RECENT)
     } catch (_: Exception) { emptyList() }
 
-    /** Export on the log writer, never on the UI thread. Completion is delivered on main. */
     fun exportText(context: Context, onComplete: (File?) -> Unit): Boolean {
         val appContext = context.applicationContext
         val lines = snapshot().joinToString("\n") { it.line() }
@@ -304,12 +279,6 @@ object LogCatcher {
         }
     }
 
-    /**
-     * Captures Android logcat entries emitted by the entire MatchiTOOL process while a
-     * session is active. This complements explicit LogCatcher.log() events, so existing
-     * Android Log calls from any class/function are collected without editing each callsite.
-     * Functions that emit no diagnostic/log event cannot be inferred automatically.
-     */
     private fun startLogcatCapture() {
         stopLogcatCapture()
         val gen = captureGen.get()
@@ -320,7 +289,6 @@ object LogCatcher {
                 process = ProcessBuilder("logcat", "--pid=${AndroidProcess.myPid()}", "-v", "threadtime", "-T", "1")
                     .redirectErrorStream(true).start()
                 logcatProcess = process
-                // If stopped/restarted while starting, skip reading; finally destroys the process.
                 if (captureGen.get() == gen) process.inputStream.bufferedReader().useLines { lines ->
                     lines.forEach { line ->
                         if (!active || captureGen.get() != gen) return@forEach
@@ -376,7 +344,6 @@ object LogCatcher {
     private fun pruneSessions(dir: File, current: File) {
         val files = dir.listFiles()?.filter { it.isFile && it.extension == "log" }
             ?.sortedByDescending { it.lastModified() } ?: return
-        // The session being written is never pruned, whatever its file time says; the rest are kept newest-first.
         files.filter { it.name != current.name }.drop(MAX_SESSIONS - 1).forEach { old ->
             if (!old.delete()) Log.w(TAG, "Could not prune ${old.name}")
             val companion = File(dir, old.nameWithoutExtension + ".txt")

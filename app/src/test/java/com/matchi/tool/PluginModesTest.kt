@@ -11,7 +11,6 @@ class PluginModesTest {
     }
 
     @Test fun onlySandboxIsKept() {
-        // a plugin is trusted unless it says "sandbox": any other value, even "trusted", is just not listed
         assertEquals(mapOf("A.js" to "sandbox"), parsePluginModes("{\"A.js\":\"sandbox\",\"B.js\":\"trusted\",\"C.js\":\"x\",\"D.js\":1}"))
         assertEquals("{}", encodePluginModes(mapOf("B.js" to "trusted")))
     }

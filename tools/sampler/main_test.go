@@ -9,7 +9,6 @@ import (
 	"testing"
 )
 
-// The values below were read on a ZTE F50 (MU300, Android 13) on 2026-11-19.
 const f50Stat = `cpu  37669 2994 45288 4765435 3711 4216 5044 0 0 0
 cpu0 5020 502 7838 589265 991 1797 1989 0 0 0
 cpu1 4560 635 6065 593681 608 810 763 0 0 0
@@ -28,7 +27,6 @@ var f50Cores = [8][3]string{
 	{"1", "768000", "2301000"}, {"1", "1536000", "2301000"}, {"1", "1157000", "2301000"}, {"1", "1872000", "2210000"},
 }
 
-// Thermal zones in the order `ls` / a shell glob prints them. An empty temp stands for a zone whose temp file gives "Invalid argument".
 var f50Zones = [][2]string{
 	{"chg-thmzone", "53668"}, {"nr-thmzone", "51610"}, {"mid6-thmzone", "59291"}, {"apcpu0-thmzone", "57160"},
 	{"lit0-thmzone", "57650"}, {"lit1-thmzone", "57860"}, {"lit2-thmzone", "56920"}, {"lit3-thmzone", "56660"},
@@ -49,7 +47,6 @@ func write(t *testing.T, path, text string) {
 	}
 }
 
-// f50Tree writes the F50 files under a temporary root. The 26 zone directories are numbered so that their glob order is the list order.
 func f50Tree(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
@@ -65,7 +62,6 @@ func f50Tree(t *testing.T) string {
 		write(t, d+"/cpufreq/scaling_cur_freq", c[1]+"\n")
 		write(t, d+"/cpufreq/cpuinfo_max_freq", c[2]+"\n")
 	}
-	// Directory names thermal_zone0..25 sorted as text give the order of the list above.
 	names := make([]string, len(f50Zones))
 	for i := range names {
 		names[i] = fmt.Sprintf("thermal_zone%d", i)
@@ -75,7 +71,7 @@ func f50Tree(t *testing.T) string {
 		d := root + "/sys/class/thermal/" + names[i]
 		write(t, d+"/type", z[0]+"\n")
 		if z[1] == "" {
-			if err := os.MkdirAll(d+"/temp", 0o755); err != nil { // reading a directory fails, like the F50's "Invalid argument"
+			if err := os.MkdirAll(d+"/temp", 0o755); err != nil {
 				t.Fatal(err)
 			}
 		} else {
@@ -127,7 +123,6 @@ func TestZoneRules(t *testing.T) {
 			t.Errorf("%s must not be in the first 16 readable zones: %s", bad, z)
 		}
 	}
-	// A name with a character the page would not accept becomes zone<N>, N = zones kept so far.
 	r2 := t.TempDir()
 	write(t, r2+"/sys/class/thermal/thermal_zone0/type", "soc-thermal\n")
 	write(t, r2+"/sys/class/thermal/thermal_zone0/temp", "45000\n")
@@ -158,8 +153,8 @@ func TestMissingAndOfflineCores(t *testing.T) {
 	root := t.TempDir()
 	cpu := root + "/sys/devices/system/cpu"
 	write(t, cpu+"/possible", "0-2\n")
-	write(t, cpu+"/cpu0/cpufreq/cpuinfo_max_freq", "2000000\n") // no online file: counts as online; no current speed file: 0
-	write(t, cpu+"/cpu1/online", "0\n")                         // offline: the current speed is not read
+	write(t, cpu+"/cpu0/cpufreq/cpuinfo_max_freq", "2000000\n")
+	write(t, cpu+"/cpu1/online", "0\n") // offline: the current speed is not read
 	write(t, cpu+"/cpu1/cpufreq/scaling_cur_freq", "999\n")
 	write(t, cpu+"/cpu1/cpufreq/cpuinfo_max_freq", "2000000\n")
 	// cpu2 does not exist

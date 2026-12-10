@@ -1,5 +1,66 @@
+# MatchiTOOL 1.5.1
+
+Hardening:
+- Fixed: a plugin upload is written to a temp file and renamed, so a crash cannot leave a half-written plugin. Stale `.tmp` files are removed at start.
+- Changed: the HTTPS certificate lists the hotspot IP (SAN), so a browser can trust it. The old certificate is replaced once; trust the new one again.
+- Fixed: the Samba share follows the guest setting of the global section and the stock share only; other shares are ignored.
+- Fixed: boot capture (`matchi_logd.sh` v11) removes a stale `.paused` file at start. A copy that died while paused used to leave capture idle for good, even after a reboot, with plenty of free space.
+- Changed: boot capture notes also go to the log buffer (tag `MatchiLogd`), so a pause, resume or exit is still recorded when the disk is full and `events.log` cannot be written. An unexpected exit and a TERM, INT or HUP are noted with the step the script was in. The pause step now notes what it is about to do and each process it stops, so a signal in the middle can be traced.
+- Fixed: the boot capture pause step could hang while reading the name of a process it was stopping, so capture never paused cleanly or resumed.
+- Fixed: pausing boot capture could stop the whole capture script, when the kernel log writer was still running at the moment it was stopped.
+- Fixed: a plugin update that adds `matchi.root` now asks for confirmation. Only `runShellWithRoot` and the shell routes were detected before.
+- Fixed: a `samba.sh` created by the Hook switch is now mode 755 (was 777), so only root can change it. A file that already exists is left as it is.
+- Docs: SECURITY.md notes that the F50 was tested with SELinux Permissive only, and the 128 MB root reserve on `/data`.
+
+Screen control:
+- Changed: Screen control is video only (scrcpy over local ADB, H.264 in the browser). Needs HTTPS, WebCodecs and ADB on port 5555.
+- Removed: PNG screenshot stream, `/api/screen/frame`, the quality list. Fps list is Auto, 30, 60.
+- Changed: Full Check "Screen Control" reads `/api/screen/mode`.
+- Removed: the blue tap ring and its animation on the Screen control picture (it drifted to the right while it faded). Taps, swipes and long press work as before.
+
+Root denied (app user):
+- Added: Devices shows a dimmed Limit button; no limits read.
+- Added: plugin scan and stop sweep run as the app user. Plugins with stop commands or undo are kept.
+- Added: battery exemption is asked on the F50 screen, at most twice.
+- Added: Update installs through the system installer. Open MatchiTOOL on the F50 and tap confirm.
+- Added: Update installs via ADB (no tap) when Network adb is on; falls back to system installer. Order: hook, ADB, system installer. Rollbacks still need root.
+- Added: first open without root asks for Install unknown apps (at most 2 times) and the ADB Allow prompt (at most 3 tries).
+- Added: Change IP, Speed test and Band test work (router data toggle, app curl and iperf3).
+- Added: AT console, VoLTE and VoNR, Restart modem, and IMEI, IMSI, ICCID, Number reads work through the no-root AT route. IMEI change and SIM 1 need root.
+- Added: Live panel reads CPU, temperatures, memory, load and uptime in the app. 4G and 5G cell info comes from the router.
+- Added: CPU Governor window is read only.
+- Added: Device diagnostics, Full diagnose and matchi-doctor run as the app user; root-only lines say "skipped".
+- Added: Reboot works through the router.
+- Changed: Wi-Fi auto log, router IP change note and Wi-Fi-off state files are in `files/`.
+- Changed: cell lock and register wait no longer depend on root.
+- Changed: password search, old temp cleanup and Reaper snapshot are skipped, logged once.
+- Changed: export adds `dmesg` and `boot_user.txt`; bundle says "boot capture: root only, skipped".
+- Changed: notification uses the silent channel `matchi_min`; the old `matchi` channel is deleted.
+- Changed: manifest adds `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` and `REQUEST_INSTALL_PACKAGES`.
+- Added: Shares card (F50 storage as a network drive) and Hook switch (samba.sh runs fixed root jobs: mounts, APK install; a boot loop runs it every 30 s). Update installs through the hook when root is missing.
+- Added: socat 1.8.0.3 binary bundled (not used yet).
+
+Both modes:
+- Fixed: Root access line shows "Advanced" when the root shell comes through the bootstrap (checked by its parent process, since su can exist on PATH without being granted); otherwise the su manager name.
+- Added: `/api/matchi_shell` root shell route, with the same sign-in, HTTPS confirm and audit as `/api/shell`.
+- Added: `/api/user_shell` takes `timeout` (1000 to 120000 ms); plugin API `runShellAuto(cmd, timeout)`.
+- Added: USB controls show Network adb and have Enable / Disable (port 5555, root).
+- Changed: Performance mode switches cores 4 to 7 until all four match; no reboot needed.
+- Fixed: AT commands escape `$` and backticks. AT writes need the 4 h sign-in and HTTPS confirm.
+- Fixed: Advanced locks smb.conf within 3 s of the root socket coming up (was up to 17 s).
+- Fixed: Advanced comes back by itself after a reboot. The bootstrap share is now `MatchiBoot`, not the device model.
+- Changed: Root access shows "User mode" (blue) when there is no root, not a red "Not granted".
+- Fixed: Shares dialog shows "Internal storage", "External storage" and "SD card" instead of the Chinese folder names. Display only; folders unchanged.
+- Fixed: Advanced toggle's listener now tracked by PID file, not `pgrep` (fixed stuck ghost process blocking re-enable).
+- Fixed: `SaikoConnect` opens a fresh `CIFSContext` per trigger instead of reusing jcifs's pooled connection.
+- Added: "Advanced" home card (`root-advanced.js`) — one-click on/off switch for `SaikoRoot`.
+- Added: `SaikoRoot` — fallback root channel for stock F50 firmware via `smb.conf` root preexec. See `docs/SMBD_ROOT.md`.
+
 # MatchiTOOL 1.5.0
 
+- Fixed: uninstall wipe now checks the GPU stats folder at the end and removes it again; if Android recreated it, the wipe retries.
+- Added: uninstall wipe also removes Android's GPU stats of the app, `/data/system/graphicsstats/*/com.matchi.tool`.
+- Added: first-open agreement. Shown once, before sign-in, on a fresh install; an update never shows it. `/api/terms` needs no session.
 - Fixed: Live status stuck on "Reading modem…" after a page reload.
 - Added: Today tile in Live status. Tap it for Daily usage (last 30 days, day changes at 00:00). Use before the first read is not counted.
 - Changed: the web host is Ktor (Netty) instead of NanoHTTPD. HTTPS uses the software key, TLS 1.3 then 1.2, plain HTTP only as the last resort. Routes, answers and security rules are the same.
@@ -18,11 +79,11 @@
 - Fixed: docs said Gradle 8.7, zreq 1.1, and that nothing calls `matchi-doctor`.
 - Changed: Go tools declare `go 1.26`.
 - Changed: `curl` has only HTTP, HTTPS, FILE and WS/WSS, built with `-Os`. Smaller APK. Check `curl -V` on the F50.
-- Changed: `zreq` 1.2 speaks HTTP/1.1 itself (no `net/http`). Same flags, exit codes and output. Several MB smaller. Sends `Accept-Encoding: gzip`, no redirects, rejects a request line with a space or control character.
+- Changed: `zreq` 1.2 speaks HTTP/1.1 itself (no `net/http`). Same flags, exit codes and output; several MB smaller.
 - Changed: Go tools build with `-buildvcs=false` and `-buildid=`, so the same source gives the same file.
 - Changed: unread SMS count no longer shows on the browser tab. It stays on the SMS button.
 - Changed: Network Diagnostics look: Online / Limited / Offline banner, four tiles (gateway, IPv4, IPv6, DNS), address, route and DNS lists. Same read-only checks.
-- Changed: Speed test uses 4 streams and skips the first second, so fast links read right. Busy server retries on the next port. Added ping, jitter, result tiles and progress bar. Stop works before upload. Bands load only when Band test opens.
+- Changed: Speed test uses 4 streams, skips the first second, retries on a busy port. Added ping, jitter, result tiles, progress bar.
 - Added: Network > Light tab. Indicator light On / Off.
 - Added: uninstall wipe. A root watcher removes MatchiTOOL's root files, firewall rules, speed limits and programs after uninstall. Plugins are cleaned from a saved list.
 - Added: home button **Wipe on uninstall** (ON by default) with status and list.
@@ -33,8 +94,8 @@
 
 # MatchiTOOL 1.4.5
 
-- Added: plugin guard kill mode (default). A plugin over its CPU budget for 30 s is killed. A non-plugin program holding 90 % of one core for 30 s is killed (summed per program name; system, radio and network programs protected). `POST /api/guard/state` takes `action` (throttle|freeze|kill) and `runaway`.
-- Fixed: Mobile data off / on and Rename device did nothing until a router reboot. The router could drop the console's sign-in while reads still worked. The host now checks the sign-in before each change, signs in again, and resends when no change shows.
+- Added: plugin guard kill mode (default): kills a plugin over CPU budget, or a non-plugin program hogging 90% of a core, after 30 s. `POST /api/guard/state` takes `action` and `runaway`.
+- Fixed: Mobile data toggle and Rename device silently failing on a dropped sign-in; host now re-checks sign-in and retries.
 - Added: Limit speed in Network > Devices. Per-device Download and Upload caps in KB/s via `tc`, restored after reboot. IPv4 only. See `docs/LIMIT_SPEED.md`.
 - Added: Network > Wi-Fi switch (off by default) to turn hotspot Wi-Fi off while USB tethering works.
 - Added: bundled programs are hash-checked before they run as root. Full diagnose lists each file.

@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// The delete dialog's process-sweep text and decisions (web-src/plugin-sweep-ui.js), and that the delete handler in the page uses them.
 'use strict';
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const ui = require('../app/src/main/web-src/plugin-sweep-ui.js');
@@ -36,7 +35,7 @@ t('mode: plain stop cases unchanged without a sweep', () => {
   assert.strictEqual(ui.pluginDeleteMode({ commands: ['a'], shared: ['B'] }, none), 'shared');
   assert.strictEqual(ui.pluginDeleteMode({ commands: ['a'], refused: [{ command: 'x' }] }, none), 'cannot');
   assert.strictEqual(ui.pluginDeleteMode({ refused: [{ command: 'x' }] }, none), 'cannot');
-  assert.strictEqual(ui.pluginDeleteMode({ shared: ['B'] }, none), 'plain');   // as before: shared only matters with commands
+  assert.strictEqual(ui.pluginDeleteMode({ shared: ['B'] }, none), 'plain');
 });
 t('mode: a headerless plugin with processes found becomes "sweep"', () => {
   assert.strictEqual(ui.pluginDeleteMode({}, sw({ candidates: [cand(1, 'tag', 'a')] })), 'sweep');
@@ -119,15 +118,14 @@ t('request: the hash goes with stop only; "Delete without stopping" sends none',
   const w = sw({ candidates: [cand(1, 'tag', 'a')], sweepHash: 'H1' });
   assert.deepStrictEqual(ui.sweepRequestFields(w, true), { sweepHash: 'H1' });
   assert.deepStrictEqual(ui.sweepRequestFields(w, false), {});
-  assert.deepStrictEqual(ui.sweepRequestFields(sw({}), true), { sweepHash: '' });   // the key must be present even when empty, or the host runs no scan
+  assert.deepStrictEqual(ui.sweepRequestFields(sw({}), true), { sweepHash: '' });
   assert.deepStrictEqual(ui.sweepRequestFields(ui.sweepNorm(null), true), { sweepHash: '' });
 });
 
-// The page handler: the included block is in sync (build-web --check also does this) and the handler uses the helpers.
 t('page: handler wired to the helpers', () => {
   const h = page.slice(page.indexOf('d.onclick=async()=>{\n      let failure=null'));
   assert.ok(h.length > 1000);
-  for (const needle of ['sweepNorm(info)', 'pluginDeleteMode(sp,sw,hk,un)', 'sweepDialogText(sw,mode,noRoot)', 'sweepRetryText(sw)', 'sweepRequestFields(sw,true)'])
+  for (const needle of ['sweepNorm(info)', 'pluginDeleteMode(sp,sw,hk,un)', 'sweepDialogText(sw,mode,matchiUserMode)', 'sweepRetryText(sw)', 'sweepRequestFields(sw,true)'])
     assert.ok(h.includes(needle), 'handler lacks ' + needle);
   assert.ok(/stop=\(!failure&&\(mode==='stop'\|\|mode==='sweep'(\|\|mode==='hook')?\)\)/.test(h), 'sweep mode must send stop');
   assert.ok(/skip=choice==='skip'\|\|\(!failure&&\(mode==='cannot'\|\|mode==='toomany'\)\)/.test(h), 'toomany must skip the stop');
@@ -140,5 +138,19 @@ t('page: the 409 texts from the host both reopen the dialog', () => {
   const re = /changed since you reviewed/;
   assert.ok(re.test('The processes it started changed since you reviewed it; open the delete dialog again'));
   assert.ok(re.test('The plugin changed since you reviewed it; open the delete dialog again'));
+});
+t('user: asUser marks the scan, root scan is not marked', () => {
+  assert.strictEqual(sw({}).user, false); assert.strictEqual(sw({ asUser: true }).user, true);
+  assert.strictEqual(sw({ asUser: 'yes' }).user, false);
+});
+t('user: dialog says app user, not root, and lists the processes', () => {
+  const w = sw({ asUser: true, candidates: [cand(7, 'tag', 'beat.sh')], found: 1, sweepHash: 'h' });
+  const m = ui.sweepDialogText(w, 'sweep', true);
+  assert.ok(m.includes('PID 7 beat.sh')); assert.ok(!m.includes('as root')); assert.ok(m.includes('Checked as app user: root leftovers not covered.'));
+});
+t('user: root scan keeps the as-root text and no user note', () => {
+  const w = sw({ candidates: [cand(7, 'tag', 'beat.sh')], found: 1, sweepHash: 'h' });
+  const m = ui.sweepDialogText(w, 'sweep', false);
+  assert.ok(m.includes('as root')); assert.ok(!m.includes('app user'));
 });
 console.log('plugin sweep dialog tests passed (' + n + ')');

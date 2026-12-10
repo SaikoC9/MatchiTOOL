@@ -1,15 +1,4 @@
 #!/bin/bash
-# Phase 5 test: the plugin snapshot of the uninstall reaper, in a fake root folder (no device needed).
-# Runs the REAL writer script from ReaperModel.kt (SNAPSHOT_TEMPLATE, "/data/" pointed at a temp folder) and the REAL assets/bin/matchi_reaper.sh
-# (with MR_ROOT) against a fake iptables (a state file), a fake stat and real decoy processes. Checks:
-#   writer: files written byte for byte, mode 600, no temp files; replaced on the next write; refused for a missing / symlinked / foreign folder;
-#           a short write is refused and the old files stay;
-#   wipe:   the snapshot's chain, rule (also with "+" and a long tag), paths, boot file, tagged processes and approved stop command are taken away;
-#           everything else stays: a foreign chain, a rule with another text, unrelated files, a process with another tag, curl in /data/local/tmp;
-#           a stop command that is not in the manifest does not run; a tampered manifest, a wrong owner, a wrong mode and a symlinked snapshot
-#           make the reaper skip the snapshot (the fixed registry is still wiped); hand-edited lines (bad chain, bad rule, .., symlinked parent,
-#           /sdcard, our own folder) do nothing;
-#   parity: the reaper's plugin_path_ok gives the same answer as snapPathOk on the table in PluginSnapshotTest.PATH_CASES.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/.." && pwd)
@@ -24,7 +13,6 @@ REAPER="$root/app/src/main/assets/bin/matchi_reaper.sh"
 KT="$root/app/src/main/java/com/matchi/tool/ReaperModel.kt"
 TESTKT="$root/app/src/test/java/com/matchi/tool/PluginSnapshotTest.kt"
 
-# ---- writer script, rendered for a given snapshot (size_delta makes the expected size wrong on purpose)
 cat > "$work/mk.py" <<'PY'
 import re, sys
 kt, work, snapf, manf, out, delta = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5], int(sys.argv[6])
@@ -40,7 +28,6 @@ open(out, 'w').write(t)
 PY
 render() { python3 "$work/mk.py" "$KT" "$work" "$1" "$2" "$3" "${4:-0}" || exit 1; }
 
-# ---- fakes
 mkdir -p "$work/bin"
 printf '#!/bin/sh\ncase "$1" in sys.boot_completed) echo 1;; sys.user.0.ce_available) echo true;; *) echo;; esac\n' > "$work/bin/getprop"
 printf '#!/bin/sh\n[ "$1" = list ] && { echo package:android; exit 0; }\nexit 1\n' > "$work/bin/pm"
@@ -100,7 +87,6 @@ mode() { /usr/bin/stat -c %a "$1" 2>/dev/null; }
 B="$work/data/local/matchitool"; D="$B/reaper"
 sha() { printf '%s' "$1" | sha256sum | cut -d' ' -f1; }
 
-# ======================================================================== A. the writer
 mkdir -p "$D"
 printf '# MATCHI_PLUGIN_SNAP=1\nT A.js\nP /data/local/aaa\n' > "$work/s1"
 printf '# MATCHI_PLUGIN_MANIFEST=1\n' > "$work/m1"
@@ -136,11 +122,10 @@ out=$(FAKE_STAT_UID=1000 sh "$work/w1.sh" 2>&1)
 echo "$out" | grep -q '^ERROR=.*not owned by root' && ok "folder owned by someone else refused" || bad "owner trap: $out"
 rm -rf "$B" "$work/elsewhere"
 
-# ======================================================================== B. the reaper reads it
 mkdir -p "$work/decoy"
-LONG="$(printf 'L%.0s' $(seq 1 76)).js"        # an 80 character plugin file name: the reaper must accept it as a tag
+LONG="$(printf 'L%.0s' $(seq 1 76)).js"
 GOOD="touch $work/marker_good"; NOTPINNED="touch $work/marker_bad"
-world() {   # a fresh fake phone: the app is gone, root-side leftovers are there
+world() {
   rm -rf "$work/data" "$work/fw".* "$work/marker_good" "$work/marker_bad" "$work/elsewhere"
   mkdir -p "$work/data/local/tmp" "$work/data/adb/service.d" "$D" "$work/elsewhere"
   echo x > "$B/boot.sh"; echo x > "$work/data/local/keep.txt"; echo x > "$work/data/local/tmp/curl"
@@ -198,13 +183,12 @@ stop_decoys() { kill $d1 $d2 $d3 $d4 2>/dev/null; wait $d1 $d2 $d3 $d4 2>/dev/nu
 alive() { st=$(ps -o stat= -p "$1" 2>/dev/null); [ -n "$st" ] || return 1; case $st in Z*) return 1;; esac; return 0; }
 fw() { cat "$work/fw.iptables" 2>/dev/null; }
 wipe() { env MR_ROOT="$work" "$@" sh "$REAPER" wipe; }
-setup_case() {   # snapshot written through the real writer, decoys started
+setup_case() {
   world; snapfile "${1:-}"
   render "$work/snap" "$work/manifest" "$work/w.sh"; sh "$work/w.sh" >/dev/null 2>&1
   start_decoys
 }
 
-# ---- B1: everything in the snapshot is taken away, nothing else
 setup_case
 alive $d1 && alive $d2 && alive $d3 && alive $d4 && ok "decoys are running before the wipe" || bad "decoys did not start"
 wipe; rc=$?
@@ -232,14 +216,12 @@ alive $d4 && ok "plain process left alone" || bad "plain process killed"
 [ ! -e "$B" ] && ok "matchitool folder, reaper folder and snapshot gone after a clean wipe" || bad "folder left: $(ls -A "$B")"
 stop_decoys
 
-# ---- B2: a changed manifest: the command does not run, everything else is wiped
 setup_case "$(sha 'something else')"
 wipe >/dev/null 2>&1
 [ ! -e "$work/marker_good" ] && ok "manifest without the command's hash: command skipped" || bad "command ran without a matching hash"
 [ ! -e "$work/data/local/dnsplug" ] && ! fw | grep -q DNS_CH && ok "same wipe still removed paths and chains" || bad "wipe incomplete after a manifest mismatch"
 stop_decoys
 
-# ---- B3: the snapshot is not trusted (wrong owner / wrong mode / a symlink): skipped as a whole, the fixed registry is still wiped
 for variant in owner mode symlink; do
   setup_case
   case $variant in
@@ -253,7 +235,6 @@ for variant in owner mode symlink; do
   stop_decoys
 done
 
-# ======================================================================== C. path rule parity (reaper plugin_path_ok vs PluginSnapshotTest.PATH_CASES)
 python3 - "$REAPER" "$TESTKT" "$work" <<'PY' || { bad "could not build the parity test"; }
 import re, sys
 reaper, testkt, work = sys.argv[1:4]

@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// Tests web-src/plugin-trace.js: which plugin a stack belongs to, and that only the plugin-capable routes get the header.
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const src = fs.readFileSync(path.join(__dirname, '..', 'app/src/main/web-src/plugin-trace.js'), 'utf8');
 const calls = [];
@@ -21,7 +20,6 @@ eq(pi('/api/root_shell', {}, st), {}, 'removed route is not traced');
 eq(pi('/api/ping', {}, st), {}, 'ping untouched');
 eq(pi('/api/shell', undefined, 'at x (index.html:1:1)'), undefined, 'page call untouched');
 eq(hdr(pi('/api/shell', { headers: { 'x-matchi-plugin': 'B.js' } }, st)), 'B.js', 'existing header kept');
-// installed wrapper keeps working and passes the original call through
 win.fetch('/api/ping', { method: 'GET' });
 eq(calls.length, 1, 'wrapper forwards');
 if (bad) { console.error(bad + ' failed'); process.exit(1); }

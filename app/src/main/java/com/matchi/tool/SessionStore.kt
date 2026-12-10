@@ -3,15 +3,6 @@ package com.matchi.tool
 import java.security.MessageDigest
 import java.security.SecureRandom
 
-/**
- * Web console sessions. Every successful login gets its OWN random 256-bit token (the old design handed out one
- * permanent token to everybody). A session ends when it has been idle for [idleMs], when it is older than
- * [maxAgeMs], when it is signed out, or when the password changes.
- *
- * Only the SHA-256 of a token is kept (in memory and, through [persist], in private preferences so a host restart
- * such as an OTA update does not sign everybody out). A leaked preferences file therefore does not contain
- * usable tokens. No Android classes here, so this runs in plain JVM unit tests.
- */
 class SessionStore(
     private val clock: () -> Long = { System.currentTimeMillis() },
     private val idleMs: Long = IDLE_MS,
@@ -25,7 +16,6 @@ class SessionStore(
     private val map = LinkedHashMap<String, Entry>()   // insertion order = oldest login first
     private var lastPersistAt = 0L
 
-    /** Restore sessions saved by [persist]. Garbage lines and expired sessions are dropped. */
     fun load(serialized: String?) {
         val now = clock()
         synchronized(map) {
@@ -42,7 +32,6 @@ class SessionStore(
         }
     }
 
-    /** Start a new session and return its token (shown to the client once, never stored in clear). */
     fun issue(): String {
         val raw = ByteArray(32)
         rng.nextBytes(raw)
@@ -50,9 +39,6 @@ class SessionStore(
         val now = clock()
         synchronized(map) {
             map.values.removeAll { expired(it.created, it.lastSeen, now) }
-            // At the limit the session that was used LEAST recently goes. It used to be the first one in creation order, which could be a
-            // session in constant use. [lastSeen] only moves on a real request (a background poll does not touch it), and a tie (never used since
-            // login) goes to the older login because the map keeps creation order.
             while (map.size >= maxSessions) {
                 val victim = map.entries.minByOrNull { it.value.lastSeen }?.key ?: break
                 map.remove(victim)
@@ -64,11 +50,6 @@ class SessionStore(
         return token
     }
 
-    /**
-     * True when [token] belongs to a live session. With [touch] (the default) it also restarts that session's idle timer.
-     * Background polls from an open tab pass touch = false: otherwise a tab left open (Live Status polls every few seconds)
-     * kept the session alive until the 12 h maximum. An expired session is still removed either way.
-     */
     fun validate(token: String?, touch: Boolean = true): Boolean {
         if (token.isNullOrEmpty() || token.length > MAX_TOKEN_LEN) return false
         val key = hash(token)
@@ -96,7 +77,6 @@ class SessionStore(
         return ok
     }
 
-    /** Milliseconds since this session was created, or null when the token is not a live session. Does not touch the idle timer. */
     fun ageMs(token: String?): Long? {
         if (token.isNullOrEmpty() || token.length > MAX_TOKEN_LEN) return null
         val now = clock()
@@ -118,7 +98,6 @@ class SessionStore(
         synchronized(map) { map.clear(); persistLocked() }
     }
 
-    /** Sign everybody out except the session that is making the change. */
     fun revokeAllExcept(keep: String?) {
         val keepKey = if (keep.isNullOrEmpty() || keep.length > MAX_TOKEN_LEN) null else hash(keep)
         synchronized(map) { map.keys.removeAll { it != keepKey }; persistLocked() }
@@ -129,12 +108,6 @@ class SessionStore(
     private fun expired(created: Long, lastSeen: Long, now: Long): Boolean =
         now - lastSeen > idleMs || now - created > maxAgeMs
 
-    /**
-     * Saves the current sessions. Always called while holding the [map] lock: when the snapshot was built inside the lock
-     * but written outside it, two threads could write out of order and an older snapshot (still holding a signed-out
-     * session) could overwrite the newer one, so that session worked again after the next restart. [persist] only hands
-     * the string to SharedPreferences.apply(), so holding the lock for it is cheap.
-     */
     private fun persistLocked() { persist(serialize()) }
 
     private fun serialize(): String =
@@ -147,7 +120,7 @@ class SessionStore(
         const val IDLE_MS = 2L * 60 * 60 * 1000        // signed out after 2 h without a request
         const val MAX_AGE_MS = 12L * 60 * 60 * 1000    // and in any case after 12 h
         const val MAX_SESSIONS = 16
-        private const val PERSIST_EVERY_MS = 60_000L   // idle timer is saved at most once a minute
+        private const val PERSIST_EVERY_MS = 60_000L
         private const val MAX_TOKEN_LEN = 128
         private val HASH_RX = Regex("^[0-9a-f]{64}$")
     }

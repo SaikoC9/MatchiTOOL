@@ -21,7 +21,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 
-/** Small view-building helpers shared by the native screens (no AndroidX needed). */
 object Ui {
     val bg = Color.parseColor("#050911")
     val card = Color.parseColor("#0C1424")
@@ -48,7 +47,6 @@ object Ui {
             if (stroke != 0) setStroke(dp(c, strokeDp), stroke)
         }
 
-    /** Dark in-app confirm dialog (replaces the default system AlertDialog look). */
     fun confirm(a: android.app.Activity, title: String, message: String, okText: String, danger: Boolean, onOk: () -> Unit) {
         val d = android.app.Dialog(a)
         d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
@@ -123,7 +121,6 @@ object Ui {
         LinearLayout.LayoutParams(w, h).apply { if (c != null) topMargin = dp(c, top) }
 }
 
-/** Page background: near-black with a soft blue glow in the top-right corner. */
 class GlowLayout(c: Context) : FrameLayout(c) {
     private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
     init { setWillNotDraw(false); setBackgroundColor(Ui.bg) }
@@ -137,7 +134,6 @@ class GlowLayout(c: Context) : FrameLayout(c) {
     }
 }
 
-/** Pill-shaped on/off switch. The owner decides what a tap does and then sets [checked]. */
 class PillSwitch(c: Context) : View(c) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var progress = 0f

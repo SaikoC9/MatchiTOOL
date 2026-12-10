@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# Pins every "uses: owner/repo@tag" in .github/workflows/*.yml to the full commit the tag points at, and keeps the tag
-# as a comment:   uses: actions/checkout@<40 hex> # v6
-# Run it with network access, review the diff, commit. Run it again after you change a tag.
-#   scripts/pin-actions.sh          rewrite the files
-#   scripts/pin-actions.sh --check  only list what is not pinned (exit 1 if anything is)
-# A tag that cannot be found stops the script, so it also tells you when a tag in a workflow does not exist.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 check=0; [ "${1:-}" = "--check" ] && check=1

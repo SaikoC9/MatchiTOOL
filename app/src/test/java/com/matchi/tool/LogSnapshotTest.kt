@@ -60,7 +60,6 @@ class LogSnapshotTest {
 
     @Test fun counterAddsUpAcrossFilesAndKeepsCountsBeyondTheTail() {
         val c = LogSnapshot.Counter()
-        // two "files": the counts keep growing even though the tail shows only the last lines
         (1..300).forEach { c.add("t [ERROR] [plugin/js] [E5.js] JS error: $it") }
         (1..250).forEach { c.add("t [INFO] [plugin/at] POST /api/at -> 200 in 5 ms") }
         c.add("")

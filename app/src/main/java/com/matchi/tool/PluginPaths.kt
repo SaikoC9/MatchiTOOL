@@ -1,6 +1,5 @@
 package com.matchi.tool
 
-// ---- Plugin data: what deleting a plugin may erase ----------------------------------------------------------------
 private const val MATCHI_DIR = "/data/local/matchitool"
 private val DATA_DECL = Regex("^\\s*//\\s*@matchi-data\\s+(\\S+)\\s*$")
 private val DATA_PATH_CHARS = Regex("^/[A-Za-z0-9._/-]+$")
@@ -10,10 +9,8 @@ private val SDCARD_PROTECTED = setOf("download", "dcim", "pictures", "movies", "
 private val SDCARD_MEDIA = setOf("dcim", "pictures", "movies", "music", "podcasts", "audiobooks", "recordings")
 private val TMP_OWN = Regex("^\\.?(matchi|mt_|sqlite)")
 
-/** The folder every plugin may use for its own data; it is erased automatically when the plugin is deleted. */
 internal fun pluginDataDir(pluginName: String): String = "$MATCHI_DIR/plugin_data/" + pluginBaseName(pluginName)
 
-/** Folders a plugin most likely made for itself: one named after the plugin inside /data/local, /data/local/tmp and /sdcard. Empty for short or odd names. */
 internal fun implicitPluginPaths(pluginName: String): List<String> {
     val out = ArrayList<String>()
     for (base in pluginBaseNames(pluginName)) {
@@ -26,7 +23,6 @@ internal fun implicitPluginPaths(pluginName: String): List<String> {
 /** Plugin names without the file ending (.js, .html or .txt). */
 internal fun pluginBaseName(pluginName: String): String = pluginName.replace(Regex("\\.(js|html|txt)$"), "")
 
-/** Names a plugin's leftovers may carry: its file name, and (legacy .html blocks end in "-1a2b3c") the name without that hash. */
 internal fun pluginBaseNames(pluginName: String): List<String> {
     val base = pluginBaseName(pluginName)
     val bare = base.replace(Regex("-[0-9a-f]{6}$"), "")
@@ -35,10 +31,6 @@ internal fun pluginBaseNames(pluginName: String): List<String> {
 
 private val LEFTOVER_EXTS = listOf("txt", "js", "html", "log", "json", "sh", "conf", "db", "csv")
 
-/**
- * Loose files a plugin most likely made for itself: NAME.txt, NAME.js, NAME.html, NAME.log ... inside /data/local, /data/local/tmp and
- * /sdcard. Same rules as [implicitPluginPaths] (short or odd names give nothing); every path still goes through [checkPluginDataPath].
- */
 internal fun implicitPluginFiles(pluginName: String): List<String> {
     val out = ArrayList<String>()
     for (base in pluginBaseNames(pluginName)) {
@@ -48,7 +40,6 @@ internal fun implicitPluginFiles(pluginName: String): List<String> {
     return out
 }
 
-/** Paths a plugin asks to have erased: header lines of the form `// @matchi-data /path` (first 400 lines, at most 20). */
 internal fun pluginDataDeclarations(code: String): List<String> =
     code.lineSequence().take(400).mapNotNull { DATA_DECL.find(it)?.groupValues?.get(1) }.distinct().take(20).toList()
 
@@ -56,31 +47,19 @@ private val UNINSTALL_DECL = Regex("^\\s*//\\s*@matchi-uninstall\\s+(\\S.*?)\\s*
 private val CHECK_DECL = Regex("^\\s*//\\s*@matchi-check\\s+(\\S.*?)\\s*$")
 private val BOOT_DECL = Regex("^\\s*//\\s*@matchi-boot\\s+(\\S+)\\s*$")
 internal const val MAX_UNINSTALL_LINES = 10
-internal const val MAX_UNINSTALL_LEN = 300   // same size as SBX_SHELL_MAX_LEN, so a sandboxed plugin can grant the same command with @matchi-needs shell:
+internal const val MAX_UNINSTALL_LEN = 300
 internal const val MAX_BOOT_FILES = 5
 private const val BOOT_PATH_MAX = 200
 
-/** What a plugin declares for being stopped on delete: [commands] in order, one optional [check] command, and the [bootFiles] it creates. */
 internal class UninstallDecls(val commands: List<String>, val check: String?, val bootFiles: List<String>) {
     val isEmpty: Boolean get() = commands.isEmpty()
 }
 
-/** True for a usable uninstall or check command: 1 to 300 characters and no control characters (the same rule sandboxNeeds applies to a shell command). */
 private fun declaredCommandOk(c: String): Boolean = c.isNotEmpty() && c.length <= MAX_UNINSTALL_LEN && c.none { it.code < 32 || it.code == 127 }
 
-/** True for a boot file path that is only READ (checked for existence): absolute, plain characters, no empty, . or .. parts, no trailing /. */
 private fun declaredBootPathOk(p: String): Boolean =
     p.length <= BOOT_PATH_MAX && DATA_PATH_CHARS.matches(p) && p.split('/').drop(1).none { it.isEmpty() || it == "." || it == ".." }
 
-/**
- * Header lines a plugin uses to say how to stop what it started, read from the first 400 lines (same as @matchi-data), each on a line of its own:
- *   // @matchi-uninstall COMMAND     (at most 10, in file order, duplicates dropped)
- *   // @matchi-check COMMAND         (at most 1: the first valid one)
- *   // @matchi-boot /path            (at most 5, duplicates dropped)
- * A line that breaks a rule (empty, over 300 characters, control characters, bad path) is dropped and does not count towards the limits.
- * Text that only mentions a header inside code (var s = '// @matchi-uninstall x') is not a header because the line must START with the comment.
- * This only reads the file: whether a command may run is decided later (shellDanger, the sandbox grant and the integrity state).
- */
 internal fun pluginUninstallDeclarations(code: String): UninstallDecls {
     val commands = LinkedHashSet<String>()
     val bootFiles = LinkedHashSet<String>()
@@ -96,13 +75,11 @@ internal fun pluginUninstallDeclarations(code: String): UninstallDecls {
     return UninstallDecls(commands.toList(), check, bootFiles.toList())
 }
 
-/** null when [path] may be erased on plugin delete, otherwise the reason it may not. Strict on purpose: it runs `rm -rf` as root. */
 internal fun checkPluginDataPath(path: String, pluginName: String): String? {
     if (path.length > 200 || !DATA_PATH_CHARS.matches(path)) return "use only letters, digits . _ - and /"
     val parts = path.split('/').drop(1)
     if (parts.any { it.isEmpty() || it == "." || it == ".." }) return "no empty, . or .. parts and no trailing /"
     return when {
-        // Only the plugin's own data folder (or something inside it): another plugin's data is never erased by this one.
         path.startsWith("$MATCHI_DIR/plugin_data/") -> {
             val own = pluginDataDir(pluginName)
             if (path == own || path.startsWith("$own/")) null else "a plugin may only erase its own data folder"
@@ -127,11 +104,6 @@ internal fun checkPluginDataPath(path: String, pluginName: String): String? {
     }
 }
 
-/**
- * Folders that must not be symlinks before [path] may be erased: every parent below the allowed root (/data/local, /sdcard or
- * /storage/emulated/0; the roots themselves are symlinks on some devices and are trusted). The path itself is not listed:
- * rm removes a final symlink without following it.
- */
 internal fun symlinkAncestors(path: String): List<String> {
     val parts = path.split('/').drop(1)
     val rootDepth = when {
@@ -143,7 +115,6 @@ internal fun symlinkAncestors(path: String): List<String> {
     return (rootDepth + 1 until parts.size).map { "/" + parts.take(it).joinToString("/") }
 }
 
-/** Parent folders of [path] that may be removed when they are left empty, deepest first; stops at the first protected folder. */
 internal fun prunableParents(path: String, pluginName: String): List<String> {
     val out = ArrayList<String>()
     var cur = path.substringBeforeLast('/', "")
@@ -151,7 +122,6 @@ internal fun prunableParents(path: String, pluginName: String): List<String> {
     return out
 }
 
-/** Free space needed before accepting a body of [len] bytes: the body itself plus [UPLOAD_RESERVE_BYTES] left for the system. */
 internal const val UPLOAD_RESERVE_BYTES = 200L * 1024L * 1024L
 internal fun uploadSpaceOk(freeBytes: Long, len: Long): Boolean = len >= 0 && freeBytes - len >= UPLOAD_RESERVE_BYTES
 

@@ -1,30 +1,16 @@
 package com.matchi.tool
 
-/**
- * Pure logic for installing the uninstall reaper (no Android classes, unit tested; docs/UNINSTALL_WIPE.md, plan Phase 4): where its files live,
- * the version header of the shipped script, and the three root scripts the app runs (install, remove, status). Same pattern as [BootLogdModel].
- *
- * Install is ONE root call: it writes the reaper to /data/local/matchitool/reaper/ (outside the app sandbox), writes a tiny boot stub to Magisk's
- * service.d, stops an older copy and starts the new one as a detached root daemon (setsid + nohup; Android kills app-uid processes on uninstall,
- * not uid 0). The daemon itself decides when the app is gone (see matchi_reaper.sh); nothing here ever wipes anything.
- *
- * Shell text uses the section sign for a dollar sign so the raw strings stay readable; it is replaced before anything runs.
- * scripts/test_reaper_install.sh runs the real [INSTALL_TEMPLATE] against a fake root folder.
- */
 object ReaperModel {
     const val BASE_DIR = Footprint.BASE_DIR
     const val DIR = "$BASE_DIR/reaper"
     const val SCRIPT_PATH = "$DIR/matchi_reaper.sh"
     const val PID_FILE = "$DIR/watch.pid"
 
-    /** Boot stub in Magisk/KernelSU service.d. Also listed in [Footprint.BOOT_STUBS]. */
     const val STUB_PATH = "/data/adb/service.d/matchi_reaper.sh"
 
-    /** Plugin snapshot (Phase 5): what the reaper reads at wipe time. Written by [snapshotCommand], read by matchi_reaper.sh. Inside [DIR], so they go with it. */
     const val SNAP_PATH = "$DIR/plugins.snap"
     const val MANIFEST_PATH = "$DIR/plugins.manifest"
 
-    /** Written by ApkUpdater (unix seconds) before an update or downgrade; the reaper does nothing while it is younger than 10 minutes. */
     const val UPDATING_MARKER = "$BASE_DIR/updating"
 
     const val STUB_VERSION = 1
@@ -43,17 +29,11 @@ object ReaperModel {
     /** The "# MATCHI_REAPER_VERSION=n" header of a script text, or null. */
     fun scriptVersion(text: String): Int? = versionRx.find(text.take(2000))?.groupValues?.get(1)?.toIntOrNull()
 
-    /** True when nothing (or something older than the shipped script) is installed, or the boot stub is missing or old. */
     fun needsReinstall(installed: Int?, bundled: Int?): Boolean = bundled != null && (installed == null || installed < bundled)
 
     /** Same rule for the stub text: its "# MATCHI_REAPER_STUB=n" header must equal [STUB_VERSION]. */
     fun stubCurrent(installedStub: Int?): Boolean = installedStub == STUB_VERSION
 
-    /**
-     * The one root call that installs and starts the reaper, or null when the script is not usable (no version header, or it contains the
-     * here-document end line). The script is written to a temp name, its size is checked, and only then does it replace the old file with mv
-     * (a running old copy keeps its own inode), so a cut-off write never leaves a broken reaper behind.
-     */
     fun installCommand(script: String): String? {
         val body = script.trimEnd('\n')
         if (scriptVersion(body) == null || body.contains(EOF_MARK) || body.contains("MATCHI_STUB_EOF")) return null
@@ -61,13 +41,6 @@ object ReaperModel {
         return INSTALL_TEMPLATE.replace('\u00a7', '$').replace(SIZE_MARK, size.toString()).replace(SCRIPT_MARK, body)
     }
 
-    /**
-     * The one root call that writes the plugin snapshot (plugins.snap and plugins.manifest, root-owned, mode 600) next to the installed reaper, or null
-     * when a text cannot be carried safely (empty, a here-document end line or a replacement mark inside it, a character that is not plain ASCII).
-     * Both files are written to a temp name, their sizes are checked, and only then do they replace the old ones with mv. It refuses when the reaper
-     * folder is missing (the reaper is not installed: the caller tries again after the install), is a symlink, or is not owned by root.
-     * Prints SNAPSHOT=1 on success, otherwise ERROR=reason. Nothing from a plugin is ever run or evaluated here: the texts only go through a quoted here-document.
-     */
     fun snapshotCommand(snap: String, manifest: String): String? {
         val s = snap.trimEnd('\n'); val m = manifest.trimEnd('\n')
         for (t in listOf(s, m)) {
@@ -75,20 +48,14 @@ object ReaperModel {
             if (t.any { it != '\n' && it.code !in 32..126 }) return null
         }
         return SNAPSHOT_TEMPLATE.replace('\u00a7', '$')
-            .replace(SNAP_SIZE_MARK, (s.length + 1).toString()).replace(MANIFEST_SIZE_MARK, (m.length + 1).toString())   // ASCII only: characters = bytes; the here-document adds the final newline
+            .replace(SNAP_SIZE_MARK, (s.length + 1).toString()).replace(MANIFEST_SIZE_MARK, (m.length + 1).toString())
             .replace(SNAP_TEXT_MARK, s).replace(MANIFEST_TEXT_MARK, m)
     }
 
-    /** Stops the daemon and removes the boot stub and the reaper folder (switch OFF). Nothing outside the reaper's own two places is touched. */
     fun removeCommand(): String = REMOVE_SCRIPT.replace('\u00a7', '$')
 
-    /** Prints INSTALLED_SCRIPT, INSTALLED_VERSION, RUNNING, STUB, STUB_VERSION as KEY=value lines. */
     fun statusCommand(): String = STATUS_SCRIPT.replace('\u00a7', '$')
 
-    /**
-     * Shell lines for ApkUpdater: write the "update in progress" timestamp. The old file is removed first and the new one is created with
-     * noclobber, so a planted link is never followed. Needs [BASE_DIR] to exist (the updater creates its tmp folder below it first).
-     */
     fun updatingMarkerCommand(): String = "rm -f $UPDATING_MARKER; ( set -C; date +%s > $UPDATING_MARKER ) 2>/dev/null; chmod 600 $UPDATING_MARKER 2>/dev/null"
 
     data class Status(val installed: Boolean, val version: Int?, val running: Boolean, val stub: Boolean, val stubVersion: Int?)
@@ -98,11 +65,6 @@ object ReaperModel {
         return Status(m["INSTALLED_SCRIPT"] == "1", m["INSTALLED_VERSION"]?.toIntOrNull(), m["RUNNING"] == "1", m["STUB"] == "1", m["STUB_VERSION"]?.toIntOrNull())
     }
 
-    /**
-     * Shell function (as text) that sets RUN=1 when the pid in watch.pid is a live reaper. Shared by the install, remove and status scripts.
-     * The command line comes from `ps -A -o PID,ARGS`, never from /proc/PID/cmdline: on the F50 kernel a tr/cat/grep read of that file never
-     * reaches end of file and tr stays at 100% CPU (docs/PLUGIN_RULES.md rule 2; scripts/lint_resource_rules.py R3).
-     */
     private const val RUNNING_FN = """
 isrun() {
   RUN=0; f=§D/watch.pid

@@ -14,7 +14,6 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** The frames, the stream and the viewer counting of the Live push route (no Android classes, no root, no network). */
 class LiveStreamTest {
     private fun snap(
         at: Long = 1000, cpu: Double? = 12.5, cores: List<CorePct> = listOf(CorePct(0, 10.0), CorePct(1, 20.0)),
@@ -22,8 +21,6 @@ class LiveStreamTest {
         zones: List<ThermalZone> = listOf(ThermalZone("soc-thermal", 45.0), ThermalZone("mdm-q6", 51.5)),
         sys: SysInfo? = SysInfo(0.1, 0.2, 0.3, 100.5, 4000000, 2000000), sysAt: Long? = 1000
     ) = LiveSnapshot(at, cpu, cores, freqs, zones, sys, if (sys == null) null else sysAt)
-
-    // ---- frames ----
 
     @Test fun theFirstFrameIsFullAndCarriesEverything() {
         val f = LiveFrameEncoder().encode(snap())
@@ -89,8 +86,6 @@ class LiveStreamTest {
         assertTrue(f, f.contains("\"x\\\"y\\u000a\":40.0"))
     }
 
-    // ---- stream and hub (a fake root reader instead of su) ----
-
     private class FakeShell : LiveShell {
         val queue = LinkedBlockingQueue<String>()
         override fun readLine(): String? { val x = queue.take(); return if (x === END) null else x }
@@ -102,13 +97,11 @@ class LiveStreamTest {
 
     private val pool = Executors.newCachedThreadPool { r -> Thread(r).apply { isDaemon = true } }
 
-    /** One read of the stream, with a time limit (a stream that never answers would otherwise hang the test run). */
     private fun chunk(s: InputStream, ms: Long = 5000): String? {
         val f = pool.submit(Callable<String?> { val b = ByteArray(8192); val n = s.read(b, 0, b.size); if (n < 0) null else String(b, 0, n, Charsets.UTF_8) })
         return try { f.get(ms, TimeUnit.MILLISECONDS) } catch (e: TimeoutException) { f.cancel(true); throw AssertionError("nothing arrived within $ms ms") }
     }
 
-    /** Reads until a chunk containing [needle] arrives; returns that chunk. */
     private fun until(s: InputStream, needle: String, maxChunks: Int = 50): String {
         repeat(maxChunks) { val c = chunk(s) ?: throw AssertionError("stream ended before \"$needle\""); if (c.contains(needle)) return c }
         throw AssertionError("\"$needle\" never arrived")
@@ -236,15 +229,12 @@ class LiveStreamTest {
         val result = LinkedBlockingQueue<Int>()
         val t = Thread { result.add(s.read(ByteArray(64), 0, 64)) }.apply { isDaemon = true; start() }
         Thread.sleep(50)                                                                      // now it waits for the next frame
-        t.interrupt()                                                                         // what the server does to a worker it gives up on
+        t.interrupt()
         assertEquals(-1, result.poll(2, TimeUnit.SECONDS))
         s.close()
         assertEquals(0, h.viewers())
     }
 
-    // ---- run only while watched ----
-
-    /** A timer the test fires by hand, so the 10 s grace time does not have to be waited for. */
     private class ManualTimer {
         class Entry(val task: () -> Unit) { var cancelled = false }
         val entries = ArrayList<Entry>()
@@ -276,7 +266,7 @@ class LiveStreamTest {
         h.open({ true }, "tok")!!.close()
         val b = h.open({ true }, "tok")!!
         assertEquals("the pending stop was cancelled", 0, timer.pending())
-        timer.fireAll()                                                                       // even a timer that fires late does nothing
+        timer.fireAll()
         assertTrue(sampler.isRunning())
         b.close()
         assertEquals(1, timer.pending())
@@ -322,7 +312,7 @@ class LiveStreamTest {
         assertFalse("no session at all", h.setVisible(a.id, "", false))
         assertFalse("unknown stream", h.setVisible("0123456789ab", "mine", false))
         assertEquals(1, h.watching())
-        val none = h.open({ true })!!                                                         // a stream opened without a token can never be changed
+        val none = h.open({ true })!!
         assertFalse(h.setVisible(none.id, "", false))
         a.close(); none.close()
     }
@@ -342,10 +332,10 @@ class LiveStreamTest {
         val a = h.open { true }!!
         shell.queue.add(line("0 0 0 0 0 0 0 0", z = "soc=47000", s = "0.1 0.2 0.3 50.0 1000 500"))
         until(a, "data: ")
-        a.close()                                                                             // grace 0 in this test: the reader stops, the last reading stays
+        a.close()
         val b = h.open { true }!!
         assertEquals(": connected\n\n", chunk(b))
-        val first = until(b, "data: ")                                                        // no new line was fed: this is the cached one
+        val first = until(b, "data: ")
         assertTrue(first, first.contains("\"full\":true") && first.contains("\"soc\":47.0") && first.contains("\"sys\":{"))
         b.close()
     }

@@ -14,12 +14,9 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
-/** The line parser, the percentages, and the restart / back-off / stop behaviour of [LiveSampler] (no Android classes, no root). */
 class LiveSamplerTest {
     private fun line(cpu: String, cores: String = "", f: String = "", z: String = "", s: String = "") =
         "@L1|c:;cpu $cpu${if (cores.isEmpty()) "" else ";$cores"}|f:$f|z:$z|s:$s"
-
-    // ---- parser ----
 
     @Test fun parsesAFullLine() {
         val l = LiveScript.parse(
@@ -28,7 +25,6 @@ class LiveSamplerTest {
                 "|z:;soc-thermal=45000;mdm-q6-usr=51500;bad=abc" +
                 "|s:0.10 0.20 0.30 100.50 4000000 2000000"
         )!!
-        // total = first 8 columns, idle = idle + iowait, guest columns ignored (same as the page)
         assertEquals(CpuTimes(81600, 80100), l.cpu)
         assertEquals(setOf(0, 1), l.cores.keys)
         assertEquals(listOf(0, 1, 2), l.freqs.map { it.id })                       // sorted by core
@@ -48,7 +44,7 @@ class LiveSamplerTest {
 
     @Test fun thermalValuesFollowThePageRule() {
         val l = LiveScript.parse("@L1|c:|f:|z:;a=45000;b=38;c=0;d=-5;e=200000;f=150|s:")!!
-        assertEquals(mapOf("a" to 45.0, "b" to 38.0), l.zones.associate { it.name to it.celsius }) // whole degrees kept, 0 / negative / >= 150 C dropped
+        assertEquals(mapOf("a" to 45.0, "b" to 38.0), l.zones.associate { it.name to it.celsius })
     }
 
     @Test fun rejectsLinesThatAreNotOurs() {
@@ -63,7 +59,7 @@ class LiveSamplerTest {
     @Test fun skipsBrokenEntriesButKeepsTheGoodOnes() {
         val l = LiveScript.parse("@L1|c:;cpu 1 2 x 4;cpu0 1 2 3 4;cpuX 1 2 3 4;cpu1 1 2 3|f:;1 2 3 4;300 1 1 1;1 1 1|z:;=5;noequals|s:1 2 3")!!
         assertNull(l.cpu)                                                      // non-numeric
-        assertEquals(setOf(0), l.cores.keys)                                    // cpuX and a row with too few columns are skipped
+        assertEquals(setOf(0), l.cores.keys)
         assertTrue(l.freqs.isEmpty())                                           // online flag 2, core id 300, 3 columns
         assertTrue(l.zones.isEmpty())
         assertNull(l.sys)                                                       // wrong number of values
@@ -74,10 +70,7 @@ class LiveSamplerTest {
             assertNull(s, LiveScript.parse("@L1|c:;cpu 1 2 3 4|f:|z:|s:$s")!!.sys)
     }
 
-    // ---- percentages (numbers from scripts/test_live_cpu.js) ----
-
     @Test fun cpuPercentIsBusyShareWithOneDecimal() {
-        // 3 busy of 800 ticks = 0.375 % -> 0.4 ; 1 of 1000 = 0.1 ; all busy = 100 ; all idle = 0
         assertEquals(0.4, LiveScript.pct(CpuTimes(81600, 80200), CpuTimes(82400, 80997))!!, 0.0)
         assertEquals(0.1, LiveScript.pct(CpuTimes(0, 0), CpuTimes(1000, 999))!!, 0.0)
         assertEquals(100.0, LiveScript.pct(CpuTimes(0, 0), CpuTimes(800, 0))!!, 0.0)
@@ -101,15 +94,13 @@ class LiveSamplerTest {
         assertEquals(50.0, s2.cpuPct!!, 0.0)
         assertEquals(listOf(CorePct(0, 50.0)), s2.cores)
         assertEquals(41.0, s2.zones[0].celsius, 0.0)
-        assertEquals(s1.sys, s2.sys)                                            // not read this round: the last one is kept...
+        assertEquals(s1.sys, s2.sys)
         assertEquals(1000L, s2.sysAt)                                           // ...and says how old it is
     }
 
-    // ---- the script itself ----
-
     @Test fun scriptTextIsFixedAndSafeToSend() {
         val t = LiveScript.launch()
-        assertTrue(t, t.startsWith("exec sh /dev/fd/3 </dev/null 3<<'MATCHI_LIVE_EOF'\n"))   // stdin is /dev/null for the loop, as in RootShell.launcher
+        assertTrue(t, t.startsWith("exec sh /dev/fd/3 </dev/null 3<<'MATCHI_LIVE_EOF'\n"))
         assertTrue(t, t.endsWith("\nMATCHI_LIVE_EOF\n"))
         assertEquals(1, t.lines().count { it == "MATCHI_LIVE_EOF" })                          // the delimiter is only the closing line
         assertFalse(t, t.contains('\u0000'))
@@ -124,7 +115,6 @@ class LiveSamplerTest {
         assertFalse(t, Regex(">(?!/dev/null)").containsMatchIn(t.substringAfter("\n")))      // writes to no file (only 2>/dev/null)
     }
 
-    /** Runs the real script in the host's `sh` for 3 rounds and parses what it prints. Skipped where there is no /proc or sh. */
     @Test fun scriptRunsInARealShellAndItsOutputParses() {
         assumeTrue(File("/proc/stat").exists() && File("/proc/meminfo").exists() && File("/bin/sh").exists())
         val p = try {
@@ -134,13 +124,11 @@ class LiveSamplerTest {
         val lines = p.inputStream.bufferedReader().readLines()
         assertTrue(p.waitFor(10, TimeUnit.SECONDS))
         val parsed = lines.map { LiveScript.parse(it) }
-        assertEquals(lines.toString(), 3, lines.size)                                       // one line per round, nothing else (no stray messages)
+        assertEquals(lines.toString(), 3, lines.size)
         assertTrue(lines.toString(), parsed.all { it != null && it.cpu != null && it.cores.isNotEmpty() })
         assertNotNull("memory, load and uptime on the first round", parsed[0]!!.sys)
         assertNull("not on the second", parsed[1]!!.sys)
     }
-
-    // ---- restart, back-off, stop ----
 
     private class FakeShell(vararg initial: String) : LiveShell {
         val queue = LinkedBlockingQueue<String>()
@@ -199,7 +187,7 @@ class LiveSamplerTest {
         s.start()
         assertTrue(enough.await(5, TimeUnit.SECONDS))
         s.stop()
-        synchronized(waits) { assertEquals(listOf(1, 2, 3, 4), waits.take(4)) }    // failures count up, so the real waits grow 1, 2, 4, 8 s
+        synchronized(waits) { assertEquals(listOf(1, 2, 3, 4), waits.take(4)) }
         assertEquals("su: something", s.lastNote())
         assertNull(s.latest())
     }
@@ -214,11 +202,11 @@ class LiveSamplerTest {
         synchronized(waits) { assertEquals(listOf(1, 1, 1), waits.take(3)) }
     }
 
-    @Test fun aRefusedSuIsReportedOnceAndNotRetriedWhileDenied() {
+    @Test fun aRefusedSuIsReportedOnceAndNotRetriedInUserMode() {
         val denied = AtomicInteger()
         val launches = AtomicInteger()
         val told = CountDownLatch(1)
-        val s = LiveSampler({ launches.incrementAndGet(); throw IOException("su: not found") }, onDenied = { denied.incrementAndGet(); told.countDown() }, delayMs = { 20 })
+        val s = LiveSampler({ launches.incrementAndGet(); throw IOException("su: not found") }, onUserMode = { denied.incrementAndGet(); told.countDown() }, delayMs = { 20 })
         s.start()
         assertTrue(told.await(5, TimeUnit.SECONDS))
         s.stop()
@@ -227,7 +215,7 @@ class LiveSamplerTest {
 
         var down = true
         val calls = AtomicInteger()
-        val s2 = LiveSampler({ calls.incrementAndGet(); FakeShell().also { it.end() } }, isDenied = { down }, delayMs = { 5 })
+        val s2 = LiveSampler({ calls.incrementAndGet(); FakeShell().also { it.end() } }, inUserMode = { down }, delayMs = { 5 })
         s2.start()
         Thread.sleep(100)
         assertEquals("no su start while the shared cool-down runs", 0, calls.get())

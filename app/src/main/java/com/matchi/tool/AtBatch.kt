@@ -2,34 +2,24 @@ package com.matchi.tool
 
 import java.security.SecureRandom
 
-/**
- * Script building and result parsing for /api/at/batch. Every request uses its own random marker, so a modem reply
- * (USSD text, operator names, PDU data) that contains "##" or even prints something that looks like another command's
- * marker cannot cut a result short or forge a neighbour's result: the marker is unknown until the request is made.
- * Markers are only recognised at the start of a line. No Android classes, so this runs in JVM unit tests.
- */
 object AtBatch {
     private val rng = SecureRandom()
 
-    /** "##" + 128 random bits as hex: letters and digits only, safe inside single quotes. */
     fun newMarker(): String {
         val b = ByteArray(16); rng.nextBytes(b)
         return "##" + b.joinToString("") { "%02x".format(it) }
     }
 
-    /** One `sendat` call per command, each preceded by a marker line, and a final END marker. [commands] are already validated. */
     fun script(sendat: String, slot: Int, commands: List<String>, marker: String): String {
         val sb = StringBuilder()
         for ((i, cmd) in commands.withIndex()) {
             val q = "'" + cmd.replace("'", "'\\''") + "'"
-            // printf starts with a newline so the marker is on its own line even when the previous output had no trailing newline
             sb.append("printf '\\n%s\\n' '$marker:AT$i'; \"$sendat\" -n $slot -c $q 2>&1\n")
         }
         sb.append("printf '\\n%s\\n' '$marker:END'\n")
         return sb.toString()
     }
 
-    /** The output of each of [count] commands, in order; "" for a command whose section is missing. */
     fun parse(out: String, marker: String, count: Int): List<String> {
         val results = Array(count) { "" }
         val buf = StringBuilder()
@@ -51,7 +41,7 @@ object AtBatch {
             }
             if (cur >= 0) { if (buf.isNotEmpty()) buf.append('\n'); buf.append(line) }
         }
-        flush()   // output cut short (timeout): keep what the last command had printed so far
+        flush()
         return results.toList()
     }
 }

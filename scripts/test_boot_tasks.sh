@@ -1,6 +1,4 @@
 #!/bin/sh
-# Runs the real BOOT_SCRIPT from HostService.kt against a temp folder with a fake root-owned `stat`:
-# a slow script and a failing script must be logged to events.log and must NOT stop the scripts after them.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 src="$here/../app/src/main/java/com/matchi/tool/HostService.kt"
@@ -19,7 +17,6 @@ open(sys.argv[2] + '/boot_script.sh', 'w').write(s)
 PY
 
 mkdir -p "$work/mt/boot.d" "$work/bin"
-# the script only runs files owned by root; pretend everything is root-owned and not group/other-writable
 printf '#!/bin/sh\necho "0 -rwxr-xr-x"\n' > "$work/bin/stat"; chmod +x "$work/bin/stat"
 echo 'touch '"$work"'/ran_boot_sh' > "$work/mt/boot.sh"
 echo 'touch '"$work"'/ran_10' > "$work/mt/boot.d/10-ok.sh"

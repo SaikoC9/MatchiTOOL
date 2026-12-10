@@ -6,12 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/**
- * BinaryHashes.kt is written by scripts/gen_binary_hashes.py. If someone swaps a binary in assets/bin and forgets the script, the app
- * would refuse its own copy at the first start. This test fails in CI instead.
- */
 class BinaryHashesFileTest {
-    /** The assets folder, found from wherever the test runs (Gradle starts in app/, the shell helper at the repo root). */
     private fun binDir(): File {
         var dir: File? = File(System.getProperty("user.dir")).absoluteFile
         while (dir != null) {
@@ -25,7 +20,6 @@ class BinaryHashesFileTest {
     }
 
     @Test fun everyBundledToolIsListed() {
-        // iperf3 is listed once its file is in assets/bin (gen_binary_hashes.py: OPTIONAL)
         val want = listOf("curl", "jq", "matchi-doctor", "matchi-guard", "matchi-sampler", "sendat", "sha256", "zreq") + (if (File(binDir(), "iperf3").isFile) listOf("iperf3") else emptyList())
         assertEquals(want.sorted(), BinaryHashes.names().sorted())
     }

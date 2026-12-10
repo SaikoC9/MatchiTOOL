@@ -1,5 +1,4 @@
 // Live panel push stream, page side. Cuts the REAL block between LIVE-STREAM-BEGIN / LIVE-STREAM-END out of index.html
-// and runs it with a fake clock, a fake fetch (a scripted event stream) and stubbed page state, so a change to the page code is what gets tested.
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const html = fs.readFileSync(path.join(__dirname, '..', 'app/src/main/assets/web/index.html'), 'utf8');
 const a = html.indexOf('/* LIVE-STREAM-BEGIN */'), b = html.indexOf('/* LIVE-STREAM-END */');
@@ -7,11 +6,10 @@ if (a < 0 || b < a) { console.error('FAIL live stream block not found in index.h
 const slice = html.slice(a, b);
 let bad = 0; const ok = (c, n) => { if (!c) { bad++; console.error('FAIL', n); } };
 
-// The page uses these from its surroundings; the test sets them.
 function make(env = {}) {
   const calls = { fetch: [], builds: 0, paints: 0 };
   const T = { now: 1000000 };
-  const queue = [];                       // scripted answers for fetch('/api/live/stream')
+  const queue = [];
   const code = `
     let auto = true, mode = 'normal', hidden = false, onCard = true, batteryLow = false, radio = false, insecure = false, heat = 0, sysPart = null, last = null;
     const batLow = () => batteryLow, radioBusy = () => radio, insecurePage = () => insecure, heatLevel = () => heat, visible = () => onCard;
@@ -45,7 +43,6 @@ const FULL = frame({ full: true, cpu: 12.5, pc: { 0: 10, 1: 20 }, fq: { 0: [1, 9
 const tick = () => new Promise((r) => setImmediate(r));
 
 (async () => {
-  // 1. A full frame fills the card values; the battery and telephony fields of the slow read stay.
   {
     const e = make(); e.set({ sysPart: { bat: 80, st: 3, temp: 300, zones: [{ t: 'old', v: 30 }], errs: [], cpu: 1, cores: [{ id: 0, pct: 1 }] } });
     e.queue.push({ chunks: [FULL], hang: true });
@@ -61,7 +58,6 @@ const tick = () => new Promise((r) => setImmediate(r));
     ok(e.liveFresh() && e.calls.paints >= 1, 'fresh, and the card was repainted');
     e.closeLive(false);
   }
-  // 2. A delta changes only what it names; a full frame drops what it leaves out.
   {
     const e = make(); e.set({ sysPart: null });
     e.queue.push({ chunks: [FULL, frame({ seq: 2, cpu: 80, pc: { 1: 90 }, tz: { 'soc-thermal': 46 } })], hang: true });
@@ -98,7 +94,6 @@ const tick = () => new Promise((r) => setImmediate(r));
     e.set({ insecure: false, heat: 1 }); ok(e.streamWanted(), 'warm phone: the stream stays (it carries the temperatures)');
     e.set({ heat: 2 }); ok(e.streamWanted(), 'hot phone: the stream stays');
   }
-  // 5. Heat guard: the stream is never closed for heat; the repaint rate follows mode and heat (slowest wins), frames are always applied.
   {
     const e = make();
     e.queue.push({ chunks: [FULL], hang: true });
@@ -122,7 +117,6 @@ const tick = () => new Promise((r) => setImmediate(r));
     r = await run('fast', 2, 10); ok(r.paints === 3, 'Live, hot: every 5 s (' + r.paints + ')');
     r = await run('normal', 2, 10); ok(r.paints === 3 && r.cpu === 20, 'Balanced, hot: every 5 s, and the newest frame is still applied (' + r.paints + ', cpu ' + r.cpu + ')');
   }
-  // 6. Hidden tab: not opened while hidden; an open stream is told hidden / visible once each, and a 404 reopens.
   {
     const e = make(); e.set({ hidden: true });
     e.queue.push({ chunks: [FULL], hang: true });
@@ -145,7 +139,6 @@ const tick = () => new Promise((r) => setImmediate(r));
     ok(f.LS.ctl, 'and the next tick opens a new one');
     f.closeLive(false);
   }
-  // 7. Quiet or stale stream: the old polling takes over (liveFresh false); the next frame brings it back.
   {
     const e = make(); e.queue.push({ chunks: [FULL], hang: true });
     e.openLive(); await tick(); await tick();
@@ -157,13 +150,12 @@ const tick = () => new Promise((r) => setImmediate(r));
     e.handleLiveFrame(frame({ seq: 10, cpu: 8 }).trim()); ok(e.liveFresh(), 'and the next frame clears it');
     e.closeLive(false);
   }
-  // 8. Failures back off and never spin; a refused stream does not stop the page.
   {
     const e = make(); e.queue.push({ status: 403, chunks: [] });
     await e.openLive();
     ok(!e.LS.ctl && !e.LS.on && e.LS.fails === 1 && e.LS.retryAt >= e.T.now + 5000, 'refused: retry not before 5 s');
     e.syncLive(); ok(!e.LS.ctl, 'syncLive waits for the retry time');
-    e.queue.push({ chunks: [FULL] });                           // a stream that ends by itself after one frame
+    e.queue.push({ chunks: [FULL] });
     e.T.now = e.LS.retryAt + 1; await e.openLive();
     ok(e.LS.fails === 0 && !e.LS.ctl, 'a stream that delivered resets the failures');
     for (let i = 0; i < 6; i++) { e.queue.push({ status: 503 }); e.T.now = e.LS.retryAt + 1; await e.openLive(); }
@@ -171,7 +163,6 @@ const tick = () => new Promise((r) => setImmediate(r));
     const g = make(); g.queue.push({ chunks: ['event: end\ndata: {"reason":"session"}\n\n'] }); await g.openLive();
     ok(g.LS.retryAt >= g.T.now + 30000, 'sign-in ended: wait 30 s');
   }
-  // 9. A frame split over two chunks is put together; comments and unknown events are ignored.
   {
     const e = make(); const s = FULL;
     e.queue.push({ chunks: [': connected\n\n', s.slice(0, 40), s.slice(40), 'event: weird\ndata: 1\n\n'], hang: true });
@@ -179,7 +170,6 @@ const tick = () => new Promise((r) => setImmediate(r));
     ok(e.sysPart && e.sysPart.cpu === 12.5, 'split frame assembled');
     e.closeLive(false);
   }
-  // 10. The stream's values go over a slow read and the stamp helper is fresh only with data.
   {
     const e = make(); ok(!e.liveFresh(), 'nothing connected: not fresh');
     const o = e.liveSys({ bat: 50, zones: [], errs: [] }); ok(o.bat === 50 && o.cpu === undefined, 'with no stream values the slow values stay');

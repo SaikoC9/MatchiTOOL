@@ -27,7 +27,7 @@ AT Radio, Network Diagnostics, Live Status, Memory Cleaner, Change IP, SMS, Scre
 - **Root terminal** and the `runShellWithRoot` plugin bridge.
 - **AT commands** via bundled `sendat` (must match the CPU architecture).
 - **Router API proxy** for SMS and live signal.
-- **Screen control:** screenshot stream (not video) using root `screencap` and `input`, viewable from a second phone.
+- **Screen control:** H.264 video (scrcpy server over local ADB, WebCodecs, HTTPS) and `input`, viewable from a second phone. Fps: Auto, 30, 60. Needs ADB on port 5555.
 - **Boot receiver:** restarts the web host after boot and runs the root startup script if present.
 
 ## Diagnostics (read-only)
@@ -35,7 +35,7 @@ AT Radio, Network Diagnostics, Live Status, Memory Cleaner, Change IP, SMS, Scre
 - **Full diagnose:** copy or download.
 - **Device diagnostics:** Android build, root identity, kernel, interfaces, routes, storage, optional tools.
 - **Advanced Network Diagnostics:** Online / Limited / Offline banner, gateway, IPv4, IPv6 and DNS tiles, addresses, routes, DNS servers. Blocked ping is not an outage.
-- **Speed test** (Network Diagnostics): download, upload, ping with `iperf3`. You enter the server. 4 streams, first second skipped, busy server retried on the next port.
+- **Speed test** (Network Diagnostics): download, upload, ping with `iperf3`. You enter the server. 4 streams, first second skipped, busy server retried on the next port. Works with root denied.
 - **Band test** (same window): tests up to 6 ticked bands (LTE or 5G NR), ranks by speed and signal, restores your old lock. **Lock best** is optional.
 - **Firmware manifest preflight:** reads XML or scatter files, lists partitions, warns on critical ones, shows SHA-256. Never flashes.
 
@@ -43,7 +43,7 @@ AT Radio, Network Diagnostics, Live Status, Memory Cleaner, Change IP, SMS, Scre
 
 - **USB controls:** debugging on/off, USB Ethernet modes (RNDIS, CDC-ECM), live gadget state, restore of the firmware's saved USB config. Support depends on ROM and kernel.
 - **Indicator light** (Network > Light): On / Off, like the stock page.
-- **Wi-Fi off while USB tethering** (Network > Wi-Fi, off by default): router Wi-Fi goes off during tethering and returns after. Needs the router password saved in the app.
+- **Wi-Fi off while USB tethering** (Network > Wi-Fi, off by default): router Wi-Fi goes off during tethering and returns after. Needs the router password saved in the app. Works with root denied. If the USB link cannot be read, Wi-Fi stays on.
 
 ## Live device status
 
@@ -55,7 +55,7 @@ Shows CPU, memory, load, uptime, temperatures. Read-only except the CPU Governor
 
 **CPU Governor** (tap the CPU tile): writes to `/sys/devices/system/cpu` only when you change something: cores on/off, mode per cluster, locked speed in Manual mode. A change lasts until restart unless you press **Save for boot** (writes `/data/local/matchitool/boot.d/10-cpu.sh`). **Remove from boot** deletes it. If a saved setting breaks the device, delete that file with adb or a root shell.
 
-**Change IP** (home button): turns mobile data off and on for a new carrier address; shows local and public IP. Hotspot clients lose internet for a few seconds.
+**Change IP** (home button): turns mobile data off and on for a new carrier address; shows local and public IP. Hotspot clients lose internet for a few seconds. Works with root denied.
 
 ## Log Catcher
 

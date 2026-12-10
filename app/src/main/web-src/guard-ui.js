@@ -1,6 +1,3 @@
-/* guard-ui.js: the "Plugin guard" card on the home page (matchi-guard, tools/guard). Pure text helpers (tested by scripts/test_guard_ui.js) and the card: a box and buttons like the Radio settings card, the state with small info pills, and the plugin table.
-   GET /api/guard/report is one small file read on the phone, so the card refreshes slowly (every 30 seconds while visible, or on demand).
-   POST /api/guard/state {on, interval?} starts or ends the root process and needs the sign-in gate like every root action. The card never builds markup from text. */
 (function () {
   'use strict';
   const REFRESH_MS = 30000, ROWS_MAX = 12, ACTIONS_MAX = 6;
@@ -9,7 +6,6 @@
   const num = (v) => (typeof v === 'number' && isFinite(v) ? v : 0);
   const str = (v, n) => (typeof v === 'string' ? v : '').slice(0, n || 80);
 
-  /** Host answer -> a plain object; anything unexpected becomes "off, no report". */
   function norm(j) {
     const r = j && typeof j.report === 'object' && j.report && j.report.v === 1 ? j.report : null;
     return {
@@ -26,7 +22,6 @@
       state: STATE[p.state] ? p.state : 'ok', strikes: num(p.strikes),
     })).sort((a, b) => b.cpu - a.cpu || a.name.localeCompare(b.name)).slice(0, ROWS_MAX);
   }
-  /** Busy processes that carry no plugin tag (the guard cannot tell whose they are): shown so nothing hides from the table. */
   function otherRows(r) {
     const list = Array.isArray(r.others) ? r.others : [];
     return list.filter((o) => o && typeof o.comm === 'string').map((o) => ({ pid: num(o.pid), comm: str(o.comm, 24), cpu: Math.round(num(o.cpu_pct)), rss: num(o.rss_kb) })).sort((a, b) => b.cpu - a.cpu).slice(0, 5);
@@ -48,7 +43,6 @@
     const r = s.report;
     return 'Running: ' + num(r.procs_seen) + ' processes, sweep ' + num(r.scan_ms) + ' ms, every ' + num(r.interval_s) + ' s';
   }
-  /** The status bar in pieces: a word, its colour, and what goes in the small pills. Same facts as statusLine, laid out for the card. */
   function statusParts(s) {
     if (!s.available) return { word: 'Unavailable', tone: 'bad', note: 'Program missing or refused', pills: [] };
     if (!s.on) return { word: 'Off', tone: 'off', note: '', pills: [] };
@@ -57,7 +51,6 @@
     const r = s.report;
     return { word: 'Running', tone: 'ok', note: '', pills: [num(r.procs_seen) + ' processes', num(r.scan_ms) + ' ms', 'every ' + num(r.interval_s) + ' s'] };
   }
-  /** The cost line next to the interval box: measured (sweep time / interval) when the report has it, else the 1 s figure (2.5 %) divided by the interval. */
   function costHint(n, scanMs) {
     const pct = num(scanMs) > 0 ? num(scanMs) / (n * 1000) * 100 : 2.5 / n;
     return 'At ' + n + ' s the guard uses about ' + (Math.round(pct * 10) / 10) + ' % of one core';
@@ -73,7 +66,6 @@
 
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const css = document.createElement('style');
-  // Same box and same buttons as the Radio settings card (dash-radio.js): the page's own button style, only made smaller.
   css.textContent = '#guardCard{margin-top:12px;background:#0a1626;border:1px solid var(--bd);border-radius:12px;padding:10px 12px;font-size:12px}' +
     '#guardCard .gd-top{display:flex;align-items:center;justify-content:space-between;gap:8px}' +
     '#guardCard .gd-title{font-weight:800;font-size:13px}' +
@@ -110,8 +102,6 @@
     ivSel.value = String(s.interval);
     ivBox.hidden = !s.available;
     ivHint.textContent = costHint(s.interval, s.report && s.report.scan_ms);
-    // The badge shows the interval the running guard reports; the box shows the saved one. A moment after a change they differ until the new run
-    // writes its first report, so say so and look again (3 tries); if they still differ, the note stays so the mismatch is not hidden.
     if (s.running && s.report && num(s.report.interval_s) !== s.interval) {
       stBox.appendChild(el('span', 'gd-note1', 'Applying ' + s.interval + ' s (running at ' + num(s.report.interval_s) + ' s)'));
       if (mismatchTries++ < 3) setTimeout(() => load(true), 3000);
@@ -148,13 +138,11 @@
     const rf = el('button', '', 'Refresh'); rf.type = 'button';
     btns.appendChild(sw); btns.appendChild(rf); top.appendChild(el('span', 'gd-title', 'Plugin guard')); top.appendChild(btns);
     ivBox = el('div', 'gd-iv'); ivBox.hidden = true; ivBox.appendChild(el('span', '', 'Check every'));
-    ivSel = el('select'); ivSel.setAttribute('aria-label', 'Check every');   // the page turns every select into its own popup (pick-ui.js)
+    ivSel = el('select'); ivSel.setAttribute('aria-label', 'Check every');
     for (const n of INTERVALS) { const o = el('option', '', n + ' s'); o.value = String(n); ivSel.appendChild(o); }
     ivBox.appendChild(ivSel);
     ivHint = el('span', '', costHint(10)); ivBox.appendChild(ivHint);
     body = el('div'); box.appendChild(top); box.appendChild(stBox); box.appendChild(ivBox); box.appendChild(body); home.appendChild(box);
-    // Fixed place: right after the Radio settings card. That card is added by another script at its own time, so on a fresh sign-in this card used
-    // to land above it and after a reload below it. Keep it after #dash_radio whenever that card appears (only moved when out of place).
     const place = () => { const rad = document.getElementById('dash_radio'); if (rad && rad.parentNode === home && rad.nextElementSibling !== box) rad.after(box); };
     place();
     try { new MutationObserver(place).observe(home, { childList: true }); } catch (e) { setTimeout(place, 1500); setTimeout(place, 5000); }

@@ -3,17 +3,12 @@ package com.matchi.tool
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-/**
- * Runs a command as the app's own Android user (no su). Plugins call this for work that needs no privileges,
- * so it must never be a plain alias for the root shell. The command starts in the app's private files folder and its
- * output (stdout and stderr together) is cut at [MAX_OUT] bytes.
- */
 object UserShell {
     private const val MAX_OUT = 256 * 1024
 
     fun run(dir: File, command: String, timeoutMs: Long): ShellResult {
         val p = try {
-            ProcessBuilder("sh", "-c", command).directory(dir).redirectErrorStream(true).start()
+            ProcessBuilder("sh", "-c", CurlCa.prelude(File(dir, "cacert.pem").path) + command).directory(dir).redirectErrorStream(true).start()
         } catch (e: Exception) {
             return ShellResult(false, e.message ?: "could not start sh")
         }

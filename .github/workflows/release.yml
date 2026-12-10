@@ -2,7 +2,6 @@ name: Publish APK to public releases repo
 
 on:
   workflow_dispatch:
-# Two publishes at once could race on the same release tag: the second waits, it is never cancelled.
 concurrency:
   group: publish-release
   cancel-in-progress: false
@@ -52,8 +51,6 @@ jobs:
           "$BT/apksigner" verify --print-certs "$APK"
       - name: Smoke-test the shrunk release APK (components, Ktor/Netty, assets survived R8)
         run: bash scripts/check_release_apk.sh app/build/outputs/apk/release/app-release.apk
-      # R8 renames classes/methods in the release build (proguard-rules.pro). Kept as a PRIVATE artifact of this workflow
-      # run ONLY - the next step publishes just the APK to the public releases repo, so this mapping never goes there.
       - name: Upload mapping.txt as a private build artifact (needed to de-obfuscate a trace pulled off a device)
         run: cp app/build/outputs/mapping/release/mapping.txt "mapping-$(grep -oP '^VERSION_CODE=\K.+' version.properties).txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

@@ -16,7 +16,6 @@ async function load(){
  try{const d=await api('/api/logs/basket');rows=d.rows||[];$('lbnote').textContent=d.bootNote||'';$('lbinfo').textContent=rows.length+' logs'+(d.running?' · logging':'');render()}
  catch(e){$('lbinfo').textContent='Could not load';$('lbnote').textContent=String(e.message||e)}
 }
-/* Text of one row. Boot files use their root route (500-line pages); the others use /api/logs/basket/read. */
 async function textOf(r,full){
  if(r.type==='boot'){
   const f=encodeURIComponent(r.name),first=await api('/api/logs/boot/read?file='+f+'&start=1&limit=1'),total=first.total||0;
@@ -29,8 +28,6 @@ async function textOf(r,full){
 }
 const hide=t=>{if(!$('lbredact').checked)return{text:t,n:0};if(!window.__lcRedact)throw new Error('Can\'t hide private data. Nothing shown or copied.');const x=window.__lcRedact(t);return{text:x.text,n:x.total}};
 let viewLines=[],viewErr=null,viewType='',chip='all';
-/* Chips read the \"[LEVEL] [tag]\" part of a session line: Errors = [ERROR], Plugins = a plugin/... tag, Root shell = plugin/shell.
-   Audit rows: every line is a root command, so Root shell keeps them all. Boot rows: raw logcat, so Errors uses the level the server parsed (viewErr). */
 const CHIP={all:()=>true,errors:(l,i)=>viewErr?!!viewErr[i]:l.indexOf('[ERROR]')>=0,plugins:l=>l.indexOf('[plugin/')>=0,shell:l=>viewType==='audit'?l.trim()!=='':l.indexOf('[plugin/shell]')>=0};
 function chipNote(){
  if(viewType==='boot'&&(chip==='plugins'||chip==='shell'))return ' · plugin tags exist only in session logs';

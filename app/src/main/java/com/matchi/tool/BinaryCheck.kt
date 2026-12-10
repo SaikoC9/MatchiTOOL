@@ -4,18 +4,7 @@ import android.content.Context
 import java.io.File
 import java.nio.file.Files
 
-/**
- * The device side of [BinaryGuard]: looks at the copies in the app's files folder before the app runs them as root.
- *
- * A file that does not match the hash from the build is deleted, not left in place with a warning. Deleting is what makes "refused"
- * true for the scripts that call curl, jq and zreq by path, because they never pass through the app. The file comes back from the APK at
- * the next start of the host (see WebServer.seedPlugins).
- */
 object BinaryCheck {
-    /**
-     * Null when [name] may run. Otherwise the text to show: the file was missing or was not the one the app was built with.
-     * Cheap on the second call (see [BinaryGuard.isStamped]).
-     */
     fun problem(ctx: Context, name: String): String? {
         val f = File(ctx.filesDir, name)
         if (!f.isFile) return "$name is not installed. Restart the MatchiTOOL host to copy it again."
@@ -28,7 +17,6 @@ object BinaryCheck {
         }
     }
 
-    /** Removes the file and remembers why. Returns the text for the caller to show. */
     fun reject(ctx: Context, name: String, why: String): String {
         val f = File(ctx.filesDir, name)
         BinaryGuard.unstamp(name)
@@ -39,10 +27,6 @@ object BinaryCheck {
         return text
     }
 
-    /**
-     * Group or other write access on the binaries is taken away. On the folder only write access for others is logged (the group of an
-     * app folder is the app itself, so group write is normal there); the folder belongs to Android and is not changed from here. Never throws.
-     */
     fun checkPermissions(ctx: Context) {
         try {
             val dir = ctx.filesDir
@@ -60,7 +44,6 @@ object BinaryCheck {
         } catch (e: Exception) { Quiet.note("BinaryCheck.checkPermissions", e) }
     }
 
-    /** The lines Full diagnose adds. Hashes each file once; only runs when someone asks for the diagnosis. */
     fun report(ctx: Context): String {
         val refusals = BinaryGuard.refusals()
         return BinaryHashes.names().joinToString("\n") { name ->

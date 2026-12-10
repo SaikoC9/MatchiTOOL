@@ -1,23 +1,9 @@
 package com.matchi.tool
 
-/**
- * Pure parser (no Android classes, unit tested) for the lines the boot capture writes, so the viewer can show the
- * original Android timestamp, PID, thread, priority and tag as columns instead of one block of text.
- *
- * Understood formats:
- *  - logcat threadtime:        "11-08 16:00:01.123  1234  5678 I Tag     : message"
- *  - logcat threadtime + year: "2026-11-08 16:00:01.123  1234  5678 I Tag     : message"
- *  - kernel (dmesg -w):        "[ 5284.512345] message"  (also "<6>[ 5284.5] message" and "[Sun Nov 8 ...] message")
- *  - logcat buffer markers:    "--------- beginning of crash"
- * Anything else (script markers, events.log lines) comes back as kind "text" with the whole line as the message.
- *
- * Note: Android's threadtime format does not say which log buffer (main/system/radio/events/crash) a line came from,
- * so no buffer is reported per line. Only the "--------- beginning of <buffer>" markers carry that information.
- */
 object LogLineParser {
     data class Parsed(
         val kind: String,        // "logcat", "kernel", "marker" or "text"
-        val time: String,        // "11-08 16:00:01.123", kernel uptime "5284.512345", or ""
+        val time: String,
         val pid: Int,            // -1 when unknown
         val tid: Int,            // -1 when unknown
         val level: String,       // ERROR / WARNING / INFO / DEBUG
@@ -64,10 +50,6 @@ object LogLineParser {
     /** Parse a page of lines. */
     fun parseAll(lines: List<String>): List<Parsed> = lines.map { parse(it) }
 
-    /**
-     * Display-only filter (never used at capture time): keeps lines whose level is at least [minLevel] and that
-     * contain [text] (case-insensitive) in the tag or message. Blank arguments keep everything.
-     */
     fun matches(p: Parsed, minLevel: String, text: String): Boolean {
         val order = listOf("DEBUG", "INFO", "WARNING", "ERROR")
         val min = order.indexOf(minLevel.uppercase()).coerceAtLeast(0)

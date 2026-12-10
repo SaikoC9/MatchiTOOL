@@ -1,12 +1,5 @@
 package com.matchi.tool
 
-/**
- * The one status line under the switch in the Network window (Wi-Fi tab). Pure Kotlin, so every wording is unit tested.
- * The words are the ones the Wi-Fi tab shows as they are.
- *
- * [problem]: a reason the feature cannot work right now, written by the real port (for example "both bands are on").
- * [link] / [wifiOn] / [holdsState] are what the last look at the router saw; null = no look yet or it could not be read.
- */
 object WifiAutoStatus {
     const val OFF = "Off"
     const val NEEDS_PASSWORD = "Save the router password first (the router calls cannot sign in without it)"
