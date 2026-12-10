@@ -220,12 +220,12 @@ class HostService : Service() {
     private fun sambaBoot() {
         try { SaikoRoot.rearm(this) } catch (e: Exception) { Quiet.note("HostService.sambaBoot", e) }
         if (Prefs.hookOn(this)) {
-            val h = SambaHook.reapply(true, HookAsset.body(this), HookAsset.loopBody(this)) { RootShell.run(this, it, 60_000L) }
+            val h = SambaHook.reapplyWhile({ Prefs.hookOn(this) }, HookAsset.body(this), HookAsset.loopBody(this)) { RootShell.run(this, it, 60_000L) }
             LogCatcher.log("INFO", "HostService", "Hook boot: ${if (h?.ok == true) "ok" else h?.error}")
         }
         if (!Prefs.sambaOn(this)) return
         repeat(SAMBA_TRIES) { i ->
-            val r = SambaShares.reapply(true, Prefs.sambaRo(this), Prefs.hookOn(this)) { RootShell.run(this, it, 60_000L) }
+            val r = SambaShares.reapplyWhile({ Prefs.sambaOn(this) }, { Prefs.sambaRo(this) }, { Prefs.hookOn(this) }) { RootShell.run(this, it, 60_000L) }
             LogCatcher.log("INFO", "HostService", "Samba boot: ${if (r?.ok == true) "ok" else r?.error}")
             if (r == null || r.ok || !SambaShares.waitable(r.error)) return
             if (i < SAMBA_TRIES - 1) Thread.sleep(SAMBA_WAIT_MS)

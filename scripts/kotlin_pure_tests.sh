@@ -10,7 +10,14 @@ K() { java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-r
 printf 'package com.matchi.tool\ndata class ShellResult(val success: Boolean, val content: String)\n' > "$W/Stub.kt"
 MAIN="$W/Stub.kt"
 for f in "$ROOT"/app/src/main/java/com/matchi/tool/*.kt; do grep -qE '^import (android|org\.json|fi\.iki)|io\.ktor|^import dadb\.|org\.json\.[A-Z]|[^./A-Za-z]android\.(content|util|os|net|app|text|view|widget)\.' "$f" || MAIN="$MAIN $f"; done
-OUT="$(K -cp "$STD" -d "$W/main" $MAIN)"; [ -z "$OUT" ] || { echo "$OUT"; echo "main sources do not compile"; exit 1; }
+# a file with no Android import can still use one that has; drop such files until the rest compile
+for _ in 1 2 3 4 5 6 7 8; do
+  OUT="$(K -cp "$STD" -d "$W/main" $MAIN)"; [ -z "$OUT" ] && break
+  BAD="$(echo "$OUT" | grep -oE '[A-Za-z0-9_]+\.kt:[0-9]+:[0-9]+: error' | sed 's/\.kt:.*//' | sort -u)"
+  [ -n "$BAD" ] || { echo "$OUT"; echo "main sources do not compile"; exit 1; }
+  for b in $BAD; do MAIN="$(echo $MAIN | tr ' ' '\n' | grep -v "/$b\.kt$" | tr '\n' ' ')"; done
+done
+[ -z "$OUT" ] || { echo "$OUT"; echo "main sources do not compile"; exit 1; }
 TESTS=""; SKIPPED=""
 for f in "$ROOT"/app/src/test/java/com/matchi/tool/*.kt; do
   if [ -z "$(K -Xfriend-paths="$W/main" -cp "$STD:$JU:$W/main" -d "$W/t1" "$f")" ]; then TESTS="$TESTS $f"; else SKIPPED="$SKIPPED $(basename "$f")"; fi

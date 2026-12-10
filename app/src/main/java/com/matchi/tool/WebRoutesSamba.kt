@@ -17,11 +17,11 @@ private fun WebServer.sambaFix(st: SambaShares.Status, hs: SambaHook.Status, hoo
     Thread({
         try {
             if (hk) {
-                val r = SambaHook.reapply(true, HookAsset.body(ctx), HookAsset.loopBody(ctx)) { RootShell.run(ctx, it, 60_000L) }
+                val r = SambaHook.reapplyWhile({ Prefs.hookOn(ctx) }, HookAsset.body(ctx), HookAsset.loopBody(ctx)) { RootShell.run(ctx, it, 60_000L) }
                 LogCatcher.log("INFO", "Samba", "Hook re-apply: ${if (r?.ok == true) "ok" else r?.error}")
             }
             if (shares) {
-                val r = SambaShares.reapply(true, Prefs.sambaRo(ctx), hook) { RootShell.run(ctx, it, 60_000L) }
+                val r = SambaShares.reapplyWhile({ Prefs.sambaOn(ctx) }, { Prefs.sambaRo(ctx) }, { Prefs.hookOn(ctx) }) { RootShell.run(ctx, it, 60_000L) }
                 LogCatcher.log("INFO", "Samba", "Re-apply: ${if (r?.ok == true) "ok" else r?.error}")
             }
         } catch (e: Exception) { LogCatcher.log("ERROR", "Samba", "Re-apply failed: ${e.message}") }
@@ -50,10 +50,14 @@ internal fun WebServer.routeSamba(s: Req, uri: String): Reply? = when {
         val on = req.getBoolean("on")
         val ro = if (req.has("ro")) req.getBoolean("ro") else Prefs.sambaRo(ctx)
         auditShell(s.remoteIpAddress ?: "?", "samba " + (if (on) "on" else "off") + (if (ro) " ro" else " rw"), "samba-set")
-        val r = SambaShares.set(on, ro, Prefs.hookOn(ctx)) { RootShell.run(ctx, it, 60_000L) }
-        if (r.ok) {
-            Prefs.setSambaOn(ctx, on)
-            Prefs.setSambaRo(ctx, ro)
+        // the saved setting changes inside the same lock, so a background re-apply never sees the half-done state
+        val r = SmbConf.locked {
+            SambaShares.set(on, ro, Prefs.hookOn(ctx)) { RootShell.run(ctx, it, 60_000L) }.also {
+                if (it.ok) {
+                    Prefs.setSambaOn(ctx, on)
+                    Prefs.setSambaRo(ctx, ro)
+                }
+            }
         }
         json(if (r.ok) St.OK else St.CONFLICT, sambaStatus().put("ok", r.ok).put("error", r.error ?: JSONObject.NULL))
     }
@@ -62,11 +66,10 @@ internal fun WebServer.routeSamba(s: Req, uri: String): Reply? = when {
         if (!req.has("on") || req.opt("on") !is Boolean) throw IllegalArgumentException("on must be true or false")
         val on = req.getBoolean("on")
         auditShell(s.remoteIpAddress ?: "?", "samba hook " + (if (on) "on" else "off"), "samba-hook")
-        val r = SambaHook.set(on, HookAsset.body(ctx), HookAsset.loopBody(ctx)) { RootShell.run(ctx, it, 60_000L) }
-        if (r.ok) {
-            Prefs.setHookOn(ctx, on)
-            if (!on) SambaHook.clearJobs(ctx.filesDir)
+        val r = synchronized(SambaHook) {
+            SambaHook.set(on, HookAsset.body(ctx), HookAsset.loopBody(ctx)) { RootShell.run(ctx, it, 60_000L) }.also { if (it.ok) Prefs.setHookOn(ctx, on) }
         }
+        if (r.ok && !on) SambaHook.clearJobs(ctx.filesDir)
         json(if (r.ok) St.OK else St.CONFLICT, sambaStatus().put("ok", r.ok).put("error", r.error ?: JSONObject.NULL))
     }
     else -> null

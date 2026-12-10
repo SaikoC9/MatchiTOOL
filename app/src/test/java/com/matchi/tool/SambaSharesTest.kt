@@ -371,7 +371,7 @@ class SambaSharesTest {
         assertEquals(stock, File(d, "smb.conf.matchi.bak").readText())
     }
 
-    private class Fake(val status: String, val conf: String, val mount: String = "OK", val write: String = "OK") {
+    private class Fake(val status: String, val conf: String, val mount: String = "OK", val write: String = "OK", val reload: String = "OK") {
         val kinds = mutableListOf<String>()
         val scripts = mutableListOf<String>()
         fun run(s: String): ShellResult {
@@ -383,7 +383,7 @@ class SambaSharesTest {
                 s.contains("matchi.tmp") -> "write" to write
                 s.contains("mt() {") -> "mount" to mount
                 s.contains("um() {") -> "umount" to "OK"
-                else -> "reload" to "OK"
+                else -> "reload" to reload
             }
             kinds += k
             return ShellResult(true, out)
@@ -411,6 +411,14 @@ class SambaSharesTest {
         assertEquals(listOf("status", "read", "write", "umount", "reload"), f.kinds)
         assertFalse(f.scripts[2].contains("reload-config"))
         assertFalse(f.scripts[2].contains("MatchiTOOL begin"))
+    }
+
+    @Test fun setOffStillSucceedsWhenOnlyTheReloadFails() {
+        val f = Fake(rootWasOn, SambaShares.apply(stock, true, true, here).text!!, reload = "ERR Reload failed")
+        val r = SambaShares.set(false, true, false) { f.run(it) }
+        assertTrue(r.ok)
+        assertEquals("Reload failed", r.error)
+        assertEquals(listOf("status", "read", "write", "umount", "reload"), f.kinds)
     }
 
     @Test fun setOffWithNoBlockWritesNothing() {
@@ -488,6 +496,18 @@ class SambaSharesTest {
         val f = Fake(rootOn, stock)
         assertTrue(SambaShares.reapply(true, true, false) { f.run(it) }!!.ok)
         assertTrue(f.kinds.contains("mount"))
+        assertTrue(f.kinds.contains("write"))
+    }
+
+    @Test fun reapplyWhileSkipsWhenTheSettingTurnedOffMeanwhile() {
+        val f = Fake(rootOn, stock)
+        assertNull(SambaShares.reapplyWhile({ false }, { true }, { false }) { f.run(it) })
+        assertTrue(f.kinds.isEmpty())
+    }
+
+    @Test fun reapplyWhileReappliesWhenStillWanted() {
+        val f = Fake(rootOn, stock)
+        assertTrue(SambaShares.reapplyWhile({ true }, { true }, { false }) { f.run(it) }!!.ok)
         assertTrue(f.kinds.contains("write"))
     }
 

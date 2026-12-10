@@ -249,6 +249,11 @@ object SambaHook {
         return SambaShares.Result(true, null)
     }
 
+    /** Like [reapply], but asks inside the object lock (the one set() holds). A switch that finished while this waited is not undone. */
+    @Synchronized
+    fun reapplyWhile(wanted: () -> Boolean, body: String, loop: String, run: (String) -> ShellResult): SambaShares.Result? =
+        if (wanted()) reapply(true, body, loop, run) else null
+
     fun reapply(want: Boolean, body: String, loop: String, run: (String) -> ShellResult): SambaShares.Result? {
         if (!want) return null
         val st = parseStatus(run(statusScript()).content)

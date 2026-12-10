@@ -234,6 +234,12 @@ object SambaShares {
         set(true, ro, hook, run)
     }
 
+    /** Like [reapply], but asks inside the lock. A switch that finished while this waited is not undone. */
+    fun reapplyWhile(wanted: () -> Boolean, ro: () -> Boolean, hook: () -> Boolean, run: (String) -> ShellResult): Result? = SmbConf.locked {
+        if (!wanted()) return@locked null
+        reapply(true, ro(), hook(), run)
+    }
+
     fun set(on: Boolean, ro: Boolean, hook: Boolean, run: (String) -> ShellResult): Result = SmbConf.locked {
         val st = parse(run(statusScript()).content)
         reason(st, hook)?.let { return@locked Result(false, it) }
@@ -257,7 +263,9 @@ object SambaShares {
         if (e.text == null) return Result(false, e.error)
         if (e.text != conf) failure(run(writeScript(CONF, e.text, Check.TESTPARM, false)).content)?.let { return Result(false, it) }
         failure(run(unmountScript()).content)?.let { return Result(false, it) }
-        failure(run(reloadScript()).content)?.let { return Result(false, it) }
+        // The block is already gone and the folders are unmounted, so the share is off. A failed reload is only a warning:
+        // reporting failure would keep the saved setting on and the background re-apply would switch the share back on.
+        failure(run(reloadScript()).content)?.let { return Result(true, it) }
         return Result(true, null)
     }
 }

@@ -429,6 +429,12 @@ class SambaHookTest {
         assertEquals(1, f.calls.size)
     }
 
+    @Test fun reapplyWhileSkipsWhenTheSettingTurnedOffMeanwhile() {
+        val f = Fake(rootSt, stock)
+        assertNull(SambaHook.reapplyWhile({ false }, "echo hook\n", loop, f::run))
+        assertTrue(f.calls.isEmpty())
+    }
+
     @Test fun reapplyFixesAHookThatWasRebuilt() {
         val f = Fake(rootSt, stock)
         assertTrue(SambaHook.reapply(true, "echo hook\n", loop, f::run)!!.ok)
