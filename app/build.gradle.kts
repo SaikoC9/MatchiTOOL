@@ -69,7 +69,7 @@ val ktorVersion = "3.0.3"
 dependencies {
     implementation("io.ktor:ktor-server-core:$ktorVersion")
     implementation("io.ktor:ktor-server-netty:$ktorVersion")
-    implementation("dev.mobile:dadb:1.2.10")
+    implementation("dev.mobile:dadb:2.0.0")
     implementation("eu.agno3.jcifs:jcifs-ng:2.1.8") { exclude(group = "org.slf4j") }
     testImplementation("junit:junit:4.13.2")
     testImplementation("io.ktor:ktor-server-test-host:$ktorVersion")
