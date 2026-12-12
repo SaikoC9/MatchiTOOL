@@ -64,6 +64,7 @@
     '#accessModal .ac-pill.ac-pill.ac-pill[aria-pressed=true]{background:rgba(40,217,154,.14)!important;border-color:var(--good)!important;color:#3be0a8!important}' +
     '#accessModal .ac-pill.ac-pill.ac-pill.wait{background:rgba(85,182,255,.12)!important;border-color:var(--acc2)!important;color:var(--acc2)!important}' +
     '#accessModal .ac-pill.ac-pill.ac-pill:disabled{opacity:.6}' +
+    '@media (max-width:520px){#accessModal .ac-pills{flex-wrap:nowrap;gap:6px}#accessModal .ac-pill.ac-pill.ac-pill.ac-pill{flex:1 1 auto;min-width:0;padding:5px 6px!important;font-size:12.5px!important;white-space:nowrap;text-align:center}}' +
     '#accessModal .ac-rows{margin-top:8px;font-size:11px;color:var(--mut)}#accessModal .ac-rows div{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-top:1px solid var(--bd)}' +
     '#accessModal .ac-risk{margin-top:12px;border:1px solid var(--bd);border-radius:11px;overflow:hidden}' +
     '#accessModal .ac-risk .rh,#accessModal .ac-risk .rr{display:flex;gap:10px;align-items:flex-start;padding:8px 12px}' +

@@ -1190,6 +1190,14 @@ html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not
 #matchi_net_modal .net-tbl td.net-rowact{grid-column:1/-1;text-align:left;padding-top:8px!important}
 html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not(#f):not(#g) td.net-rowact>button:not(.mt-tip-btn):not([role=switch]):first-child{margin-left:0!important}
 #matchi_net_modal .net-me{width:64px;text-align:center}
+#matchi_net_modal .net-form{display:flex;flex-wrap:wrap;align-items:center;column-gap:4px}
+#matchi_net_modal .net-form>:not(.net-actions){flex:0 0 100%;min-width:0}
+#matchi_net_modal .net-form>.net-actions{display:contents}
+html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not(#f):not(#g) .net-form>.net-actions>button:not(.mt-tip-btn){min-width:0!important;padding:0 6px!important;margin:5px 0!important;font-size:11.5px!important}
+}
+@media (max-width:400px){
+html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not(#f):not(#g) .net-form>.net-actions>button:not(.mt-tip-btn){padding:0 4px!important;font-size:10.5px!important}
+#matchi_net_modal .net-form{column-gap:3px}
 }
 #matchi_net_modal .title{display:flex!important;align-items:center;justify-content:space-between;gap:8px}
 #matchi_net_modal .mfoot #matchi_net_status{flex:1 1 auto;margin:0 auto 0 0;text-align:left;font-size:12px;color:var(--mut)}

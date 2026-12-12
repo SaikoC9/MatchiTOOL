@@ -24,6 +24,7 @@ MatchiTOOL does not root your F50. To root the stock F50, see [`docs/F50_STOCK_R
 - **Power tools:** Terminal (Root, ADB shell, App user), plugins, screen view and control from a second phone (needs ADB on port 5555)
 - **Logs:** Log Catcher, with optional boot capture (needs root)
 - **Safety:** Password sign-in, expiring sessions, HTTPS first
+- **Tools:** seven built-in tools (AT Radio, Network Diagnostics, Live Status, Memory Cleaner, Change IP, SMS, and Screen Control)
 - **Maintenance:** In-console APK update with signature and SHA-256 check, wipe on uninstall
 
 ## Install
