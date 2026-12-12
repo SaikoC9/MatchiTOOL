@@ -1,4 +1,4 @@
-# smbd root fallback (root-preexec bootstrap)
+# Smbd root fallback (root-preexec bootstrap)
 
 MatchiTOOL's default root channel is `su -c sh`, through an already-installed
 root manager (Magisk, KernelSU or APatch) - see `F50_STOCK_ROOT.md`. This
