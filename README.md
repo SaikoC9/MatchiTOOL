@@ -13,7 +13,7 @@ MatchiTOOL does not root your F50. To root the stock F50, see [`docs/F50_STOCK_R
 
 ```
 ┌────────────┐      ┌──────────────────┐      ┌─────────────────────────┐
-│ Phone / PC │ ───▶ │ MatchiTOOL :2334 │ ───▶ │ F50 root, modem, router │
+│ Phone / PC │ ───▶│ MatchiTOOL :2334 │ ───▶│ F50 root, modem, router │
 └────────────┘      └──────────────────┘      └─────────────────────────┘
 ```
 
@@ -43,7 +43,7 @@ SMS not working? Sign out, then sign in again with your router admin password.
 > [!CAUTION]
 > **Use at your own risk.** The author is not responsible for damage, data loss, a bricked device or a voided warranty.
 >
-> - **Root terminal and plugins** can break anything. Read a plugin before you turn it on.
+> - **Root terminal and plugins** run commands as root. A wrong command or a bad plugin can wipe data or brick the F50. Only install plugins you trust.
 > - **Advanced** gives root with no root manager and no permission prompt. It also lets anyone on the network read `/sdcard` with no password, and blocks ZTE updates. Use it only if you cannot install Magisk, KernelSU or APatch. Turn it off when you have a root manager.
 
 ## Build
