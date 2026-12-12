@@ -1,46 +1,69 @@
 # MatchiTOOL
 
-Android app that runs a web console for the ZTE F50 hotspot: AT commands, SMS, live signal and device status, root terminal, plugins.
+**Control your ZTE F50 from any browser.**
 
-MatchiTOOL does not root the device. Install Magisk, KernelSU or APatch first, then grant MatchiTOOL root. To root the stock F50, see [`docs/F50_STOCK_ROOT.md`](docs/F50_STOCK_ROOT.md).
+MatchiTOOL is an Android app for the F50. It runs a web console, so you control the F50 from a phone or PC browser.
+
+- **Without root:** works in user mode, no ADB needed. A few tools need ADB on.
+- **With root:** all features work. Use Magisk.
+
+MatchiTOOL does not root your F50. To root the stock F50, see [`docs/F50_STOCK_ROOT.md`](docs/F50_STOCK_ROOT.md).
+
+## How it works
+
+```
+┌────────────┐      ┌──────────────────┐      ┌─────────────────────────┐
+│ Phone / PC │ ───▶ │ MatchiTOOL :2334 │ ───▶ │ F50 root, modem, router │
+└────────────┘      └──────────────────┘      └─────────────────────────┘
+```
 
 ## Features
 
-- Web console on port 2334: HTTPS first, password sign-in, expiring sessions
-- Root terminal and plugins
-- AT commands, SMS, router API
-- Live status: CPU, memory, temperature, signal
-- Log Catcher, with optional boot capture
-- USB controls; optional Wi-Fi off during USB tethering
-- Screen view and control from a second phone
-- In-console APK update with signature and SHA-256 check
-- Wipe on uninstall
-
-The seven built-in tools (AT Radio, Network Diagnostics, Live Status, Memory Cleaner, Change IP, SMS, and Screen Control) load by themselves. See [`docs/FEATURES.md`](docs/FEATURES.md).
+- **Network:** Live signal, AT commands, SMS, router API, speed and band tests, network settings, per-device speed limits
+- **Device:** CPU, memory, load and temperature status, CPU governor, USB controls, storage shares
+- **Power tools:** Terminal (Root, ADB shell, App user), plugins, screen view and control from a second phone (needs ADB on port 5555)
+- **Logs:** Log Catcher, with optional boot capture (needs root)
+- **Safety:** Password sign-in, expiring sessions, HTTPS first
+- **Maintenance:** In-console APK update with signature and SHA-256 check, wipe on uninstall
 
 ## Install
 
-1. Install the APK on an F50 that already has root.
-2. Open the app, press **Request / check root access**.
-3. Open the LAN URL the app shows, from a device on the hotspot or USB tether.
-4. Sign in. Default password: the router admin password.
-5. If the router asks for a login, enter it in the SMS plugin settings.
+Needs Android 8.0+. Root is required for full features.
 
-**Never forward port 2334 to the internet.** The console gives root access.
+1. Install the APK.
+2. Open the app and press **Request / check root access**.
+3. On a device connected by hotspot or USB tether, open the URL the app shows.
+4. Sign in with your router admin password, or the console password if you set one.
+
+SMS not working? Sign out, then sign in again with your router admin password.
+
+> [!WARNING]
+> Never forward port 2334 to the internet. The console gives root access.
+
+> [!CAUTION]
+> **Use at your own risk.** The author is not responsible for damage, data loss, a bricked device or a voided warranty.
+>
+> - **Root terminal and plugins** can break anything. Read a plugin before you turn it on.
+> - **Advanced** gives root with no root manager and no permission prompt. It also lets anyone on the network read `/sdcard` with no password, and blocks ZTE updates. Use it only if you cannot install Magisk, KernelSU or APatch. Turn it off when you have a root manager.
 
 ## Build
 
-Needs Android 8.0+ (minSdk 26), JDK 17, Android SDK 34.
+Needs JDK 17 and Android SDK 34.
 
 ```sh
-gradle :app:assembleRelease
+./gradlew :app:assembleRelease
 ```
 
 Details: [`docs/BUILD.md`](docs/BUILD.md).
 
 ## Docs
 
-[Features](docs/FEATURES.md) | [Plugins](docs/PLUGINS.md) | [Uninstall wipe](docs/UNINSTALL_WIPE.md) | [Security](SECURITY.md) | [Changelog](CHANGELOG.md) | [Smbd root](docs/SMBD_ROOT.md)
+- [Features](docs/FEATURES.md): see everything the app can do
+- [Plugins](docs/PLUGINS.md): add or remove your own tools
+- [Uninstall wipe](docs/UNINSTALL_WIPE.md): what is cleaned up when you uninstall
+- [Security](SECURITY.md): what is protected, and what is not
+- [Changelog](CHANGELOG.md): what is new or fixed
+- [Smbd root](docs/SMBD_ROOT.md): a backup root channel, turned on with **Advanced**. Read the warning first
 
 ## License
 
