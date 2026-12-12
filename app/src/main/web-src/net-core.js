@@ -647,7 +647,6 @@
 
   const MTU_MIN = 1280, MTU_MAX = 1500, MSS_MIN = 536;
   const mtuDefaultMss = (mtu) => mtu - 40;
-  // Returns {mtu, mss} (numbers) or {error: text}.
   function mtuCheck(mtuText, mssText) {
     const a = String(mtuText == null ? '' : mtuText).trim(), b = String(mssText == null ? '' : mssText).trim();
     if (!/^\d{1,4}$/.test(a)) return { error: 'MTU must be a whole number.' };

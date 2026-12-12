@@ -11,7 +11,7 @@ What the Network window (Data, Wi-Fi, Devices, APN, LAN / DHCP, MTU / MSS, Light
 | Devices | `station_list, lan_station_list, wifi_access_sta_num`; singles `queryDeviceAccessControlList`, `hostNameList` |
 | LAN / DHCP | `lan_ipaddr, lan_netmask, dhcpEnabled, dhcpStart, dhcpEnd, dhcpLease_hour, mac_address` |
 | MTU / MSS | `mtu, tcp_mss` |
-| Light | `indicator_light_switch` (assumed, see below) |
+| Light | `indicator_light_switch` (assumed, see Indicator light) |
 | APN | profile list (`APN_READ` in net-core.js) |
 
 Opening a tab only reads. The Wi-Fi password is never copied to the page.
@@ -38,7 +38,7 @@ The router restarts after every LAN / DHCP and MTU / MSS apply. Console and Wi-F
 
 ## Indicator light
 
-Set call captured from the stock page.
+Set call captured from the stock page. The read key `indicator_light_switch` is assumed to match it.
 
 ## This tool's limits (stricter than the router)
 

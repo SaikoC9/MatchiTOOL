@@ -1,6 +1,6 @@
 # Plugin rules
 
-For 1.4.6. Rules for plugin code that runs as root on the MU300 (8 cores, 1.5 GB RAM). Each rule comes from a measured fault.
+Rules for plugin code that runs as root on the MU300 (8 cores, 1.5 GB RAM). Each rule comes from a measured fault.
 
 ## Rules
 
@@ -15,7 +15,7 @@ For 1.4.6. Rules for plugin code that runs as root on the MU300 (8 cores, 1.5 GB
 
 ## What the guard does
 
-Every 30 s it reads `/proc`, sums CPU per plugin tag, lowers priority of plugins over budget and ends stuck helpers (`tr`, `du`, `grep`, `cat`, `sleep`, `awk`, `cut`).
+Every 10 s (1, 5 or 10 s on the Plugin guard card) it reads `/proc`, sums CPU per plugin tag, lowers priority of plugins over budget and ends stuck helpers (`tr`, `du`, `grep`, `cat`, `awk`, `cut`, `find`). It does not end `sleep`. A plugin over its CPU budget (default 80% of one core) for 2 rounds is slowed with nice 19 and low `cpu.shares`. The app's default action is kill: a plugin over budget for 30 s is killed, and so is a non-plugin program above 90% of a core for 30 s.
 
 It cannot set a hard CPU cap (no CFS bandwidth control on this kernel). It cannot see harmful low-CPU behaviour, such as a wrong firewall rule.
 
@@ -24,4 +24,4 @@ It cannot set a hard CPU cap (no CFS bandwidth control on this kernel). It canno
 | Rule | Check |
 |---|---|
 | 1, 2, 4, 5, 6 | Not checked automatically. Also not checked: `timeout`, the 5 s watcher gap, the 30 s command timer, hidden-tab skipping |
-| 3 | Not checked automatically |
+| 3 | lint warning only |

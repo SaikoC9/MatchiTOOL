@@ -1,6 +1,5 @@
 package com.matchi.tool
 
-/** The name of the environment variable the host adds to a plugin's own commands ("export MATCHI_PLUGIN='NAME'; "). */
 internal const val SWEEP_TAG_VAR = "MATCHI_PLUGIN"
 
 internal const val SWEEP_ARGS_MAX = 200
@@ -23,7 +22,6 @@ internal const val SWEEP_APP_PACKAGE = "com.matchi.tool"
 
 internal const val SWEEP_INIT_PID = 1
 
-/** One running process as the probe saw it. */
 internal class SweepProc(
     val pid: Int,
     val ppid: Int,
@@ -40,7 +38,6 @@ internal class SweepCandidate(
     val args: String,
 )
 
-/** The text the host puts in front of a command that is attributed to a plugin, so every process that command starts inherits MATCHI_PLUGIN=NAME in its environm... */
 internal fun tagPrefix(plugin: String?): String {
     val name = tracePluginName(plugin) ?: return ""
     if (name.any { it == '\'' || it == '\\' || it == '\n' || it == '\r' || it == '\u0000' }) return ""
@@ -58,7 +55,6 @@ internal class SweepProbe(
     val skipped: Int,
 )
 
-/** The READ-ONLY probe script. */
 internal fun sweepProbeScript(pidfiles: List<String> = emptyList()): String = (listOf(
     "echo \"$SWEEP_LINE_PREFIX-SELF \$\$\"",
     "n=0",
@@ -218,7 +214,6 @@ private class SweepClaim(val proc: SweepProc, val how: String, val used: List<St
 
 private val SWEEP_HOW_RANK = mapOf(SWEEP_HOW_TAG to 0, SWEEP_HOW_PIDFILE to 1, SWEEP_HOW_CMDLINE to 2)
 
-/** The candidate rules for plugin [plugin]. */
 internal fun classifySweep(
     plugin: String,
     probe: SweepProbe,
@@ -320,7 +315,6 @@ internal fun sweepHash(candidates: List<SweepCandidate>): String {
 
 internal class SweepView(val checked: Boolean, val result: SweepResult, val hash: String, val user: Boolean = false)
 
-/** Shown when the scan ran as the app user. */
 internal const val SWEEP_USER_NOTE = "checked as app user: root leftovers not covered"
 
 private fun uncheckedSweep(why: String) = SweepView(false, SweepResult(emptyList(), emptyList(), 0, false, false, listOf(why)), "")
@@ -344,7 +338,6 @@ internal const val SWEEP_MIN_MS = 6_000L
 
 internal const val SWEEP_KILL_TIMEOUT_MS = 20_000L
 
-/** How the kill script may report one process. */
 private val SWEEP_KILL_STATUSES = setOf("ended", "killed", "gone", "changed", "protected")
 
 internal fun sweepKillScript(candidates: List<SweepCandidate>): String? {

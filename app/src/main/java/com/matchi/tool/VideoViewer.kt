@@ -7,7 +7,6 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
-/** What the browser reads: type (1 byte), pts in microseconds (8), length (4), payload. */
 object VideoWire {
     const val HEARTBEAT = 0
     const val SIZE = 1
@@ -34,10 +33,7 @@ object VideoWire {
     val HEARTBEAT_MSG: ByteArray = msg(HEARTBEAT, 0L, ByteArray(0))
 }
 
-/**
- * One browser connection. The host offers every packet; the viewer reads the framed bytes.
- * A slow viewer is never queued without limit: past the limit its queue is dropped and it waits for the next key frame.
- */
+// Slow viewers are cut off, never queued without limit.
 class VideoViewer(
     val id: String,
     private val cache: ScrcpyStream.GopCache,

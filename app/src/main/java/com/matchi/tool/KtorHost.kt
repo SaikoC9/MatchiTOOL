@@ -66,7 +66,6 @@ internal class KtorHost(private val ctx: Context, private val port: Int, private
         }, module = module)
     }
 
-    /** TLS 1.3 only where this device has it. Never TLS 1.0/1.1. */
     private fun protocolSets(): List<List<String>> {
         val supported: Set<String> = try { javax.net.ssl.SSLContext.getDefault().supportedSSLParameters.protocols.toSet() } catch (e: Exception) { Quiet.note("KtorHost.protocols", e); emptySet<String>() }
         val first = listOf("TLSv1.3", "TLSv1.2").filter { it in supported }.ifEmpty { listOf("TLSv1.2") }

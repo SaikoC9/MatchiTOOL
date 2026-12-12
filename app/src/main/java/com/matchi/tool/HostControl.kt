@@ -149,7 +149,6 @@ object HostControl {
         echo done
     """.trimIndent().replace('§', '$')
 
-    /** True when the web host is accepting connections on its port. */
     fun isHostUp(): Boolean = try {
         Socket().use { it.connect(InetSocketAddress("127.0.0.1", Prefs.PORT), 500) }
         true

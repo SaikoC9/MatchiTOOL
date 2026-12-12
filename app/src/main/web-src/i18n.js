@@ -76,7 +76,6 @@
     ['#pluginmgr .pm-title','text'],['#plugin_refresh','title'],['#plugin_export','text'],['#plugin_import','text'],
     ['#lcstart','text'],['#lcstop','text'],['#lccopy','text'],['#logbasket .row > strong','text'],['#lbview','text'],['#lbcopy','text'],['#lbdelete','text']
   ];
-  /* pure parts (scripts/test_i18n.js runs these) */
   function pickLang(saved,navLang){
     if(saved&&LANGS[saved])return saved;
     var n=String(navLang||'').toLowerCase();

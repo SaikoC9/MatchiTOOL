@@ -236,13 +236,13 @@ internal fun WebServer.routePlugins(s: Req, uri: String): Reply? = when {
         Prefs.setPluginOrder(ctx, names.filter { it in have })
         json(St.OK, JSONObject().put("ok", true))
     }
-    uri == "/api/plugins/state" && s.method == Method.POST -> {
+    uri == "/api/plugins/state" && s.method == Method.POST -> { // @expensive-route
         val name = body(s).optString("name")
         if (!nameRx.matches(name) || name.contains("..")) throw IllegalArgumentException("invalid plugin name")
         val gated = rootGate(s) != null
         json(St.OK, JSONObject().put("sweep", (if (gated) refusedSweep() else pluginSweep(name)).toJson()))
     }
-    uri == "/api/plugins/data" && s.method == Method.POST -> {
+    uri == "/api/plugins/data" && s.method == Method.POST -> { // @expensive-route
         val name = body(s).optString("name")
         if (!nameRx.matches(name) || name.contains("..")) throw IllegalArgumentException("invalid plugin name")
         val (paths, rejected) = pluginDataPlan(name)

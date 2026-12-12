@@ -30,6 +30,6 @@ Planned, not built: A) read-only preflight, B) backup-manifest hash check, C) po
 
 If flashing the toolkit above isn't an option, [`docs/SMBD_ROOT.md`](SMBD_ROOT.md)
 covers a fallback that gets `RootShell` a root channel
-on stock firmware without installing Magisk/KernelSU/APatch first — at the
+on stock firmware without installing Magisk/KernelSU/APatch first - at the
 cost of a weaker trust model than a real root manager gives you. Read it
 before enabling `/api/root/samba-bootstrap`.

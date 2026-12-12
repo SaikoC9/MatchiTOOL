@@ -71,7 +71,6 @@ function mountNetTools() {
     const top = kv([['Wi-Fi', w.moduleOn === null ? null : w.moduleOn ? 'On' : 'Off'], ['Band in use', N.wifiSummary(w)], ['Devices on Wi-Fi', w.clients === null ? null : String(w.clients)]]);
     const msg = st.wifiMsg ? h('div', {}, st.wifiMsg.lines.map((t) => note(t, st.wifiMsg.bad ? 'net-warn' : ''))) : null;
     const mk = (label, id, fn, danger) => { const x = h('button', { type: 'button', id, class: '' }, label); if (busy) x.disabled = true; x.onclick = fn; return x; };
-    // band choice
     if (!st.wifiBandSel || st.wifiBandSel.base !== String(mode)) st.wifiBandSel = { base: String(mode), value: mode === '2g' || mode === '5g' || mode === 'off' ? mode : '' };
     const sel = h('select', { id: 'matchi_wifi_band' }, (st.wifiBandSel.value ? [] : [h('option', { value: '' }, '(choose)')]).concat(N.WIFI_BANDS.map(([k, t]) => h('option', { value: k }, t))));
     sel.value = st.wifiBandSel.value; if (busy) sel.disabled = true; sel.onchange = () => { st.wifiBandSel.value = sel.value; };
@@ -1180,7 +1179,7 @@ html body #matchi_net_modal button.mt-tip-btn.mt-dock{height:16px!important;padd
 #matchi_net_modal .net-actions.net-end{justify-content:flex-end}
 @media (max-width:520px){
 html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not(#f):not(#g) #matchi_net_tabs>button{flex:1 1 auto!important;padding:0 4px!important;font-size:10.5px!important}
-/* all six tabs stay on ONE row on a phone (MTU / MSS used to drop to its own full-width line); if the screen is still too narrow the row scrolls sideways instead of wrapping */
+/* Keep six tabs on one row; scroll if too narrow. */
 #matchi_net_tabs{flex-wrap:nowrap!important;gap:3px!important;overflow-x:auto;scrollbar-width:none}
 #matchi_net_tabs::-webkit-scrollbar{display:none}
 html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not(#f):not(#g) #matchi_net_tabs>button{flex:1 0 auto!important}

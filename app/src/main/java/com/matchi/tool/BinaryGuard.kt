@@ -52,7 +52,6 @@ object BinaryGuard {
 
     fun folderOpenToOthers(perms: Set<PosixFilePermission>): Boolean = PosixFilePermission.OTHERS_WRITE in perms
 
-    /** One line for Full diagnose. */
     fun reportLine(name: String, verdict: Verdict, refusal: String?): String = when {
         refusal != null -> "$name: REFUSED - $refusal"
         verdict == Verdict.OK -> "$name: ok (matches the hash from the build)"

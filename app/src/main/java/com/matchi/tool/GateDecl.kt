@@ -77,7 +77,6 @@ internal class GatePortTable(saved: Map<String, Int> = emptyMap()) {
     fun forget(name: String) { map.remove(name) }
 
     companion object {
-        /** "name=port,name=port" - plain text, no JSON library needed. */
         fun encode(m: Map<String, Int>): String = m.entries.joinToString(",") { "${it.key}=${it.value}" }
         fun decode(raw: String?): Map<String, Int> {
             val out = LinkedHashMap<String, Int>()

@@ -49,7 +49,7 @@ Locking several cells one by one accumulates locks. A wrong cell can give no or 
 
 - goformId `PERFORMANCE_MODE_SETTING`, param `performance_mode` = `1` or `0`. Read the current value, send the opposite.
 - Read key: `performance_mode`
-- **Effective after reboot.** The confirm dialog must say so. Use `PERFORMANCE_MODE_SETTING` only, not `PERFORMANCE_MODE`.
+- **Applies now, no reboot.** After the router accepts it, the page switches CPU cores 4 to 7 until all four match. Without root it only saves the setting. Use `PERFORMANCE_MODE_SETTING` only, not `PERFORMANCE_MODE`.
 
 ### 6. AT quick buttons (no router call)
 

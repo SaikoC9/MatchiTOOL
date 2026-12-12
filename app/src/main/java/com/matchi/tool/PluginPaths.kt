@@ -20,7 +20,6 @@ internal fun implicitPluginPaths(pluginName: String): List<String> {
     return out
 }
 
-/** Plugin names without the file ending (.js, .html or .txt). */
 internal fun pluginBaseName(pluginName: String): String = pluginName.replace(Regex("\\.(js|html|txt)$"), "")
 
 internal fun pluginBaseNames(pluginName: String): List<String> {
@@ -125,5 +124,4 @@ internal fun prunableParents(path: String, pluginName: String): List<String> {
 internal const val UPLOAD_RESERVE_BYTES = 200L * 1024L * 1024L
 internal fun uploadSpaceOk(freeBytes: Long, len: Long): Boolean = len >= 0 && freeBytes - len >= UPLOAD_RESERVE_BYTES
 
-/** Four values returned together by the snapshot route. */
 internal data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)

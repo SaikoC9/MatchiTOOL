@@ -2,7 +2,7 @@ package com.matchi.tool
 
 internal object PluginLog {
     fun kindOf(method: String, uri: String): String? = when {
-        uri == "/api/user_shell" -> "plugin/shell"
+        uri == "/api/user_shell" || uri == "/api/adb_shell" -> "plugin/shell"
         else -> null
     }
 

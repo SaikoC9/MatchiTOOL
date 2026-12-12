@@ -6,7 +6,6 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
-/** Local ADB shell for screen input and the scrcpy server. */
 object ScreenAdb {
     const val OFF_MSG = "No root and ADB is off. Turn on ADB (port 5555) and allow MatchiTOOL when the phone asks."
 

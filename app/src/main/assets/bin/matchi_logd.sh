@@ -38,13 +38,11 @@ is_logd() {
   done; exit 1; }
 }
 
-# One instance only.
 OLDPID=$(cat "$L/logd.pid" 2>/dev/null)
 if [ -n "$OLDPID" ] && is_logd "$OLDPID"; then exit 0; fi
 echo $$ > "$L/logd.pid"
 
-# note: events.log is a file and cannot be written on a full disk, so every note
-# also goes to the logcat ring buffer (tag MatchiLogd), which survives ENOSPC.
+# Also log to logcat: it works when the disk is full.
 note() { echo "$(date '+%F %T') $*" >> "$L/events.log" 2>/dev/null; log -p i -t MatchiLogd "$*" 2>/dev/null; }
 STEP=init; CLEAN=0
 VER=$(sed -n 's/^# MATCHI_LOGD_VERSION=//p' "$SELF" 2>/dev/null | head -n 1)
@@ -64,10 +62,7 @@ thermal_zones() {
 }
 note "capture started (script v${VER:-?}, pid $$, ppid $PPID, ${FILES} x ${FILE_KB} KB per source)"
 [ -n "$OLDPID" ] && note "logd.pid held $OLDPID, which is not a running copy of this script: ignored"
-# .paused only means something while a running copy holds LOW_SPACE=1. One left by a
-# copy that died (or by a reboot) while paused would keep both loops idle forever,
-# because a fresh copy starts with LOW_SPACE=0 and never reaches the resume branch.
-# If space is still low, the first tick pauses again.
+# Drop a stale .paused left by a dead copy, or both loops stay idle.
 if [ -f "$L/.paused" ]; then rm -f "$L/.paused"; note "stale .paused from an earlier copy removed at start"; fi
 
 {
@@ -89,8 +84,6 @@ if [ -f "$L/.paused" ]; then rm -f "$L/.paused"; note "stale .paused from an ear
   ls -1 /data/adb/service.d /data/adb/post-fs-data.d 2>/dev/null | head -n 40
 } > "$L/context.txt" 2>/dev/null
 
-# A copy that ends without cleanup() (crash, SIGKILL cannot be caught, a failing
-# builtin) leaves a note saying which step it was in.
 on_exit() { rc=$?; [ "$CLEAN" = 1 ] || note "capture script exiting without cleanup: rc=$rc step=$STEP"; }
 trap on_exit EXIT
 kids=""
@@ -108,11 +101,9 @@ fill_app_version() {
   sed -i "s/^app=pending/app=unknown (package service not ready after 5 min)/" "$L/context.txt" 2>/dev/null
 }
 fill_app_version & kids="$kids $!"
-# On a signal, list who is around (the sender is not known to a shell script, but the
-# parent and the other root shells alive at that moment narrow it down).
+# Log nearby processes: a script cannot see who sent the signal.
 snapshot() { ps -A -o PID,PPID,ARGS 2>/dev/null | grep -v grep | grep -E 'matchi_logd|logcat|dmesg|su -c| su$|sh -c|\.sh' | head -n 15 | while IFS= read -r l; do note "  ps: $l"; done; }
-# TERM on one of this script's own subshells makes Android's sh signal the whole process
-# group, this script included (seen on the F50). Those get KILL; logcat and dmesg get TERM.
+# Own subshells get KILL: TERM would signal the whole group (F50).
 stop_cap() { case $(cat /proc/$1/cmdline 2>/dev/null | tr '\0' ' ') in *matchi_logd.sh*) kill -9 "$1" 2>/dev/null;; *) kill "$1" 2>/dev/null;; esac; }
 cleanup() { CLEAN=1; note "signal $1 received (step=$STEP, pid $$, ppid $PPID)"; snapshot; for p in $kids; do kill "$p" 2>/dev/null; done; for f in "$L"/.cap.*; do [ -f "$f" ] && stop_cap "$(cat "$f")"; done; rm -f "$L"/.cap.* "$L/logd.pid"; note "capture stopped"; exit 0; }
 trap 'cleanup TERM' TERM
@@ -240,7 +231,6 @@ while :; do
   used=$(du -sk "$L" 2>/dev/null | awk '{ print $1 }'); used=${used:-0}
   cap=$(( (FILE_KB*FILES*2) + 2048 ))
   if [ "$used" -gt "$cap" ]; then
-    # delete the oldest rotated parts first
     for f in $(ls -t "$L"/logcat.log.* "$L"/dmesg.log.* 2>/dev/null | tail -n 4); do rm -f "$f"; done
     note "size cap exceeded (${used} KB > ${cap} KB): removed oldest parts"
   fi
@@ -254,8 +244,7 @@ while :; do
   if [ "$fm" -lt "$MIN_FREE_MB" ] && [ "$fm" -gt 0 ]; then
     if [ "$LOW_SPACE" = 0 ]; then
       STEP=pause
-      # Say what is about to happen before doing it: if this copy gets a signal in the
-      # middle, the notes show how far it got.
+      # Note each step first, so an interrupted run can be traced.
       note "low space: ${fm} MB free on /data (minimum ${MIN_FREE_MB} MB), pausing capture (pid $$)"
       LOW_SPACE=1; touch "$L/.paused"
       STEP=pause-kill

@@ -26,6 +26,5 @@ internal fun requestToken(cookieHeader: String?, markerHeader: String?): String?
 internal fun sessionCookieHeader(token: String, secure: Boolean): String =
     "$SESSION_COOKIE=$token; Path=$SESSION_COOKIE_PATH; HttpOnly; SameSite=Strict" + if (secure) "; Secure" else ""
 
-/** Set-Cookie value that removes the cookie (sign-out). */
 internal fun clearSessionCookieHeader(secure: Boolean): String =
     "$SESSION_COOKIE=; Path=$SESSION_COOKIE_PATH; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Strict" + if (secure) "; Secure" else ""

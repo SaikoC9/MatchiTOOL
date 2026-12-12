@@ -27,7 +27,6 @@ import java.util.regex.PatternSyntaxException
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
-/** One log entry as the web page and the live stream see it. */
 fun entryJson(e: CatchLog): JSONObject = JSONObject()
     .put("id", e.id).put("timestamp", e.timestamp).put("level", e.level)
     .put("function", e.function).put("message", e.message).put("session", e.session)
@@ -375,7 +374,6 @@ object LogSearch {
                 } catch (_: Timeout) {
                     truncated = true; break@outer
                 } catch (_: IOException) {
-                    // unreadable file: skip it
                 } finally {
                     try { reader.close() } catch (e: IOException) { Quiet.note("LogTools.run", e) }
                 }
@@ -430,7 +428,11 @@ object LogExport {
                     if (r != null && !RootShell.matchiUserMode(r)) put("dmesg.txt", r.content)
                     else {
                         rootUsable = false
-                        put("dmesg.txt", UserShell.run(ctx.filesDir, BootUser.DMESG, 15_000).content)
+                        // rootOk means the caller passed the gate, which ADB output needs too.
+                        val adb = if (rootOk && AdbFallback.ready(ctx.filesDir)) AdbFallback.logs(ctx.filesDir) else null
+                        if (adb != null) put("logcat.txt", adb.first)
+                        else if (rootOk) put("logcat.txt", AdbShell.NOT_READY + "\n")
+                        put("dmesg.txt", adb?.second ?: UserShell.run(ctx.filesDir, BootUser.DMESG, 15_000).content)
                         put("boot_user.txt", UserShell.run(ctx.filesDir, BootUser.INFO, 15_000).content)
                     }
                 }

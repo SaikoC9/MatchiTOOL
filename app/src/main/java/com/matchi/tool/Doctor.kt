@@ -21,7 +21,6 @@ object Doctor {
         if (ok) Check("at", "Modem AT, slot 0", "ok", "the modem answered OK (app route)", "")
         else Check("at", "Modem AT, slot 0", "fail", text.ifBlank { "no answer" }.take(120), "Check the modem service, or run with root.")
 
-    /** One check of the report, as the page would show it. */
     data class Check(val id: String, val title: String, val status: String, val detail: String, val hint: String)
 
     fun command(dir: String, hashes: Map<String, String>, skip: String = ""): String? {

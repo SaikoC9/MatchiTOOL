@@ -26,12 +26,10 @@ object ReaperModel {
 
     private val versionRx = Regex("^# MATCHI_REAPER_VERSION=(\\d+)\\s*$", RegexOption.MULTILINE)
 
-    /** The "# MATCHI_REAPER_VERSION=n" header of a script text, or null. */
     fun scriptVersion(text: String): Int? = versionRx.find(text.take(2000))?.groupValues?.get(1)?.toIntOrNull()
 
     fun needsReinstall(installed: Int?, bundled: Int?): Boolean = bundled != null && (installed == null || installed < bundled)
 
-    /** Same rule for the stub text: its "# MATCHI_REAPER_STUB=n" header must equal [STUB_VERSION]. */
     fun stubCurrent(installedStub: Int?): Boolean = installedStub == STUB_VERSION
 
     fun installCommand(script: String): String? {

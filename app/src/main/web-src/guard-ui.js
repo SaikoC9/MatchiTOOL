@@ -34,7 +34,6 @@
   }
   function fmtMem(kb) { return kb >= 10240 ? Math.round(kb / 1024) + ' MB' : kb >= 1024 ? (kb / 1024).toFixed(1) + ' MB' : kb + ' KB'; }
   function fmtCpu(p) { return p + ' %'; }
-  /** One line for the status bar. */
   function statusLine(s) {
     if (!s.available) return 'Unavailable: program missing or refused';
     if (!s.on) return 'Off';

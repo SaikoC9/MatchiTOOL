@@ -21,7 +21,7 @@ loop() {
   alive && return 0
   rm -f "$P"
   ( set -C; echo "$$" > "$P" ) 2>/dev/null || return 0
-  # a stopped loop exits late (after its sleep): remove the PID file only if it is still ours
+  # Remove the PID file only if still ours.
   trap '[ "$(head -n 1 "$P" 2>/dev/null)" = "$$" ] && rm -f "$P"' EXIT
   i=0
   if command -v getprop >/dev/null 2>&1; then

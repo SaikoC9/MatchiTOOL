@@ -1,11 +1,12 @@
 # matchi-guard
 
-Keeps plugin processes from taking over the CPU. Go, standard library, one static arm64 binary (about 2 MB). The app starts it from the Plugin guard card on the home page (off by default) in `watch` mode only; the host does not use `run` yet. Design and limits: [DESIGN.md](DESIGN.md).
+Keeps plugin processes from taking over the CPU. Go, standard library, one static arm64 binary (about 2 MB). The app starts it from the Plugin guard card on the home page (off by default) in `watch` mode only; the host does not use `run` yet. The app starts it with `--action kill --kill-after 30` and `--runaway 90` by default; the binary alone defaults to throttle. Design and limits: [DESIGN.md](DESIGN.md).
 
 ```
 matchi-guard run   --plugin NAME [--wall S] [--cpu S] [--mem MB] [--procs N] [--nice N] [--shares N] [--report FILE] -- command [args...]
 matchi-guard watch [--interval 30] [--rounds N] [--report FILE] [--budget NAME=PCT,...] [--default-budget 80]
-                   [--helper-max 20] [--action throttle|freeze|kill] [--no-cgroup]
+                   [--helper-max 20] [--action throttle|freeze|kill] [--kill-after 60]
+                   [--runaway PCT] [--runaway-secs 30] [--protect NAME,...] [--no-cgroup]
 matchi-guard size  [--timeout 8] [--max-entries N] PATH
 matchi-guard version
 ```

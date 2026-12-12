@@ -23,7 +23,7 @@ function mountDashCell() {
 #dash_cell .dc-s:empty{display:none}
 #dash_cell .dc-log{display:none;margin:6px 0 0;padding:6px 8px;max-height:96px;overflow:auto;white-space:pre-wrap;font-size:10.5px;line-height:1.4;background:var(--bg);border:1px solid var(--bd);border-radius:8px}
 #dash_cell .dc-c1,#dash_cell .dc-c2{min-width:0}
-/* Wide screens: the card sits under Live device status (right column) in two columns. Narrow screens keep it under Radio settings, one column. */
+/* Wide screens: right column. Narrow: under Radio settings. */
 @media(min-width:1000px){
 .liv>#dash_cell{margin-top:12px}
 .liv>#dash_cell .dc-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto auto 1fr auto auto;column-gap:22px;align-items:start}

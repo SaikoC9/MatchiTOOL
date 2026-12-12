@@ -1,13 +1,10 @@
 package com.matchi.tool
 
-/** What the watcher must do after one look at the router. */
 enum class WifiAutoAction {
     NONE,
     RESCUE,
     TURN_OFF,
-    /** Turn Wi-Fi on, then delete the state file. */
     TURN_ON,
-    /** Delete the state file only; Wi-Fi is left as it is. */
     DROP_STATE,
 }
 
@@ -17,7 +14,6 @@ class WifiAutoRules {
         const val IDLE_DEBOUNCE_MS = 5_000L
         const val BOOT_WAIT_MS = 45_000L
         const val SETTLE_MS = 15_000L
-        /** After a failed change nothing is tried again for this long. */
         const val RETRY_MS = 30_000L
         const val UNREADABLE_MS = 20_000L
         const val MAX_RESCUES = 3
@@ -67,7 +63,6 @@ class WifiAutoRules {
             return WifiAutoAction.DROP_STATE
         }
 
-        // IDLE
         activeSince = null
         if (sinceBootMs < BOOT_WAIT_MS) { idleSince = null; return WifiAutoAction.NONE }
         val since = idleSince ?: nowMs.also { idleSince = it }
@@ -78,7 +73,6 @@ class WifiAutoRules {
         return if (turnOnFails >= TURN_ON_FAILS_BEFORE_RESCUE && rescues < MAX_RESCUES) WifiAutoAction.RESCUE else WifiAutoAction.TURN_ON
     }
 
-    /** The caller reports what happened to the action it ran. */
     fun result(action: WifiAutoAction, ok: Boolean, nowMs: Long) {
         resetCounters()
         if (action == WifiAutoAction.NONE) return

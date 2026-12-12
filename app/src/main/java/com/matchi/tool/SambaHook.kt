@@ -77,10 +77,9 @@ object SambaHook {
     fun hookDir(files: File) = File(files, "hook")
     fun jobsDir(files: File) = File(hookDir(files), "jobs")
 
-    /** Guards the job and APK files in the hook folder. Not the object lock: set() and reapply() hold that while a root command runs (up to 60 s). */
+    // Separate lock: the object lock can be held for 60 s.
     private val fileLock = Any()
 
-    /** Atomic rename that replaces the target in one step and throws if it cannot. */
     fun atomicMove(from: File, to: File) {
         Files.move(from.toPath(), to.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
     }
@@ -89,14 +88,10 @@ object SambaHook {
         FileOutputStream(f).use { o -> o.write(bytes); o.flush(); o.fd.sync() }
     }
 
-    /**
-     * One critical section covers the job-count check, the id, the temp write and the rename, so concurrent callers can't pass the
-     * limit together or share an id. The job appears under its final name only when complete and on disk. Only *.job files are read by the hook.
-     */
+    // One lock for count, id and rename, so callers cannot collide.
     fun submit(files: File, job: Job, sha: String? = null, move: (File, File) -> Unit = ::atomicMove): String = synchronized(fileLock) {
         val dir = jobsDir(files)
         dir.mkdirs()
-        // temp files left by a crashed attempt: nothing else writes here while we hold the lock
         dir.listFiles { f -> f.name.endsWith(".tmp") }?.forEach { it.delete() }
         if ((dir.listFiles { f -> f.name.endsWith(".job") }?.size ?: 0) >= MAX_JOBS) throw IllegalStateException("Too many jobs")
         val text = jobText(job, sha)
@@ -113,10 +108,7 @@ object SambaHook {
         id.toString()
     }
 
-    /**
-     * Copies the APK to a temp file, syncs it, hashes the temp file and renames it over pending.apk in one step.
-     * The old pending.apk is never deleted first, so a failure at any point leaves it as it was. Returns the hash of the file that was put in place.
-     */
+    // Old APK stays until the new one is fully written.
     fun stageApk(files: File, src: File, move: (File, File) -> Unit = ::atomicMove): String = synchronized(fileLock) {
         val dir = hookDir(files)
         dir.mkdirs()
@@ -172,19 +164,7 @@ object SambaHook {
 
     private fun stopLoop(): String = "p=§(head -n 1 ${SambaShares.q(PID)} 2>/dev/null); case §p in ''|*[!0-9]*) ;; *) ps -A -o pid,args 2>/dev/null | grep -q \"^ *§p .*matchi_samba\" && kill §p 2>/dev/null;; esac; rm -f ${SambaShares.q(PID)}".replace("§", "$")
 
-    /**
-     * Some firmware (seen on ZTE builds that launch smbd straight from
-     * /system/etc/init/samba.rc -> /system/bin/smbd.sh) never ships
-     * /data/samba/samba.sh at all - there's nothing broken, the vendor
-     * just doesn't create that file. matchi_samba.sh (the loop installed
-     * by [installScript]) only needs it to exist as a plain, readable,
-     * non-symlink file; it doesn't need to be wired into init/smbd in any
-     * way. So when it's missing, create an empty placeholder matching the
-     * surrounding /data/samba ownership/context instead of refusing with
-     * [NO_SH]. A pre-existing symlink is left alone and reported as an
-     * error rather than papered over, since the loop refuses to run a
-     * symlinked samba.sh.
-     */
+    // Some firmware has no samba.sh: create an empty one. Never follow a symlink.
     fun createScript(): String = listOf(
         "f=${SambaShares.q(SAMBA_SH)}",
         "d=${SambaShares.q("/data/samba")}",
@@ -249,7 +229,7 @@ object SambaHook {
         return SambaShares.Result(true, null)
     }
 
-    /** Like [reapply], but asks inside the object lock (the one set() holds). A switch that finished while this waited is not undone. */
+    // Check inside the lock so a finished switch is not undone.
     @Synchronized
     fun reapplyWhile(wanted: () -> Boolean, body: String, loop: String, run: (String) -> ShellResult): SambaShares.Result? =
         if (wanted()) reapply(true, body, loop, run) else null

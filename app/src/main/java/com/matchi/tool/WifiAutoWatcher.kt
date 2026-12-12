@@ -2,7 +2,6 @@ package com.matchi.tool
 
 interface WifiAutoPort {
     fun link(): TetherLink
-    /** Real read-back of the hotspot, null when it cannot be read. */
     fun wifiOn(): Boolean?
     fun hasState(): Boolean
     fun writeState(): Boolean

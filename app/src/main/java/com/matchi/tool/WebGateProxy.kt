@@ -78,7 +78,6 @@ class WebGateProxy(
     private var sweeper: Thread? = null
     @Volatile private var running = false
     private val perIp = ConcurrentHashMap<String, Int>()
-    /** Test hook: the time one request may take to arrive. */
     @Volatile internal var requestReadMs = REQUEST_READ_MS
 
     private fun token(): String { val b = ByteArray(32); rng.nextBytes(b); return b.joinToString("") { "%02x".format(it) } }
@@ -133,7 +132,6 @@ class WebGateProxy(
     private fun release(ip: String) { perIp.computeIfPresent(ip) { _, v -> if (v <= 1) null else v - 1 } }
     private fun closeQuietly(c: Socket) { try { c.close() } catch (e: Exception) { Quiet.note("WebGateProxy.closeClient", e) } }
 
-    /** Test helper: connections currently counted against [ip]. */
     internal fun openFrom(ip: String): Int = perIp[ip] ?: 0
 
     fun stop() {
@@ -393,7 +391,7 @@ class WebGateProxy(
             val i = l.indexOf(':'); if (i <= 0) continue
             rh.add(l.substring(0, i).trim() to l.substring(i + 1).trim())
         }
-        // The target's cookies stay here. The browser never gets them.
+        // Target cookies never reach the browser.
         for ((k, v) in rh) if (k.equals("set-cookie", true)) {
             val pair = v.substringBefore(';').trim()
             val name = pair.substringBefore('=').trim()

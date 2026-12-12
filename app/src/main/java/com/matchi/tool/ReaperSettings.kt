@@ -1,7 +1,6 @@
 package com.matchi.tool
 
 object ReaperSettings {
-    /** One group of the read-only list: a heading and plain lines. */
     data class Group(val title: String, val lines: List<String>)
 
     fun removed(): List<Group> = listOf(

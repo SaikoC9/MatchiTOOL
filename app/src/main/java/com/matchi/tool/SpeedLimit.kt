@@ -11,7 +11,6 @@ object SpeedLimit {
     private const val FIRST_OCTET = 2
     private const val LAST_OCTET = 254
 
-    /** Limits in KB/s; null means unlimited in that direction. */
     data class Limit(val down: Int?, val up: Int?) { val none: Boolean get() = down == null && up == null }
     data class Entry(val mac: String, val limit: Limit, val ip: String?)
     data class Live(
@@ -64,7 +63,7 @@ object SpeedLimit {
     fun minorOf(octet: Int): String = Integer.toHexString(MINOR_BASE + octet)
     fun burstKb(kbps: Int): Int = maxOf(20, kbps / 20)
 
-    /** step6 is for the IPv6 rules: a failure is reported (tc's own message, then MATCHI_V6) but does not fail the IPv4 limit. */
+    // An IPv6 failure is reported but keeps the IPv4 limit.
     private const val HEAD = "ERR=0\nstep() { \"\$@\" 2>&1 || { echo \"MATCHI_ERR \$*\"; ERR=1; }; }\n" +
         "step6() { \"\$@\" 2>&1 || echo \"MATCHI_V6 \$*\"; }\n"
     private const val FOOT = "if [ \"\$ERR\" = 0 ]; then echo MATCHI_OK; fi\n"
@@ -102,7 +101,6 @@ object SpeedLimit {
         return sb.toString()
     }
 
-    /** Sets (or, for a null direction, clears) one device's limits. */
     fun applyScript(ip: String, limit: Limit, mac: String? = null): String? {
         val o = octetOf(ip) ?: return null
         if (limitError(limit.down, limit.up) != null) return null
@@ -229,7 +227,6 @@ object SpeedLimit {
         return out
     }
 
-    /** Parses the output of [READ_SCRIPT]. */
     fun parseLive(out: String): Live {
         val sections = LinkedHashMap<String, MutableList<String>>()
         var cur: MutableList<String>? = null

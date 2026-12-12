@@ -2,7 +2,7 @@ package com.matchi.tool
 
 import java.io.File
 
-/** SoC temperature for the Auto fps rule. The F50 has no battery, so battery temp is not a heat sensor. */
+// The F50 has no battery: use SoC temperature.
 object Thermal {
     const val ZONE = "soc-thmzone"
     private const val ADB_CMD = "for z in /sys/class/thermal/thermal_zone*; do echo \"$(cat \$z/type) $(cat \$z/temp)\"; done 2>&1"
@@ -14,7 +14,6 @@ object Thermal {
         return if (v > 1000) v / 1000 else v
     }
 
-    /** Lines of "<zone type> <temp>". Lines that do not end in a number are ignored. */
     fun parseZones(text: String): Map<String, Double> {
         val z = HashMap<String, Double>()
         for (ln in text.lines()) {
@@ -27,10 +26,8 @@ object Thermal {
         return z
     }
 
-    /** The soc zone if present, else the hottest zone. */
     fun pick(zones: Map<String, Double>): Double? = zones[ZONE] ?: zones.values.maxOrNull()
 
-    /** Null when the zones cannot be read from the app (counts as cool in FpsPolicy). */
     fun readC(): Double? = try {
         val z = HashMap<String, Double>()
         for (d in File("/sys/class/thermal").listFiles { f -> f.name.startsWith("thermal_zone") } ?: emptyArray()) {
@@ -40,7 +37,6 @@ object Thermal {
         pick(z)
     } catch (_: Exception) { null }
 
-    /** Reads in the app first, then through the local adb shell (the same channel that starts the server). */
     fun read(dir: File): Reading {
         readC()?.let { return Reading(it, "app") }
         val r = ScreenAdb.run(dir, ADB_CMD, 4_000L)

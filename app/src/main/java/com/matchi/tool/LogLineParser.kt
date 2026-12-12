@@ -47,7 +47,6 @@ object LogLineParser {
         return Parsed("text", "", -1, -1, "INFO", "", line)
     }
 
-    /** Parse a page of lines. */
     fun parseAll(lines: List<String>): List<Parsed> = lines.map { parse(it) }
 
     fun matches(p: Parsed, minLevel: String, text: String): Boolean {

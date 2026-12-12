@@ -6,7 +6,6 @@ import org.json.JSONObject
 import java.security.SecureRandom
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Starts and stops the scrcpy server on the F50 through the localhost ADB shell. No root. */
 object ScreenVideo {
     class Started(val ok: Boolean, val scid: String, val message: String)
 
@@ -23,7 +22,6 @@ object ScreenVideo {
 
     fun running(): String? = synchronized(lock) { scid }
 
-    /** How long the last successful server start took until its socket was ready. */
     fun lastStartMs(): Long = startMs
 
     fun start(ctx: Context, bitrate: Int, maxFps: Int, maxSize: Int): Started = synchronized(lock) {
@@ -63,7 +61,6 @@ object ScreenVideo {
 
     fun probing(): Boolean = probing.get()
 
-    /** Diagnostic: starts the server, reads the stream for a few seconds, stops it, returns what was seen. */
     fun probe(ctx: Context, ms: Long): JSONObject {
         if (ScreenVideoHub.active()) return JSONObject().put("ok", false).put("error", "A screen viewer is open. Close it and try again")
         if (!probing.compareAndSet(false, true)) return JSONObject().put("ok", false).put("error", "A probe is already running")

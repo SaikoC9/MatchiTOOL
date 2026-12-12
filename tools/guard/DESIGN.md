@@ -21,7 +21,8 @@
 - `watch` budget = percent of ONE core (800 = all 8), default 80.
   - 2 rounds over: throttle = nice 19 + cgroup `cpu.shares` 2 for the plugin's tagged processes. New processes of a throttled plugin are added each round.
   - 2 calm rounds: release (nice 0, shares 1024).
-  - 6 rounds over: only with `--action freeze` (freezer group, thawed after 2 rounds) or `--action kill` (the plugin's tagged processes). Default is throttle only: it never kills a plugin daemon unless told to.
+  - Over budget for `--kill-after` seconds (default 60, at least 3 rounds): only with `--action freeze` (freezer group, thawed after 2 rounds) or `--action kill` (the plugin's tagged processes). The binary defaults to throttle only; the app passes `kill`.
+  - `--runaway PCT` (off by default): kills an untagged program above PCT of one core for `--runaway-secs` (30). System names and `--protect` names are never killed.
 - Stuck helpers: `tr du grep cat awk cut find`, owned by a plugin (tagged, or tagged ancestor within 6 steps), older than `--helper-max`, with CPU time >= 25% of age, get SIGKILL. `sleep` is not reaped (uses no CPU).
 - The first round sets the baseline only; nothing is judged on it.
 
@@ -40,6 +41,7 @@
 
 ```
 {"v":1,"ts":unix,"interval_s":30,"round":N,"scan_ms":M,"procs_seen":N,
+ "others":[{"pid","comm","cpu_pct","rss_kb"}] (top 5 non-plugin programs above 10%),
  "plugins":[{"name","cpu_pct","budget_pct","rss_kb","procs","state":"ok|throttled|frozen|killed","strikes"}],
  "actions":[{"ts","what":"throttle|release|freeze|thaw|kill|kill-helper","plugin","pid","comm","why"}]}   (last 20)
 ```

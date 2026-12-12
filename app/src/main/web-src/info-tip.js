@@ -47,7 +47,6 @@ html body button.mt-tip-btn.mt-tip-btn.mt-tip-btn.mt-tip-btn.mt-tip-btn.mt-dock{
 .mt-tip-body{box-sizing:border-box;margin:4px 0 8px!important;padding:8px 11px!important;border:1px solid rgba(255,255,255,.13)!important;border-radius:8px;background:rgba(255,255,255,.03)!important;color:var(--mut,#aab6c8)!important;font-size:12.5px!important;line-height:1.45!important}`;
     document.head.appendChild(s);
   }
-  // The button for a text element; the element is the panel.
   function attach(panel, kind) {
     addStyle();
     const k = KINDS.info, kk = 'info';

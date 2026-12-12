@@ -1,6 +1,6 @@
 # Plugin header lines
 
-For 1.4.6. Limits were read from the code (`PluginPaths.kt`, `PluginSandbox.kt`, `web-src/plugin-store-pure.js`, `assets/web/index.html`).
+Limits were read from the code (`PluginPaths.kt`, `PluginSandbox.kt`, `web-src/plugin-meta.js`, `assets/web/index.html`).
 
 ## Rules for all headers
 
@@ -18,6 +18,8 @@ For 1.4.6. Limits were read from the code (`PluginPaths.kt`, `PluginSandbox.kt`,
 | `// @matchi-author TEXT` | author | 60 chars |
 | `// @matchi-description TEXT` | tooltip | 200 chars |
 | `// @matchi-requires a, b, c` | shown as "Needs:" | max 8 words, letters/digits/`. _ -`, 24 chars each; separators space, comma, semicolon |
+
+`// @matchi-requires adb`: add it when the plugin uses `matchi.adb`. The install dialog then says it runs commands over ADB. It is information only and grants nothing.
 
 ## Cleanup and gate lines (first 400 lines)
 
@@ -44,7 +46,3 @@ Details: [`PLUGIN_SANDBOX.md`](PLUGIN_SANDBOX.md).
 ## Not a header
 
 `matchi.onUninstall(fn)` is code. A **sandboxed** plugin registers its own stop code, run on Delete and stop only (not Turn off and stop). No header needed. See [`PLUGIN_STOP.md`](PLUGIN_STOP.md) ("The stop hook").
-
-## Examples
-
-[`examples/Stop_Example.js`](examples/Stop_Example.js) (stop lines), [`examples/No_Headers_Example.js`](examples/No_Headers_Example.js) (found by the sweep), [`examples/Sandbox_Uptime.js`](examples/Sandbox_Uptime.js) (`@matchi-needs`), [`examples/Sandbox_Hook_Example.js`](examples/Sandbox_Hook_Example.js) (hook).

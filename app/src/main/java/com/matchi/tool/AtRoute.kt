@@ -21,7 +21,6 @@ object AtRoute {
     fun decode(raw: String): String {
         val body = raw.substringAfter("Parcel(", raw)
         val word = Regex("""\b[0-9a-fA-F]{8}\b""")
-        // first 2 words are the reply header
         val words = word.findAll(body).map { it.value }.toList().drop(2)
         val sb = StringBuilder()
         for (w in words) {

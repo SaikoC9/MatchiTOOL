@@ -1,6 +1,6 @@
 # Security
 
-For 1.5.0. Full notes: [`docs/SECURITY_DETAILS.md`](docs/SECURITY_DETAILS.md).
+Full notes: [`docs/SECURITY_DETAILS.md`](docs/SECURITY_DETAILS.md).
 
 MatchiTOOL is a root client, not a rooting tool. It calls the device's `su`. Magisk, KernelSU or APatch must grant root. UID 0 is the real check.
 
@@ -34,7 +34,7 @@ The console (port 2334) is for a trusted hotspot or USB-tether network and apps 
 ## Root shell
 
 - Commands go to `sh` over a separate file descriptor, not a `su -c` string. Each has a timeout and bounded output.
-- At most 3 shells at once; jobs over 30 s use at most 2.
+- At most 4 shells at once; jobs over 30 s use at most 3.
 - `shellDanger` catches accidents. It can be bypassed. The real protection is sign-in and the root gate.
 - Boot scripts run only from root-owned files and folders, no symlinks. The host never edits `boot.sh`.
 
@@ -50,8 +50,8 @@ The console (port 2334) is for a trusted hotspot or USB-tether network and apps 
 
 ## Updates and binaries
 
-- The updater accepts only this package, same signing key, and shows the SHA-256 before the root install.
-- `sendat`, `curl`, `jq`, `zreq`, `matchi-sampler`, `matchi-doctor` run as root. Hashes are pinned in `NOTICE.md`. Sources: `docs/BINARIES.md`.
+- The updater accepts only this package, same signing key, and shows the SHA-256 before install. Install goes through the Hook, root, ADB or the system installer.
+- `sendat`, `curl`, `jq`, `iperf3`, `zreq`, `socat`, `matchi-guard`, `matchi-sampler`, `matchi-doctor` run as root. Hashes are pinned in `NOTICE.md`. Sources: `docs/BINARIES.md`.
 
 ## Other
 

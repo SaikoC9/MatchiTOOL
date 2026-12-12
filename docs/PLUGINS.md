@@ -1,6 +1,6 @@
 # Plugins
 
-How to write, install and remove plugins. For 1.4.6.
+How to write, install and remove plugins.
 
 A plugin is one `.js` file. By default it runs in the console page with your session and can do anything the page can, including root commands. **Read a plugin before you switch it on.**
 
@@ -18,18 +18,33 @@ Optional header lines at the top:
 matchi.toast('Hello from my plugin');
 ```
 
-The list shows name, version and author. The install dialog shows what the plugin asks for (root or user shell, bundled tools such as `curl`, `jq`, `sendat`, `zreq`). This is a text search; it cannot see commands built at run time.
+The list shows name, version and author. The install dialog shows what the plugin asks for (root, ADB or user shell, bundled tools such as `curl`, `jq`, `sendat`, `sha256`, `zreq`). This is a text search; it cannot see commands built at run time.
 
 All header lines and limits: [`PLUGIN_HEADERS.md`](PLUGIN_HEADERS.md).
 
 ## API (`window.matchi`)
 
 - UI: `toast`, `modal`, `menu`, `copy`, `panel`, `switch`, `loading`, `form`
-- Shell: `root(cmd)` (root), `user(cmd)` (app user), `hasRoot`, `sh` (curl wrapper, background jobs, paths)
+- Shell: `root(cmd)` (root), `adb(cmd, timeout)` (ADB shell user), `user(cmd)` (app user), `hasRoot`, `sh` (curl wrapper, background jobs, paths)
 - `router.get`, `router.set`: router API at `/api/zte`
+- `status(el, on)`: mark a menu button running, not running or unknown (`true`, `false`, `null`)
+- `gate.open(name)`: open a gated plugin web page ([`PLUGIN_GATE.md`](PLUGIN_GATE.md))
 - Helpers: `escapeHtml`, `formatBytes`, `wait`, `debounce`, `interval`, `base64`
 
-Routes `/api/shell` (root) and `/api/user_shell` (app user) return `{success, content}`. Source: `web-src/plugin-host-api.js`.
+### `matchi.adb`
+
+```js
+// @matchi-requires adb
+
+const r = await matchi.adb('id', 8000);  // {success, content, ready}
+```
+
+- Runs over the app's own ADB link as the shell user (uid 2000). It can do more than the app user, such as stop apps and read logs, but it is not root.
+- ADB must be on and allowed once on the phone. If not, `ready` is `false`.
+- Timeout in milliseconds: default 8000, max 30000.
+- Trusted plugins only. Sandboxed plugins do not get it.
+
+Routes `/api/shell` (root), `/api/adb_shell` (ADB) and `/api/user_shell` (app user) return `{success, content}`. Source: `web-src/plugin-host-api.js`.
 
 Old names still work: `runShellWithRoot`, `createToast`, `createModal`, `showModal`, `.actions-buttons`. Plugins for other tools may need changes if they use their own helpers, upload routes or paths. The bundled `sendat` must match the CPU architecture.
 
@@ -98,4 +113,4 @@ MatchiTOOL then puts a login gate in front, so the page's own cookie never reach
 
 ## Reference
 
-[`PLUGIN_HEADERS.md`](PLUGIN_HEADERS.md) | [`PLUGIN_STOP.md`](PLUGIN_STOP.md) | [`PLUGIN_SANDBOX.md`](PLUGIN_SANDBOX.md) | [`PLUGIN_RULES.md`](PLUGIN_RULES.md) | [`PLUGIN_GATE.md`](PLUGIN_GATE.md) | [`examples/`](examples/)
+[`PLUGIN_HEADERS.md`](PLUGIN_HEADERS.md) | [`PLUGIN_STOP.md`](PLUGIN_STOP.md) | [`PLUGIN_SANDBOX.md`](PLUGIN_SANDBOX.md) | [`PLUGIN_RULES.md`](PLUGIN_RULES.md) | [`PLUGIN_GATE.md`](PLUGIN_GATE.md)

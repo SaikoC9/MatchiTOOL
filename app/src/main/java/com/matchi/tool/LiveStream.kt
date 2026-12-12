@@ -127,7 +127,6 @@ class LiveStream internal constructor(
 
     internal fun attach(sampler: LiveSampler) { unlisten = sampler.listen { snap -> onSnapshot(snap) } }
 
-    /** Runs on the sampler's thread: short, never blocks. */
     private fun onSnapshot(snap: LiveSnapshot) = push(snap)
 
     private fun push(snap: LiveSnapshot) {

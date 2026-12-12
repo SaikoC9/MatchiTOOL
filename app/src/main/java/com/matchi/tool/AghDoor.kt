@@ -55,7 +55,6 @@ object AghDoor {
         try { RootShell.run(ctx, closeScript(ip), 10_000) } catch (e: Exception) { Quiet.note("AghDoor.close", e) }
     }
 
-    /** Closes every door whose session is gone or whose time is up. */
     fun sweep(ctx: Context) {
         val now = System.currentTimeMillis()
         val dead = synchronized(doors) { doors.values.filter { now > it.until || !Sessions.validate(ctx, it.token, touch = false) }.map { it.ip } }

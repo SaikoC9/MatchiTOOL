@@ -34,7 +34,6 @@ object WifiAutoStatus {
             wifiOn -> TETHER_WIFI_ON
             else -> TETHER_WIFI_WAS_OFF
         }
-        // IDLE
         if (!holdsState) return WATCHING
         return if (sinceBootMs < WifiAutoRules.BOOT_WAIT_MS) WAITING_BOOT else TETHER_GONE
     }

@@ -12,7 +12,6 @@ import java.io.InputStream
 
 internal enum class Method { GET, POST, PUT, DELETE, HEAD, OPTIONS, OTHER }
 
-/** HTTP status numbers the routes use. */
 internal object St {
     const val OK = 200; const val NO_CONTENT = 204; const val BAD_REQUEST = 400; const val UNAUTHORIZED = 401; const val FORBIDDEN = 403
     const val NOT_FOUND = 404; const val CONFLICT = 409; const val TOO_MANY = 429; const val INTERNAL_ERROR = 500

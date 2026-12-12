@@ -208,7 +208,7 @@ class WebServer(internal val ctx: Context) {
     }
 
     internal fun dispatch(s: Req, uri: String): Reply =
-        routeDevice(s, uri) ?: routeAuth(s, uri) ?: routeLogs(s, uri) ?: routeRoot(s, uri) ?: routeUpdate(s, uri)
+        routeDevice(s, uri) ?: routeAuth(s, uri) ?: routeLogs(s, uri) ?: routeRoot(s, uri) ?: routeAdb(s, uri) ?: routeUpdate(s, uri)
             ?: routeRouter(s, uri) ?: routeWifiAuto(s, uri) ?: routeLimit(s, uri) ?: routeProbe(s, uri) ?: routePlugins(s, uri) ?: routeAgh(s, uri) ?: routeSamba(s, uri) ?: routeGate(s, uri) ?: routeReaper(s, uri)
             ?: json(St.NOT_FOUND, JSONObject().put("error", "not found"))
 }

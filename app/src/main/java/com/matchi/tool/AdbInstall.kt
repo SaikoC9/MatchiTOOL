@@ -53,7 +53,7 @@ object AdbInstall {
         }
     }
 
-    /** Runs one command over the localhost ADB connection. Best-effort: short timeout, never waits on an unauthorized key prompt. */
+    // Short timeout; never waits for an ADB key prompt.
     fun shell(dir: File, cmd: String, timeoutMs: Long = 8_000): Result {
         if (!LocalPort.isOpen(HOST, PORT, CONNECT_MS)) return Result(false, "ADB not listening on $PORT")
         val job = pool.submit<Result> {

@@ -49,8 +49,13 @@ internal fun WebServer.routeSamba(s: Req, uri: String): Reply? = when {
         if (req.has("ro") && req.opt("ro") !is Boolean) throw IllegalArgumentException("ro must be true or false")
         val on = req.getBoolean("on")
         val ro = if (req.has("ro")) req.getBoolean("ro") else Prefs.sambaRo(ctx)
+        // Shares stay off: only remember the Read-only choice, no root command.
+        if (!on && !Prefs.sambaOn(ctx)) {
+            Prefs.setSambaRo(ctx, ro)
+            return@run json(St.OK, sambaStatus().put("ok", true).put("error", JSONObject.NULL))
+        }
         auditShell(s.remoteIpAddress ?: "?", "samba " + (if (on) "on" else "off") + (if (ro) " ro" else " rw"), "samba-set")
-        // the saved setting changes inside the same lock, so a background re-apply never sees the half-done state
+        // Save inside the lock so re-apply never sees half a change.
         val r = SmbConf.locked {
             SambaShares.set(on, ro, Prefs.hookOn(ctx)) { RootShell.run(ctx, it, 60_000L) }.also {
                 if (it.ok) {

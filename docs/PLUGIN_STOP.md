@@ -1,6 +1,6 @@
 # Stopping what a plugin started
 
-For 1.4.6. Deleting a plugin removes its file and data. It does **not** stop a process, remove a firewall rule or take out a boot-script line the plugin created, because MatchiTOOL cannot know about them.
+Deleting a plugin removes its file and data. It does **not** stop a process, remove a firewall rule or take out a boot-script line the plugin created, because MatchiTOOL cannot know about them.
 
 Three mechanisms handle that:
 
@@ -45,10 +45,6 @@ If another installed plugin declares the same command or boot file, the dialog w
 ## Replacing a plugin
 
 Installing a file under the **same name** never runs the stop. Only Delete does.
-
-## Example
-
-`docs/examples/Stop_Example.js` starts a background job and a boot entry and declares how to stop both.
 
 ## Process sweep (plugins without headers)
 
@@ -103,8 +99,6 @@ A process whose command line contains a path another installed plugin also uses 
 - **Boot lines, firewall rules, files:** the sweep ends processes only. Chains and `boot.d` scripts are handled by the undo (below). Anything else (a `boot.sh` line, a rule in a system chain, an eBPF pin, a property) needs `@matchi-uninstall` and `@matchi-boot`.
 - **Uninterruptible sleep** may not end at once; the second scan lists it and the plugin is kept.
 
-Example: `docs/examples/No_Headers_Example.js`.
-
 ## Stop hook (sandboxed plugins only)
 
 ```js
@@ -121,8 +115,6 @@ matchi.onUninstall(async () => {
 - **Delete without stopping** never runs the hook. A **disabled** plugin has no hook; the sweep still applies.
 - The outcome is logged (`plugin-hook`) but never used to decide success.
 - A hanging hook keeps running in its frame until page reload; the plugin is kept.
-
-Example: `docs/examples/Sandbox_Hook_Example.js`.
 
 ## Undo of firewall chains and boot scripts
 

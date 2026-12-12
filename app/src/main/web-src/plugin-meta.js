@@ -2,14 +2,15 @@ function plugHash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeA
 const plugClean=(v,n)=>String(v==null?'':v).replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,n);
 function plugScan(code){
   const s=String(code),uniq=(a)=>[...new Set(a)];
-  const hasRoot=/matchi\.root|matchi\.sh\b|runShellWithRoot|\/api\/shell\b/.test(s),hasUser=/matchi\.user|runShellWithUser|\/api\/user_shell\b/.test(s);
+  const direct=/matchi\.root|matchi\.sh\b|runShellWithRoot|\/api\/shell\b/.test(s),callsAdb=/matchi\.adb\b|runShellViaAdb|\/api\/adb_shell\b/.test(s);
+  const adb=callsAdb||plugMeta(s).requires.includes('adb'),hasRoot=direct||callsAdb,hasUser=/matchi\.user|runShellWithUser|\/api\/user_shell\b/.test(s);
   const tools=['curl','jq','sendat','sha256','zreq'].filter(t=>new RegExp('(^|[^A-Za-z0-9_-])'+t+'([^A-Za-z0-9_]|$)').test(s));
   const riskyRx=[['deletes files (rm -r)',/\brm\s+-[a-zA-Z]*[rR]/],['raw disk access (dd / block devices)',/\bdd\s+if=|\/dev\/block\//],['mounts or remounts',/\bmount\b/],['changes system properties',/\bsetprop\b/],['reboots',/\breboot\b|\bsvc\s+power\b/],['uninstalls or disables apps',/\bpm\s+(?:uninstall|disable)/],['writes the boot script',/matchitool\/boot\.sh/],['pipes a download into a shell',/(?:curl|wget)\b[^\n]*\|\s*(?:sh|bash)\b/],['formats storage',/\bmkfs\b/],['builds code at run time (eval / new Function)',/\beval\s*\(|new\s+Function\s*\(/]];
   const risky=riskyRx.filter(([,rx])=>rx.test(s)).map(([l])=>l);
   const endpoints=uniq((s.match(/\/api\/[A-Za-z0-9_./-]+/g)||[]).map(x=>x.replace(/[./-]+$/,''))).slice(0,12);
   const hosts=uniq([...s.matchAll(/https?:\/\/([A-Za-z0-9.-]+)/g)].map(m=>m[1].toLowerCase())).slice(0,8);
   const token=/matchi_token|\bTOKEN\b|x-token/.test(s),net=/\b(?:fetch|XMLHttpRequest|sendBeacon|WebSocket|EventSource|importScripts)\b/.test(s);
-  return {root:hasRoot,user:hasUser,tools,risky,endpoints,hosts,token,net};
+  return {root:hasRoot,direct,adb,user:hasUser,tools,risky,endpoints,hosts,token,net};
 }
 const STOP_WS='[ \\t\\n\\x0B\\f\\r]',STOP_NWS='[^ \\t\\n\\x0B\\f\\r]',STOP_DOT='[^\\n\\r\\u0085\\u2028\\u2029]';
 const STOP_UNINSTALL_RX=new RegExp('^'+STOP_WS+'*//'+STOP_WS+'*@matchi-uninstall'+STOP_WS+'+('+STOP_NWS+STOP_DOT+'*?)'+STOP_WS+'*$');
@@ -20,7 +21,7 @@ const stopCmdOk=c=>c.length>0&&c.length<=STOP_MAX_LEN&&!/[\u0000-\u001f\u007f]/.
 const stopBootOk=p=>p.length<=STOP_BOOT_PATH_MAX&&/^\/[A-Za-z0-9._\/-]+$/.test(p)&&p.split('/').slice(1).every(x=>x!==''&&x!=='.'&&x!=='..');
 function plugStopDecls(code){
   const commands=[],boot=[];let check=null;
-  /* Kotlin's lineSequence splits on \n, \r\n and \r only. */
+  // Match Kotlin lineSequence line breaks.
   for(let line of String(code).split(/\r\n|\n|\r/).slice(0,400)){
     line=line.replace(/[\u0085\u2028\u2029]$/,'');
     let m=STOP_UNINSTALL_RX.exec(line);
@@ -46,7 +47,9 @@ function plugMeta(code){
 function plugSummary(name,scan,replaces,stop){
   const L=[];
   L.push(String(name));
-  L.push('It '+(scan.root?'runs commands as ROOT':scan.user?'runs commands as the app user':'does not appear to run shell commands')+(scan.root&&scan.user?' and as the app user':'')+'.');
+  const how=[scan.direct&&'as ROOT',scan.user&&'as the app user',scan.adb&&'over ADB as the shell user'].filter(Boolean);
+  L.push('It '+(how.length?'runs commands '+how.join(' and '):'does not appear to run shell commands')+'.');
+  if(scan.adb)L.push('ADB is stronger than the app user: it can stop apps and read system logs.');
   if(scan.tools.length)L.push('Tools it names: '+scan.tools.join(', ')+'.');
   if(scan.risky.length)L.push('Careful: it '+scan.risky.join('; ')+'.');
   if(scan.endpoints.length)L.push('MatchiTOOL routes it calls: '+scan.endpoints.join(', ')+'.');

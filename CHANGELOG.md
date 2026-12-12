@@ -1,4 +1,28 @@
+# MatchiTOOL 1.5.2
+
+- Fixed: the plugin undo test could delete system commands when run as root.
+- Fixed: `index.html` was out of date with `web-src/`.
+- Removed: the "getting warm" and "overheating" banners in Live status. The red dangerous-temperature banner stays.
+- Changed: Live refresh stays at 1 s when the phone is warm or hot. Balanced and Eco still slow down.
+- Fixed: USB controls stayed stale after you turned ADB on or off. They refresh when opened and again after each change.
+- Fixed: Network Diagnostics showed Limited when 1.1.1.1 ignored ping. It now tries several ping targets and a web check, and shows Online if the web works.
+- Added: ADB link for no-root use. `GET /api/adb/status` shows its state. `POST /api/adb_shell {cmd, timeout}` runs a command as the shell user (default 8 s, max 30 s), with the same checks as `/api/shell`.
+- Added: `matchi.adb(cmd, timeout)` for trusted plugins. Counts as root capability. Not in the sandbox.
+- Changed: without root, shell calls try ADB first, then the app user.
+- Changed: Clean memory, Network Diagnostics and USB tethering switches work over ADB. They ask you to turn on ADB if it is off.
+- Changed: Release cached memory is greyed out over ADB (needs root).
+- Added: Terminal modes: Root, ADB shell, App user.
+- Added: Diagnostics and report export include logcat over ADB.
+- Fixed: without root, Live status tiles (CPU, memory, load, uptime, temperature) were empty in Eco mode or over HTTP.
+- Added: Advanced disables the ZTE FOTA packages while on, and restores them when off. It asks for confirmation first.
+- Changed: the Access dialog has one table of what each switch does and its risk.
+- Fixed: the Read-only choice is now saved on the device when Shares is off.
+- Fixed: uninstall wipe removes MatchiTOOL blocks from `smb.conf` and `samba.sh`, their backups, empty share folders and `/data/local/tmp/matchi_scrdbg`.
+- Changed: the plugin install dialog says when a plugin runs commands over ADB.
+- Docs: `matchi.adb` and the `adb` header value.
+
 # MatchiTOOL 1.5.1
+
 - Fixed: a plugin upload is written to a temp file and renamed, so a crash cannot leave a half-written plugin. Stale `.tmp` files are removed at start.
 - Changed: the HTTPS certificate lists the hotspot IP (SAN), so a browser can trust it. The old certificate is replaced once; trust the new one again.
 - Fixed: the Samba share follows the guest setting of the global section and the stock share only; other shares are ignored.
@@ -45,8 +69,8 @@
 - Fixed: Shares dialog shows "Internal storage", "External storage" and "SD card" instead of the Chinese folder names. Display only; folders unchanged.
 - Fixed: Advanced toggle's listener now tracked by PID file, not `pgrep` (fixed stuck ghost process blocking re-enable).
 - Fixed: `SaikoConnect` opens a fresh `CIFSContext` per trigger instead of reusing jcifs's pooled connection.
-- Added: "Advanced" home card (`root-advanced.js`) — one-click on/off switch for `SaikoRoot`.
-- Added: `SaikoRoot` — fallback root channel for stock F50 firmware via `smb.conf` root preexec. See `docs/SMBD_ROOT.md`.
+- Added: "Advanced" home card (`root-advanced.js`) - one-click on/off switch for `SaikoRoot`.
+- Added: `SaikoRoot` - fallback root channel for stock F50 firmware via `smb.conf` root preexec. See `docs/SMBD_ROOT.md`.
 
 # MatchiTOOL 1.5.0
 
@@ -166,5 +190,3 @@
 
 - 1.0.1: product name and archive names standardised as MatchiTOOL.
 - 1.0.0: forked the Android host. UFI `socat` bridge replaced by an optional direct `su -c sh` backend.
-
-Full per-version notes: [`docs/history/CHANGELOG_DETAIL.md`](docs/history/CHANGELOG_DETAIL.md).

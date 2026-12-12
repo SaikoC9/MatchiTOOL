@@ -10,7 +10,6 @@
   const GOV_RX = /^[a-z][a-z0-9_]{1,23}$/;
   const num = (s) => (/^\d+$/.test(String(s).trim()) ? Number(s) : 0);
 
-  // "0-3,6" or "0 1 2 3" -> [0,1,2,3,6]
   function cpuList(s) {
     const out = new Set();
     for (const part of String(s || '').split(/[\s,]+/)) {

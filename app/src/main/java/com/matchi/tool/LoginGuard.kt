@@ -36,7 +36,6 @@ class LoginGuard(private val clock: () -> Long = { System.currentTimeMillis() })
         if (loopback) { if (loopInFlight > 0) loopInFlight-- } else if (attemptsInFlight > 0) attemptsInFlight--
     }
 
-    /** Record a wrong password. */
     fun failed(ip: String, loopback: Boolean) = synchronized(this) {
         val now = clock()
         if (loopback) {

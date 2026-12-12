@@ -43,7 +43,6 @@ object LanPending {
         return Seen(s("lan_ipaddr"), s("lan_netmask"), on, s("dhcpStart"), s("dhcpEnd"), lease)
     }
 
-    /** Does the router report exactly the wanted values? */
     fun matches(want: Snap, seen: Seen): Boolean =
         seen.dhcpOn && seen.ip == want.ip && seen.mask == want.mask && seen.start == want.start && seen.end == want.end && seen.lease == want.lease
 

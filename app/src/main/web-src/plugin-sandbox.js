@@ -227,7 +227,6 @@ function sbxMount(p){
   if(box){const b=document.createElement('button');b.type='button';b.textContent=title;b.dataset.sbx=name;b.onclick=()=>showModal('#'+modalId);box.appendChild(b)}
   return entry;
 }
-/* Delete: forget what a sandboxed plugin saved. */
 function sbxPurge(name){try{sbxStore(sbxStorage(),name).purge()}catch(_){}}
 function sbxSandboxMsg(p){
   const d=Array.isArray(p.declared)?p.declared:[],bad=Array.isArray(p.sbxProblems)?p.sbxProblems:[];

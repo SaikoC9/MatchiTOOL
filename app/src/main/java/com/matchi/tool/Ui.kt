@@ -77,7 +77,6 @@ object Ui {
         d.show()
     }
 
-    /** Adds a touch ripple on top of any rounded background. */
     fun withRipple(c: Context, content: Drawable, radiusDp: Float): Drawable =
         RippleDrawable(ColorStateList.valueOf(0x28FFFFFF), content, rounded(c, Color.WHITE, 0, radiusDp))
 
@@ -96,7 +95,6 @@ object Ui {
         layoutParams = LinearLayout.LayoutParams(dp(c, sizeDp), dp(c, sizeDp))
     }
 
-    /** Rounded square holding an icon (used for row leading icons). */
     fun iconTile(c: Context, res: Int, tint: Int, fill: Int, sizeDp: Int = 40): FrameLayout = FrameLayout(c).apply {
         background = rounded(c, fill, 0, 12f)
         addView(icon(c, res, tint, sizeDp / 2 + 2).also {
@@ -178,7 +176,6 @@ class PillSwitch(c: Context) : View(c) {
     }
 }
 
-/** "● Host running" style status pill. */
 class StatusPill(c: Context) : LinearLayout(c) {
     private val dot = View(c)
     private val txt = Ui.label(c, "", 12f, Ui.ok, true)

@@ -1,6 +1,6 @@
 # Limit speed
 
-Status: host side written. The web page is not built. Verified on a F50.
+Status: built (Network > Devices > **Limit**). Verified on a F50.
 
 Caps download and upload for one device on the hotspot or USB tether, on the phone with root, using `tc`. The F50 firmware has no per-device limit, so no router call exists.
 
@@ -76,10 +76,12 @@ While a limit is saved, a loop checks every 30 s with one short root read and re
 
 The address comes from the phone's neighbour table, not the request. A set call reads the result back and removes the rule if it does not match.
 
+## IPv6
+
+Limited too, matched on MAC (global addresses rotate): priority 1300+O, `protocol ipv6`. Download: destination MAC at offset -14 on `br0` egress as three `match u16` (-14, -12, -10). Upload: source MAC at -8 / -4 on `wlan0` / `usb0` ingress.
+  Why three `u16`: this `tc` (iproute2 171113) refuses `match u32` at a non-multiple-of-4 offset. The first version used `u32 ... at -14`, silently refused, so IPv6 traffic was unlimited and IPv6 speed tests ran several Mbit/s over the cap. Now a refusal is reported (MATCHI_V6 plus tc's message), rules are read back, and a limit counts as active only when they are present. If the kernel still refuses, the set call removes the limit and says why.
 ## Not covered
 
-- **IPv6** is limited too, matched on MAC (global addresses rotate): priority 1300+O, `protocol ipv6`. Download: destination MAC at offset -14 on `br0` egress as three `match u16` (-14, -12, -10). Upload: source MAC at -8 / -4 on `wlan0` / `usb0` ingress.
-  Why three `u16`: this `tc` (iproute2 171113) refuses `match u32` at a non-multiple-of-4 offset. The first version used `u32 ... at -14`, silently refused, so IPv6 traffic was unlimited and IPv6 speed tests ran several Mbit/s over the cap. Now a refusal is reported (MATCHI_V6 plus tc's message), rules are read back, and a limit counts as active only when they are present. If the kernel still refuses, the set call removes the limit and says why.
 - **Device that changes IP:** the limit follows after the next refresh.
 - **Other firmware:** interfaces or kernel (`ifb`) may differ. Check `tc` and interfaces first.
 - **The console device:** limiting it slows the console. The dialog warns.

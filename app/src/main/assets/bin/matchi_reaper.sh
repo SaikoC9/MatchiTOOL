@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# MATCHI_REAPER_VERSION=12
+# MATCHI_REAPER_VERSION=13
 
 R=${MR_ROOT:-}
 PROC=${MR_PROC:-/proc}
@@ -11,7 +11,7 @@ LOGF=/data/local/matchitool-uninstall.log
 LOGD=/data/adb/service.d/matchi_logd.sh
 STUB=/data/adb/service.d/matchi_reaper.sh
 SCRCPY="/data/local/tmp/scrcpy-server.jar /data/local/tmp/scrcpy-server.pid /data/local/tmp/scrcpy-server.log"
-LEGACY="/data/local/tmp/matchi_jobs /data/local/tmp/matchi_memory_clean /data/local/tmp/mt_isms.sh /data/local/tmp/matchi_update.log /data/local/tmp/.matchi_out_prev.apk"
+LEGACY="/data/local/tmp/matchi_jobs /data/local/tmp/matchi_memory_clean /data/local/tmp/mt_isms.sh /data/local/tmp/matchi_update.log /data/local/tmp/.matchi_out_prev.apk /data/local/tmp/matchi_scrdbg"
 BYPASS="/data/local/matchi_ttl /data/local/matchi_dpi /data/local/matchi_lock /data/local/matchi_boot"
 PLUGDIRS="/data/local/adguardhome /data/local/matchi_owrt"
 OWRT=/data/local/matchi_owrt
@@ -21,6 +21,10 @@ OW_LINKS="owrt-lan owrt-wan"
 OW_ADDR=192.168.88.2/24
 OW_NET=192.168.66.0/24
 OW_PLO=5000; OW_PHI=5002
+SMB_FILES="/data/samba/etc/smb.conf /data/samba/samba.sh"
+SMB_LOOP=/data/adb/service.d/matchi_samba.sh
+SHARE=/data/SAMBA_SHARE
+SHARE_SUBS="Internal External SDCard"
 PORT=2334
 IFP="br ap swlan usb rndis ecm"
 AGH=AGH_UI
@@ -72,7 +76,7 @@ gone_once() {
   return 0
 }
 
-# Three agreeing looks, CONFIRM_S apart.
+# Must be gone 3 times in a row.
 confirmed_gone() {
   i=0
   while [ "$i" -lt 3 ]; do
@@ -471,7 +475,72 @@ step_files() {
   return 0
 }
 
+# Remove our blocks. Change nothing if markers are unbalanced.
+strip_blocks() {   # in out
+  skip=
+  while IFS= read -r line || [ -n "$line" ]; do
+    t=${line#"${line%%[![:space:]]*}"}; t=${t%"${t##*[![:space:]]}"}
+    case $t in
+      "# MatchiTOOL begin"|"# MatchiTOOL bootstrap begin") [ -z "$skip" ] || return 1; skip=${t% begin};;
+      "# MatchiTOOL end"|"# MatchiTOOL bootstrap end") [ "$skip" = "${t% end}" ] || return 1; skip=;;
+      *) [ -n "$skip" ] || printf '%s\n' "$line";;
+    esac
+  done < "$1" > "$2" || return 1
+  [ -z "$skip" ]
+}
+has_block() { [ -f "$1" ] && grep -qE '^[[:space:]]*# MatchiTOOL (bootstrap )?(begin|end)' "$1" 2>/dev/null; }
+locked_file() { case $(lsattr "$1" 2>/dev/null | cut -d' ' -f1) in *i*) return 0;; esac; return 1; }
+clean_conf() {   # edits in place, so owner, mode and SELinux label stay
+  f=$R$1
+  [ -L "$f" ] && return 1
+  if has_block "$f"; then
+    tmp=$R$RD/smb.tmp
+    strip_blocks "$f" "$tmp" || return 1
+    relock=
+    if locked_file "$f"; then
+      # Our own lock: do not lock again.
+      grep -q '# MatchiTOOL bootstrap begin' "$f" || relock=1
+      chattr -i "$f" 2>/dev/null
+    fi
+    cat "$tmp" > "$f" 2>/dev/null; rc=$?
+    [ -z "$relock" ] || chattr +i "$f" 2>/dev/null
+    [ "$rc" -eq 0 ] && cmp -s "$tmp" "$f" || return 1   # keep the backups
+    rm -f "$tmp"
+    SMB_CHANGED=1
+  fi
+  rm -f "$f.matchi.bak" "$f.matchi.prev" "$f.matchi.meta" "$f.matchi.tmp" 2>/dev/null
+}
+share_mounted() {
+  [ -r "$PROC/mounts" ] || return 1
+  while read -r dev mp rest; do [ "$mp" = "$R$SHARE/$1" ] && return 0; done < "$PROC/mounts"
+  return 1
+}
+step_samba() {
+  rm -f "$R$SMB_LOOP" "$R$SMB_LOOP.tmp" 2>/dev/null
+  # Bind mounts of user storage: unmount, rmdir only. Never rm -r.
+  for s in $SHARE_SUBS; do
+    share_mounted "$s" && { umount "$R$SHARE/$s" 2>/dev/null || umount -l "$R$SHARE/$s" 2>/dev/null; }
+    rmdir "$R$SHARE/$s" 2>/dev/null
+  done
+  rmdir "$R$SHARE" 2>/dev/null
+  SMB_CHANGED=
+  for c in $SMB_FILES; do clean_conf "$c"; done
+  if [ -n "$SMB_CHANGED" ] && [ -z "$R" ]; then
+    if have smbcontrol; then smbcontrol smbd reload-config >/dev/null 2>&1; else kill -HUP $(pidof smbd) 2>/dev/null; fi
+  fi
+  return 0
+}
+samba_left() {
+  for c in $SMB_FILES; do
+    has_block "$R$c" && echo "samba-block"
+    for x in bak prev meta tmp; do [ -e "$R$c.matchi.$x" ] && echo "samba-backup"; done
+  done
+  for s in $SHARE_SUBS; do share_mounted "$s" && echo "samba-mount"; done
+  [ -e "$R$SMB_LOOP" ] && echo "samba-loop"
+}
+
 leftover() {
+  samba_left
   [ -n "$(find_ours)" ] && echo "process"
   for tool in iptables ip6tables; do
     have "$tool" || continue
@@ -532,6 +601,7 @@ run_wipe() {
   stage actions; run_actions
   gone_once || return 2
   stage files; step_files
+  stage samba; step_samba
   stage kill_all2; kill_all
   orphan_rm
   stage leftover; left=$(leftover | sort -u | tr '\n' ' ')

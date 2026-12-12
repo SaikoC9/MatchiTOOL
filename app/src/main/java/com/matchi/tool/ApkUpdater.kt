@@ -371,7 +371,6 @@ object ApkUpdater {
         }
     } catch (_: Exception) { false }
 
-    /** Certificates the package is signed with right now. */
     @Suppress("DEPRECATION")
     private fun currentSigners(p: PackageInfo): Set<String> =
         if (Build.VERSION.SDK_INT >= 28) p.signingInfo?.apkContentsSigners?.map { sha256(it.toByteArray()) }?.toSet() ?: emptySet()
@@ -506,7 +505,6 @@ object ApkUpdater {
         }
     }
 
-    /** Result text of the last root install (empty if none). */
     fun lastLog(ctx: Context): String {
         val r = RootShell.run(ctx, "tail -c 1500 $LOG 2>/dev/null", 10_000)
         return if (RootShell.matchiUserMode(r)) SambaHook.lastResult(ctx.filesDir).ifEmpty { InstallPending.message } else r.content

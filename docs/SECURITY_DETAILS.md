@@ -1,6 +1,6 @@
 # Security details
 
-Full notes. Short version: [`SECURITY.md`](../SECURITY.md). For 1.5.0. History: [`CHANGELOG.md`](../CHANGELOG.md).
+Full notes. Short version: [`SECURITY.md`](../SECURITY.md). History: [`CHANGELOG.md`](../CHANGELOG.md).
 
 ## What MatchiTOOL is
 
@@ -55,12 +55,12 @@ A plugin with its own local page declares it with `// @matchi-gate`; MatchiTOOL 
 - **Ports:** nothing listens until first Open. Gate ports come from 3100-3199. The plugin port must be 1024-65535, not 2334 or a gate port. Max 4 gates; a gate nobody is logged in to is stopped to make room.
 - **Cookies:** only a session-only `matchi_gate_PORT` cookie (one name per gate; browsers share cookies across ports). The page's own cookie stays on the device.
 - **Page login ends:** console sign-out, session expiry, password change, host start, idle time (`idle`, default 1 h), and, if `tabclose` is on, closing the tab's last page. Deleting or switching off the plugin stops its gate.
-- **Limits:** plain HTTP even if the console is HTTPS. The page's brute-force limit becomes global (all requests from `127.0.0.1`). WebSockets and `Upgrade`: `501`. Bodies over 2 MB: `413`. Responses capped at 24 MB. Sandboxed plugins cannot use it. `/api/agh/gate` stays one more release with the built-in AdGuard declaration. Android side
+- **Limits:** plain HTTP even if the console is HTTPS. The page's brute-force limit becomes global (all requests from `127.0.0.1`). WebSockets and `Upgrade`: `501`. Bodies over 2 MB: `413`. Responses capped at 4 MB. Sandboxed plugins cannot use it. `/api/agh/gate` stays one more release with the built-in AdGuard declaration.
 
 ## Root shell
 
 - Commands go to `sh` over a separate file descriptor, not a `su -c` string; stdin is `/dev/null`.
-- Each command has a timeout, bounded output (memory and 1 MiB file cap with truncation notice) and bounded concurrency (3 shells; jobs over 30 s use at most 2). Over capacity: "capacity reached".
+- Each command has a timeout, bounded output (memory and 1 MiB file cap with truncation notice) and bounded concurrency (4 shells; jobs over 30 s use at most 3). Over capacity: "capacity reached".
 - Temp files live in root-only `/data/local/matchitool/tmp`.
 - **`shellDanger` is not a security boundary.** It catches accidents and can be bypassed (encoding, quoting, variables). Real protection: sign-in and root gate.
 - Boot scripts run only from root-owned, non-symlink `/data/local/matchitool`, `boot.sh`, `boot.d`, `boot.d/*.sh`; group/other write on a root-owned entry is removed first. The host never edits `boot.sh`. Check it by hand if you used the old Bypass tool.

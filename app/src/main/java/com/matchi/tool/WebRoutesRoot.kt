@@ -14,9 +14,9 @@ internal fun WebServer.routeRoot(s: Req, uri: String): Reply? = when {
             .put("suPath", status.suPath)
             .put("manager", status.managerHint)
             .put("detail", status.detail)
-            .put("sambaBootstrapActive", SaikoRoot.isActive(ctx)))
+            .put("sambaBootstrapActive", SaikoRoot.isActive(ctx))
+            .put("fotaDisabled", if (SaikoRoot.isActive(ctx)) FotaGuard.isDisabled(ctx) else false))
     }
-    // Samba root-preexec bootstrap:
     uri == "/api/root/samba-bootstrap" && s.method == Method.POST -> rootGate(s) ?: run {
         val req = body(s)
         val enable = req.optBoolean("enable", true)
@@ -60,7 +60,8 @@ internal fun WebServer.routeRoot(s: Req, uri: String): Reply? = when {
             throw IllegalArgumentException("command must be 1 to 128 KB and contain no NUL bytes")
         val t = req.optLong("timeout", 20000).coerceIn(1000, 120000)
         commandBlocked(s, command)?.let { return@run it }
-        auditShell(s.remoteIpAddress ?: "?", command, "user_shell")
+        if (RootGate.isCpuLiveRead(command)) auditBusy(s.remoteIpAddress ?: "?", "cpu-live")
+        else auditShell(s.remoteIpAddress ?: "?", command, "user_shell")
         traceCommand(s, command)
         val r = UserShell.run(ctx.filesDir, tagged(s, command), t)
         json(St.OK, JSONObject().put("success", r.success).put("content", r.content))

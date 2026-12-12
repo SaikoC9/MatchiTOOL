@@ -192,7 +192,6 @@ internal fun WebServer.routeLogs(s: Req, uri: String): Reply? = when {
         json(St.OK, JSONObject().put("ok", true).put("id", LogBasket.EXPORT + ":" + file.name).put("name", file.name).put("lines", examined).put("source", source))
         } finally { snapshotBusy.release() }
     }
-    // Log basket (step 2): the last lines of one session, export or audit file. Boot files keep their own root route.
     uri == "/api/logs/basket/read" && s.method == Method.GET -> {
         val parsed = LogBasket.parseId(s.parameters["id"]?.firstOrNull() ?: "") ?: throw IllegalArgumentException("bad log id")
         val full = s.parameters["full"]?.firstOrNull() == "1"

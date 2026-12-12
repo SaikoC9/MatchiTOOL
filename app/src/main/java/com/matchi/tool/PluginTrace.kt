@@ -363,7 +363,6 @@ internal class PluginTraceStore(private val dir: File) {
     companion object { const val MAX_LINES = 500 }
 }
 
-/** Plugin names the page may send in x-matchi-plugin. */
 internal fun tracePluginName(raw: String?): String? {
     val n = raw?.trim() ?: return null
     return if (Regex("^[A-Za-z0-9._-]{1,80}\\.(js|html)$").matches(n) && !n.contains("..")) n else null

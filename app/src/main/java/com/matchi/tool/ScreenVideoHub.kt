@@ -7,7 +7,6 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
-/** One scrcpy server and one reader, shared by every browser that watches the screen. */
 object ScreenVideoHub {
     const val MAX_VIEWERS = 3
     const val IDLE_STOP_MS = 6_000L

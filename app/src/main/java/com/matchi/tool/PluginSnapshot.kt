@@ -1,7 +1,5 @@
 package com.matchi.tool
 
-/* Plugin snapshot for the uninstall reaper (docs/UNINSTALL_WIPE.md, plan Phase 5). */
-
 internal const val SNAP_HEADER = "# MATCHI_PLUGIN_SNAP=1"
 internal const val MANIFEST_HEADER = "# MATCHI_PLUGIN_MANIFEST=1"
 

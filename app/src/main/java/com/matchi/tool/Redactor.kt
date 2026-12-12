@@ -19,7 +19,6 @@ class Redactor {
         s = IMEI_BARE.replace(s) { if (luhn(it.value)) { hit("imei"); "[IMEI]" } else it.value }
         s = ICCID_BARE.replace(s) { hit("iccid"); "[ICCID]" }
 
-        // 4. Phone numbers in international format.
         s = PHONE.replace(s) { hit("phone"); "[PHONE]" }
 
         if (PDU_CONTEXT.containsMatchIn(s)) s = HEX_RUN.replace(s) { hit("hex"); "[HEX redacted]" }

@@ -1,6 +1,6 @@
 # Protect a plugin web page
 
-For 1.4.6. For plugins that start their own local web page (AdGuard Home, router-style panels). MatchiTOOL puts a **gate** in front so the page's own login cookie (often 30 days) never reaches the browser.
+For plugins that start their own local web page (AdGuard Home, router-style panels). MatchiTOOL puts a **gate** in front so the page's own login cookie (often 30 days) never reaches the browser.
 
 ## Result for the user
 
@@ -46,7 +46,7 @@ The host reads the header from the installed, enabled plugin file, never from th
 - **Plain HTTP only**, even if the console uses HTTPS. The password travels unencrypted on the hotspot.
 - **WebSockets and `Upgrade` requests:** `501`. SSE and long streams: unsupported.
 - **Absolute links to the original port** break. Only `Location` redirects are rewritten. Use relative links.
-- **Chunked request bodies:** `411`. Bodies over 2 MB: `413`. Responses buffered, capped at 24 MB.
+- **Chunked request bodies:** `411`. Bodies over 2 MB: `413`. Responses buffered, capped at 4 MB (`502`).
 - **The page's own brute-force limit becomes global** (all requests come from `127.0.0.1`). One burst of wrong passwords locks everyone out.
 - **Sandboxed plugins** cannot call `matchi.gate.open`.
-- The gate cookie is named `matchi_gate_PORT`. Do not use that name.
+- The gate cookie is named `matchi_gate_` plus the gate port (3100-3199). Do not use that name.

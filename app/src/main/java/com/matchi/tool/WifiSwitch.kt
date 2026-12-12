@@ -31,7 +31,6 @@ object WifiSwitch {
 
     fun band(ctx: Context): String? = WifiGoform.bandOf(read(ctx))
 
-    /** Turn Wi-Fi off. True only when the read-back says it is off. */
     fun off(ctx: Context): Boolean = change(ctx, WifiGoform.OFF, WifiGoform.offParams())
 
     fun on(ctx: Context, band: String): Boolean {

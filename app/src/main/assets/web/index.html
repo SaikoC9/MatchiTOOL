@@ -911,10 +911,11 @@ html body #home .matchi-menu-box>button::before{left:6px}
     </div>
   </div>
   <div class="card pop" id="terminal">
-    <div class="mut" style="margin-bottom:8px">Root terminal</div>
-    <div class="mut" style="margin-bottom:8px;font-size:12px">Commands run as root. The safety check is not a security boundary. Run only what you understand.</div>
+    <div class="mut" style="margin-bottom:8px">Terminal</div>
+    <div class="btnrow" id="cmdmodes" style="margin-bottom:8px"><button type="button" data-mode="root" class="on">Root</button><button type="button" data-mode="adb">ADB shell</button><button type="button" data-mode="user">App user</button></div>
+    <div class="mut" style="margin-bottom:8px;font-size:12px"><span id="cmdwho">Commands run as root.</span> The safety check is not a security boundary. Run only what you understand.</div>
     <div class="btnrow" style="flex-wrap:nowrap"><input id="cmd" placeholder="Command, press Enter to run" autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1;min-width:0"><button type="button" id="cmdrun">Apply</button></div>
-    <div class="btnrow" style="margin:8px 0"><button type="button" id="cmdclear">Clear</button><button type="button" id="cmdcopy">Copy output</button><span class="mut" id="cmdcwd" style="font-size:12px;align-self:center;word-break:break-all"></span></div>
+    <div class="btnrow" style="margin:8px 0"><button type="button" id="cmdcopy">Copy output</button></div>
     <pre id="out" style="display:none;max-height:50vh;overflow:auto"></pre>
     <div class="popfoot"><button type="button" class="popx" onclick="closePop()">Close</button></div>
   </div>
@@ -1425,7 +1426,10 @@ gw=$(echo "$R4" | awk '{for(i=1;i<NF;i++)if($i=="via"){print $(i+1);exit}}')
 if [ "$HAVEPING" = 1 ]; then
   [ -n "$gw" ] && ( ping -c 2 -W 2 "$gw" 2>&1 | tail -n 2 | tr '\n' ' ' ) > $P.g 2>/dev/null &
   ( ping -c 2 -W 2 1.1.1.1 2>&1 | tail -n 2 | tr '\n' ' ' ) > $P.4 2>/dev/null &
+  ( ping -c 2 -W 2 8.8.8.8 2>&1 | tail -n 2 | tr '\n' ' ' ) > $P.4b 2>/dev/null &
+  ( ping -c 2 -W 2 example.com 2>&1 | tail -n 2 | tr '\n' ' ' ) > $P.4c 2>/dev/null &
   ( $P6 -c 2 -W 2 2606:4700:4700::1111 2>&1 | tail -n 2 | tr '\n' ' ' ) > $P.6 2>/dev/null &
+  ( $P6 -c 2 -W 2 2001:4860:4860::8888 2>&1 | tail -n 2 | tr '\n' ' ' ) > $P.6b 2>/dev/null &
   # No getent/nslookup on Android: ping resolves the name first, so its first line shows the address the DNS server gave.
   ( ping -c 1 -W 3 example.com 2>&1 | head -n 1 | tr '\n' ' ' ) > $P.d 2>/dev/null &
 elif command -v getent >/dev/null 2>&1; then
@@ -1433,22 +1437,29 @@ elif command -v getent >/dev/null 2>&1; then
 elif command -v nslookup >/dev/null 2>&1; then
   ( nslookup example.com 2>&1 | tail -n 5 | tr '\n' ' ' ) > $P.d 2>/dev/null &
 else echo "No getent/nslookup/ping utility" > $P.d; fi
+C=/data/local/matchitool/bin/curl; [ -x $C ] || C=$(command -v curl)
+[ -n "$C" ] && ( $C -sS -m 5 -o /dev/null -w '%{http_code}' http://connectivitycheck.gstatic.com/generate_204 2>/dev/null ) > $P.h &
+best(){ for f in "$@"; do if grep -q 'min/avg/max' "$f" 2>/dev/null; then cat "$f"; return; fi; done; cat "$1" 2>/dev/null; }
 # One line per key: values are joined with " ; " (the page reads "key=value" line by line).
 echo "ipv4_addr=$(ip -4 -o addr show 2>/dev/null | awk '{print $2 " " $4}' | grep -v '^lo ' | head -n 12 | tr '\n' ';')"
 echo "ipv6_addr=$(ip -6 -o addr show scope global 2>/dev/null | awk '{print $2 " " $4}' | head -n 12 | tr '\n' ';')"
 echo "route4=$(echo "$R4" | tr '\n' ';')"
 echo "route6=$(echo "$R6" | tr '\n' ';')"
-echo "dns_props=$(getprop 2>/dev/null | grep -iE '\.dns[0-9]|ipv6_dns[0-9]' | sed 's/\[//g;s/\]//g' | head -n 6 | tr '\n' ';')"
+DP=$(getprop 2>/dev/null | grep -iE '\.dns[0-9]|ipv6_dns[0-9]' | sed 's/\[//g;s/\]//g' | head -n 6 | tr '\n' ';')
+# Android 13 leaves the dns properties empty: read the servers from the connectivity service instead.
+[ -z "$DP" ] && DP=$(dumpsys connectivity 2>/dev/null | grep -oE 'InterfaceName: [^ ]*|DnsAddresses: \\[[^]]*\\]' | awk '/^InterfaceName:/{i=$2;next} {sub(/^DnsAddresses: \\[/,"");sub(/\\]$/,"");gsub(/[,\\/]/," ");n=0;for(k=1;k<=NF;k++){n++;if(!seen[i" "$k]++)printf "net.%s.dns%d: %s;",i,n,$k}}' | head -c 600)
+echo "dns_props=$DP"
 wait
 if [ -n "$gw" ] && [ "$HAVEPING" = 1 ]; then echo "gateway_ping=$(cat $P.g 2>/dev/null)"; elif [ -n "$R4" ]; then echo "gateway_ping=No gateway address: the mobile link is point-to-point (normal)"; else echo "gateway_ping=No IPv4 default route"; fi
 if [ "$HAVEPING" = 1 ]; then
-  echo "public_ipv4=$(cat $P.4 2>/dev/null)"
-  v6=$(cat $P.6 2>/dev/null)
+  echo "public_ipv4=$(best $P.4 $P.4b $P.4c)"
+  v6=$(best $P.6 $P.6b)
   case "$v6" in *[Uu]sage*|*"[-"*) v6="IPv6 ping is not supported by this device's ping tool (not a network fault)";; esac
   echo "public_ipv6=$v6"
 else echo "public_ipv4=ping utility unavailable"; fi
 echo "dns=$(cat $P.d 2>/dev/null)"
-rm -f $P.g $P.4 $P.6 $P.d
+echo "http_code=$(cat $P.h 2>/dev/null)"
+rm -f $P.g $P.4 $P.4b $P.4c $P.6 $P.6b $P.d $P.h
 `;
   // ---- model: turns the script's "key=value" lines into what the window shows (pure, no DOM; scripts/test_network_diag.js runs it) ----
   const kv=text=>{const o={};String(text||'').split(/\r?\n/).forEach(l=>{const i=l.indexOf('=');if(i>0)o[l.slice(0,i)]=l.slice(i+1).trim();});return o;};
@@ -1478,12 +1489,14 @@ rm -f $P.g $P.4 $P.6 $P.d
     return{label:'DNS lookup',state:'bad',value:'Failed',sub:short(raw,60)};
   }
   function model(text){
-    const o=kv(text),ip4=o.ipv4_addr,ip6=o.ipv6_addr;
+    const o=kv(text),ip4=o.ipv4_addr,ip6=o.ipv6_addr,web=/^[23]\d\d$/.test(o.http_code||'');
     const gw=pingTile('Gateway',o.gateway_ping||'',ip4,false),n4=pingTile('Internet IPv4',o.public_ipv4||'',ip4,false),n6=pingTile('Internet IPv6',o.public_ipv6||'',ip6,true),dns=dnsTile(o.dns);
+    if(web)[n4,n6].forEach(t=>{if(t.value==='No reply'){t.state='warn';t.sub='Ping blocked. Web works.';}});
     const reach=[n4,n6].filter(t=>t.ms!=null),dnsOk=dns.state==='ok',noPing=/utility unavailable/i.test(o.public_ipv4||'');
     const none=!parts(o.route4).length&&!parts(o.route6).length;
     let v;
     if(reach.length)v=dnsOk?{state:'ok',title:'Online',sub:reach.map(t=>t.label.replace('Internet ','')+' '+ms(t.ms)).join(' · ')+' · DNS OK'}:{state:'warn',title:'Limited',sub:'Ping works, DNS failed'};
+    else if(dnsOk&&web)v={state:'ok',title:'Online',sub:'Web works. Ping blocked. DNS OK'};
     else if(dnsOk)v={state:'warn',title:'Limited',sub:noPing?'DNS works. No ping tool.':'DNS works. Ping may be blocked.'};
     else if(noPing&&dns.state==='na')v={state:'na',title:'Unknown',sub:'No ping or DNS tool'};
     else if(none)v={state:'bad',title:'Offline',sub:'No default route. Mobile data is down.'};
@@ -1519,11 +1532,11 @@ rm -f $P.g $P.4 $P.6 $P.d
   const tileEl=t=>{const n=h('div','nd-t '+t.state,null,[h('span','l',t.label.replace('Internet ','').replace(' lookup','')),h('b','v',t.value),h('span','s',t.sub)]);if(t.sub)n.title=t.label+': '+t.sub;return n;};
   const verdictEl=v=>h('div','nd-v '+v.state,null,[h('i','d'),h('div',null,null,[h('b',null,v.title),h('span',null,v.sub)])]);
   const section=(title,rows)=>h('div','nd-s',null,[h('div','h',title)].concat(rows.length?rows.map(r=>h('div','nd-r',null,[r.fam?h('span','f',r.fam==='v6'?'IPv6':'IPv4'):null,r.tag?h('span','i',r.tag):null,h('span','a',r.val)].filter(Boolean))):[h('div','nd-none','None reported')]));
-  function paint(box,text){
+  function paint(box,text,viaAdb){
     const m=model(text);
     box.textContent='';box.className='';
     box.append(verdictEl(m.verdict),h('div','nd-g',null,m.tiles.map(tileEl)),section('Addresses',m.addrs),section('Default routes',m.routes),section('Android DNS servers',m.dnsList),
-      h('p','mut nd-note','Read-only checks. Nothing was changed. A missing ping reply may just mean ping is blocked.')
+      h('p','mut nd-note','Read-only checks. Nothing was changed. A missing ping reply may just mean ping is blocked.'+(viaAdb?' Run over ADB.':''))
     );
     box.dataset.has='1';
   }
@@ -1537,9 +1550,10 @@ rm -f $P.g $P.4 $P.6 $P.d
     running=true;const rb=document.getElementById('matchi_network_diag_run');if(rb){rb.disabled=true;rb.textContent='Running…';}
     if(box.dataset.has)box.classList.add('nd-dim');else skeleton(box);
     try{
-      const r=await runShellWithRoot(SCRIPT,22000);
+      const r=await runShellRootOrAdb(SCRIPT,22000);
+      if(r&&r.adb&&r.ready===false){box.className='';box.textContent='No root or ADB. Turn on ADB and tap Allow, then run again.';delete box.dataset.has;return;}
       if(!r.success&&!r.content){box.textContent='Unavailable: '+(r.content||'root access not granted');box.className='';delete box.dataset.has;return;}
-      paint(box,r.content);
+      paint(box,r.content,!!(r&&r.adb));
     }catch(e){box.className='';box.textContent='Failed: '+e.message;delete box.dataset.has;}
     finally{running=false;const rb2=document.getElementById('matchi_network_diag_run');if(rb2){rb2.disabled=false;rb2.textContent='Run again';}}
   }
@@ -1659,14 +1673,20 @@ rm -f $P.g $P.4 $P.6 $P.d
     }
   }
 
+  // Without root the app user runs the same read: the tiles only need /proc and /sys.
+  async function tileRead(timeout, quiet, cmd) {
+    const r = await api('/api/shell', { method: 'POST', quiet, body: JSON.stringify({ timeout, cmd }) });
+    return r && r.matchiUserMode ? runShellWithUser(cmd, timeout) : r;
+  }
+
   // SLOW: the root shell call (battery, thermal zones, CPU, memory, load, uptime) plus the telephony / AT fallback when the router gives nothing.
   async function collectSlow() {
     const errs = []; let sh = '';
     const needFallback = !zteOk();
     const shellP = (async () => {
       try {
-        const r = await api('/api/shell', { method: 'POST', body: JSON.stringify({ timeout: 12000, cmd:
-          'echo BATTERY; B=/sys/class/power_supply/battery; read c < $B/capacity; read t < $B/temp; read u < $B/status; echo "level: $c"; echo "temperature: $t"; case "$u" in Charging) echo "status: 2";; Discharging) echo "status: 3";; "Not charging") echo "status: 4";; Full) echo "status: 5";; *) echo "status: 1";; esac; echo THERMAL; for z in /sys/class/thermal/thermal_zone*; do read v < "$z/temp" 2>/dev/null || continue; read n < "$z/type" 2>/dev/null; echo "Z:$n=$v"; done; echo SYS; ' + 'cs() { while read l; do case "$l" in cpu*) echo "$1$l";; *) break;; esac; done < /proc/stat; }; cs A; sleep 0.8; cs B; fr() { S=/sys/devices/system/cpu; p=7; [ -r $S/possible ] && read p < $S/possible; mx=${p##*[-,]}; case $mx in \"\"|*[!0-9]*) mx=7;; esac; [ $mx -gt 15 ] && mx=15; n=0; while [ $n -le $mx ]; do d=$S/cpu$n; o=1; f=0; m=0; if [ ! -d $d ]; then o=0; else [ -r $d/online ] && read o < $d/online; [ -r $d/cpufreq/cpuinfo_max_freq ] && read m < $d/cpufreq/cpuinfo_max_freq; if [ \"$o\" = 1 ] && [ -r $d/cpufreq/scaling_cur_freq ]; then read f < $d/cpufreq/scaling_cur_freq; fi; fi; echo \"F:$n $o $f $m\"; n=$((n+1)); done; }; fr; read c < /proc/stat; echo "cpu: $c"; read l1 l2 l3 x < /proc/loadavg; echo "load: $l1 $l2 $l3"; read up x < /proc/uptime; echo "up: $up"; mt=0; ma=0; while read k v w; do case $k in MemTotal:) mt=$v;; MemAvailable:) ma=$v;; esac; done < /proc/meminfo; echo "mem: $mt $ma"; ' + (((needFallback && Date.now() - teleAt > 120000) || (!needFallback && radioGap() && Date.now() - teleAt > TELE_MS[Math.min(heatLevel(), 2)] - 2000)) ? 'echo TELEPHONY; dumpsys telephony.registry 2>/dev/null | grep -E "mSignalStrength|mServiceState|mCellIdentity|mCellInfo|CellSignalStrengthNr" | head -40' : 'true') }) });
+        const r = await tileRead(12000, false,
+          'echo BATTERY; B=/sys/class/power_supply/battery; read c < $B/capacity; read t < $B/temp; read u < $B/status; echo "level: $c"; echo "temperature: $t"; case "$u" in Charging) echo "status: 2";; Discharging) echo "status: 3";; "Not charging") echo "status: 4";; Full) echo "status: 5";; *) echo "status: 1";; esac; echo THERMAL; for z in /sys/class/thermal/thermal_zone*; do read v < "$z/temp" 2>/dev/null || continue; read n < "$z/type" 2>/dev/null; echo "Z:$n=$v"; done; echo SYS; ' + 'cs() { while read l; do case "$l" in cpu*) echo "$1$l";; *) break;; esac; done < /proc/stat; }; cs A; sleep 0.8; cs B; fr() { S=/sys/devices/system/cpu; p=7; [ -r $S/possible ] && read p < $S/possible; mx=${p##*[-,]}; case $mx in \"\"|*[!0-9]*) mx=7;; esac; [ $mx -gt 15 ] && mx=15; n=0; while [ $n -le $mx ]; do d=$S/cpu$n; o=1; f=0; m=0; if [ ! -d $d ]; then o=0; else [ -r $d/online ] && read o < $d/online; [ -r $d/cpufreq/cpuinfo_max_freq ] && read m < $d/cpufreq/cpuinfo_max_freq; if [ \"$o\" = 1 ] && [ -r $d/cpufreq/scaling_cur_freq ]; then read f < $d/cpufreq/scaling_cur_freq; fi; fi; echo \"F:$n $o $f $m\"; n=$((n+1)); done; }; fr; read c < /proc/stat; echo "cpu: $c"; read l1 l2 l3 x < /proc/loadavg; echo "load: $l1 $l2 $l3"; read up x < /proc/uptime; echo "up: $up"; mt=0; ma=0; while read k v w; do case $k in MemTotal:) mt=$v;; MemAvailable:) ma=$v;; esac; done < /proc/meminfo; echo "mem: $mt $ma"; ' + (((needFallback && Date.now() - teleAt > 120000) || (!needFallback && radioGap() && Date.now() - teleAt > TELE_MS[Math.min(heatLevel(), 2)] - 2000)) ? 'echo TELEPHONY; dumpsys telephony.registry 2>/dev/null | grep -E "mSignalStrength|mServiceState|mCellIdentity|mCellInfo|CellSignalStrengthNr" | head -40' : 'true'));
         sh = String(r.content || '');
         if (sh.includes('TELEPHONY')) { teleCache = sh.split('TELEPHONY')[1] || ''; teleAt = Date.now(); }
       } catch (e) { errs.push('Shell unavailable: ' + e.message); }
@@ -1903,9 +1923,8 @@ rm -f $P.g $P.4 $P.6 $P.d
       }).join('')}</div></div>` : '';
       return `<div class="liv-tiles liv-cards">${usage}${freq}</div>`;
     })();
-    const heat = M.thermalLevel >= 3 ? '<div class="liv-heat critical">Critical temperature · stop heavy use, unplug if safe, and let the device cool.</div>'
-      : M.thermalLevel === 2 ? '<div class="liv-heat hot">Device is hot · pause heavy tasks and improve airflow.</div>'
-      : M.thermalLevel === 1 ? '<div class="liv-heat warm">Device is warming up · avoid charging while under heavy load.</div>' : '';
+    const heat = M.thermalLevel >= 3 ? '<div class="liv-heat critical">Dangerous temperature · stop heavy use, unplug if safe, and give the device time to cool</div>'
+      : '';
     return hero + dataRow(M) + `<div class="liv-grid">${boxes.join('')}</div>` + netRow + tiles + sys + coreCards + heat + (noData ? '<div class="empty-state" style="margin-top:12px">No modem data yet. Check that root access is granted to MatchiTOOL.</div>' : '');
   }
 
@@ -2032,7 +2051,7 @@ rm -f $P.g $P.4 $P.6 $P.d
     if (busyC || busyS || !sysPart || !visible() || batLow() || radioBusy() || liveFresh()) return 'skip';
     busyC = true;
     try {
-      const r = await api('/api/shell', { method: 'POST', quiet: true, body: JSON.stringify({ timeout: 6000, cmd: CPU_LIVE_CMD }) });
+      const r = await tileRead(6000, true, CPU_LIVE_CMD);
       const p = windowed(parseSys(String((r && r.content) || ''), []));
       if (p && sysPart && (p.cpu !== undefined || (p.freqs && p.freqs.length))) {
         sysPart = Object.assign({}, sysPart, { cpu: p.cpu !== undefined ? p.cpu : sysPart.cpu, cores: p.cores && p.cores.length ? p.cores : sysPart.cores, freqs: p.freqs && p.freqs.length ? p.freqs : sysPart.freqs, cpuAt: Date.now() });
@@ -2159,6 +2178,7 @@ rm -f $P.g $P.4 $P.6 $P.d
   let guardLv = 0;
   const guardTemp = (L) => { const v = []; if (L && Number.isFinite(L.sysMax)) v.push(L.sysMax); if (L && Number.isFinite(L.modemTemp)) v.push(L.modemTemp - 10); return v.length ? Math.max(...v) : undefined; };
   const heatLevel = () => {
+    if (mode === 'fast') return 0;
     try { const f = localStorage.getItem('liv_thermal_test'); if (/^[0-3]$/.test(f)) return Number(f); } catch (_) {  }
     const t = guardTemp(last);
     if (t !== undefined) { while (guardLv < 2 && t >= GUARD_UP[guardLv]) guardLv++; while (guardLv > 0 && t < GUARD_DOWN[guardLv - 1]) guardLv--; }
@@ -2200,7 +2220,7 @@ rm -f $P.g $P.4 $P.6 $P.d
     };
     // Options: refresh speed chips and the battery pause choice
     const chips = inl.querySelector('.liv-chips'), bp = inl.querySelector('.liv-bp');
-    const CHIP_LABEL = { fast: 'Live', normal: 'Balanced', eco: 'Eco' }, CHIP_TIP = { fast: 'Live: 1 s while the phone is cool', normal: 'Balanced: speed every 1 s, the rest every 15 s (the default for people who leave the panel open)', eco: 'Eco: 9 s, no live stream' };
+    const CHIP_LABEL = { fast: 'Live', normal: 'Balanced', eco: 'Eco' }, CHIP_TIP = { fast: 'Live: always 1 s, no heat slowdown', normal: 'Balanced: speed every 1 s, the rest every 15 s (the default for people who leave the panel open)', eco: 'Eco: 9 s, no live stream' };
     chips.innerHTML = Object.keys(MODES).map((k) => `<button type="button" class="liv-chip" data-mode="${k}" title="${CHIP_TIP[k]}">${CHIP_LABEL[k]}</button>`).join('');
     bp.innerHTML = BATPAUSE.map((v) => `<option value="${v}">${v ? v + ' %' : 'Off'}</option>`).join('');
     const syncOpts = () => { chips.querySelectorAll('.liv-chip').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode))); bp.value = String(batPause); };
@@ -2250,7 +2270,6 @@ rm -f $P.g $P.4 $P.6 $P.d
   const GOV_RX = /^[a-z][a-z0-9_]{1,23}$/;
   const num = (s) => (/^\d+$/.test(String(s).trim()) ? Number(s) : 0);
 
-  // "0-3,6" or "0 1 2 3" -> [0,1,2,3,6]
   function cpuList(s) {
     const out = new Set();
     for (const part of String(s || '').split(/[\s,]+/)) {
@@ -2813,8 +2832,14 @@ rm -f $P.g $P.4 $P.6 $P.d
   const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (_) {} };
   const skipped = () => { try { const a = JSON.parse(lsGet(LS_SKIP) || '[]'); return new Set(Array.isArray(a) ? a.filter((x) => M.PKG_RX.test(x)) : []); } catch (_) { return new Set(); } };
 
+  let needAdb = false, viaAdb = false;
   const sh = async (cmd, ms) => {
-    try { const r = await runShellWithRoot(cmd, ms); return { ok: !!(r && r.success), text: String((r && r.content) || '') }; }
+    try {
+      const r = await runShellRootOrAdb(cmd, ms);
+      needAdb = !!(r && r.adb && r.ready === false);
+      viaAdb = !!(r && r.adb);
+      return { ok: !!(r && r.success), text: String((r && r.content) || '') };
+    }
     catch (_) { return { ok: false, text: '' }; }
   };
   const scan = async () => {
@@ -2920,14 +2945,24 @@ rm -f $P.g $P.4 $P.6 $P.d
     for (const id of ['_confirm', '_close', '_rescan']) { const b = document.getElementById(MODAL + id); if (b) b.disabled = disabled; }
   };
 
+  function setRelease() {
+    const rel = document.getElementById(MODAL + '_rel'), tg = rel && rel.closest('label');
+    if (!tg) return;
+    rel.checked = viaAdb ? false : lsGet(LS_REL) !== '0';
+    tg.style.opacity = viaAdb ? '.45' : '';
+    tg.style.cursor = viaAdb ? 'not-allowed' : '';
+    tg.onclick = viaAdb ? (e) => { e.preventDefault(); createToast('NEED ROOT', 'orange'); } : null;
+  }
+
   async function refresh() {
     if (busy) return;
     busy = true; setButtons(true); setMsg('Scanning…');
     try {
       const s = await scan();
       if (!document.getElementById(MODAL)) return;
-      if (!s) { current = null; setMsg('Could not read the memory state. Root access is needed: check that root is granted to MatchiTOOL.', 'var(--danger)'); renderMem(document.getElementById(MODAL + '_mem'), null); renderList(document.getElementById(MODAL + '_list'), []); return; }
+      if (!s) { current = null; setMsg(needAdb ? 'Turn on ADB, then rescan.' : 'Could not read the memory state. Turn on ADB.', 'var(--danger)'); renderMem(document.getElementById(MODAL + '_mem'), null); renderList(document.getElementById(MODAL + '_list'), []); return; }
       current = s;
+      setRelease();
       renderMem(document.getElementById(MODAL + '_mem'), s.mem);
       renderList(document.getElementById(MODAL + '_list'), M.candidates(s));
       setMsg('');
@@ -2947,7 +2982,7 @@ rm -f $P.g $P.4 $P.6 $P.d
     try {
       setMsg('Checking what is running…');
       const fresh = await scan();
-      if (!fresh) { setMsg('Could not read the memory state, nothing was stopped.', 'var(--danger)'); return; }
+      if (!fresh) { setMsg(needAdb ? 'ADB is not ready, nothing was stopped.' : 'Could not read the memory state, nothing was stopped.', 'var(--danger)'); return; }
       const pkgs = M.candidates(fresh).map((c) => c.pkg).filter((p) => chosen.has(p));
       setMsg(pkgs.length ? 'Stopping ' + pkgs.length + ' app' + (pkgs.length === 1 ? '' : 's') + (release ? ' and releasing memory' : '') + '…' : 'Releasing memory…');
       const res = await sh(M.stopScript(pkgs, { release }), Math.min(100000, 15000 + 1500 * pkgs.length));
@@ -4434,7 +4469,7 @@ async function insecureOk(){
 function pluginFromStack(stack){const m=/matchi-plugin\/([A-Za-z0-9._-]{1,80}\.(?:js|html))/.exec(String(stack||''));return m?m[1]:null}
 function pluginTraceInit(url,init,stack){
   const path=String(url||'').replace(/^https?:\/\/[^/]+/,'');
-  if(!/^\/api\/(shell|user_shell)(\?|$)/.test(path))return init;
+  if(!/^\/api\/(shell|user_shell|adb_shell)(\?|$)/.test(path))return init;
   const name=pluginFromStack(stack);if(!name)return init;
   const out=Object.assign({},init||{});const h=new Headers(out.headers||{});
   if(!h.has('x-matchi-plugin'))h.set('x-matchi-plugin',name);
@@ -4931,7 +4966,6 @@ html body button.mt-tip-btn.mt-tip-btn.mt-tip-btn.mt-tip-btn.mt-tip-btn.mt-dock{
 .mt-tip-body{box-sizing:border-box;margin:4px 0 8px!important;padding:8px 11px!important;border:1px solid rgba(255,255,255,.13)!important;border-radius:8px;background:rgba(255,255,255,.03)!important;color:var(--mut,#aab6c8)!important;font-size:12.5px!important;line-height:1.45!important}`;
     document.head.appendChild(s);
   }
-  // The button for a text element; the element is the panel.
   function attach(panel, kind) {
     addStyle();
     const k = KINDS.info, kk = 'info';
@@ -5250,7 +5284,7 @@ function mountDashCell() {
 #dash_cell .dc-s:empty{display:none}
 #dash_cell .dc-log{display:none;margin:6px 0 0;padding:6px 8px;max-height:96px;overflow:auto;white-space:pre-wrap;font-size:10.5px;line-height:1.4;background:var(--bg);border:1px solid var(--bd);border-radius:8px}
 #dash_cell .dc-c1,#dash_cell .dc-c2{min-width:0}
-/* Wide screens: the card sits under Live device status (right column) in two columns. Narrow screens keep it under Radio settings, one column. */
+/* Wide screens: right column. Narrow: under Radio settings. */
 @media(min-width:1000px){
 .liv>#dash_cell{margin-top:12px}
 .liv>#dash_cell .dc-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto auto 1fr auto auto;column-gap:22px;align-items:start}
@@ -6144,7 +6178,6 @@ function mountPerfMode() {
 
   const MTU_MIN = 1280, MTU_MAX = 1500, MSS_MIN = 536;
   const mtuDefaultMss = (mtu) => mtu - 40;
-  // Returns {mtu, mss} (numbers) or {error: text}.
   function mtuCheck(mtuText, mssText) {
     const a = String(mtuText == null ? '' : mtuText).trim(), b = String(mssText == null ? '' : mssText).trim();
     if (!/^\d{1,4}$/.test(a)) return { error: 'MTU must be a whole number.' };
@@ -6332,7 +6365,6 @@ function mountNetTools() {
     const top = kv([['Wi-Fi', w.moduleOn === null ? null : w.moduleOn ? 'On' : 'Off'], ['Band in use', N.wifiSummary(w)], ['Devices on Wi-Fi', w.clients === null ? null : String(w.clients)]]);
     const msg = st.wifiMsg ? h('div', {}, st.wifiMsg.lines.map((t) => note(t, st.wifiMsg.bad ? 'net-warn' : ''))) : null;
     const mk = (label, id, fn, danger) => { const x = h('button', { type: 'button', id, class: '' }, label); if (busy) x.disabled = true; x.onclick = fn; return x; };
-    // band choice
     if (!st.wifiBandSel || st.wifiBandSel.base !== String(mode)) st.wifiBandSel = { base: String(mode), value: mode === '2g' || mode === '5g' || mode === 'off' ? mode : '' };
     const sel = h('select', { id: 'matchi_wifi_band' }, (st.wifiBandSel.value ? [] : [h('option', { value: '' }, '(choose)')]).concat(N.WIFI_BANDS.map(([k, t]) => h('option', { value: k }, t))));
     sel.value = st.wifiBandSel.value; if (busy) sel.disabled = true; sel.onchange = () => { st.wifiBandSel.value = sel.value; };
@@ -7441,7 +7473,7 @@ html body #matchi_net_modal button.mt-tip-btn.mt-dock{height:16px!important;padd
 #matchi_net_modal .net-actions.net-end{justify-content:flex-end}
 @media (max-width:520px){
 html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not(#f):not(#g) #matchi_net_tabs>button{flex:1 1 auto!important;padding:0 4px!important;font-size:10.5px!important}
-/* all six tabs stay on ONE row on a phone (MTU / MSS used to drop to its own full-width line); if the screen is still too narrow the row scrolls sideways instead of wrapping */
+/* Keep six tabs on one row; scroll if too narrow. */
 #matchi_net_tabs{flex-wrap:nowrap!important;gap:3px!important;overflow-x:auto;scrollbar-width:none}
 #matchi_net_tabs::-webkit-scrollbar{display:none}
 html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not(#f):not(#g) #matchi_net_tabs>button{flex:1 0 auto!important}
@@ -8245,9 +8277,28 @@ async function runShellWithUser(cmd,timeout){
     return d&&d.error?{success:false,content:d.error}:{success:!!(d&&d.success),content:String((d&&d.content)??'')};
   }catch(e){return {success:false,content:String(e&&e.message||e)}}
 }
+async function runShellViaAdb(cmd,timeout){
+  try{
+    const d=await api('/api/adb_shell',{method:'POST',body:JSON.stringify(timeout===undefined?{cmd}:{cmd,timeout})});
+    if(d&&d.error)return {success:false,content:d.error,adb:true};
+    return {success:!!(d&&d.success),content:String((d&&d.content)??''),adb:true,ready:!(d&&d.ready===false)};
+  }catch(e){return {success:false,content:String(e&&e.message||e),adb:true,ready:true}}
+}
+let adbDownUntil=0;
 async function runShellAuto(cmd,timeout=20000){
   const r=await runShellWithRoot(cmd,timeout);
-  return r&&r.matchiUserMode?runShellWithUser(cmd,timeout):r;
+  if(!(r&&r.matchiUserMode))return r;
+  if(timeout<=30000&&Date.now()>=adbDownUntil){
+    const a=await runShellViaAdb(cmd,timeout);
+    if(a.ready)return a;
+    adbDownUntil=Date.now()+20000;
+  }
+  return runShellWithUser(cmd,timeout);
+}
+async function runShellRootOrAdb(cmd,timeout=20000){
+  const r=await runShellWithRoot(cmd,timeout);
+  if(!(r&&r.matchiUserMode))return r;
+  return runShellViaAdb(cmd,Math.min(timeout,30000));
 }
 function createModal({name,noBlur,isMask,title,titleI18nKey='',maxWidth,content,contentStyle,showConfirm=true,confirmBtnText='Submit',closeBtnText='Close',onClose,onConfirm}){
   document.getElementById(name)?.remove();
@@ -8287,7 +8338,7 @@ function closeModal(id,time,cb){
   if(modalTimer)clearTimeout(modalTimer);
   modalTimer=setTimeout(()=>{el.style.display='none';fin()},typeof time==='number'?time:300);
 }
-function requestInterval(fn,ms){const h=setInterval(fn,ms);return()=>clearInterval(h)}
+function requestInterval(fn,ms){const h=setInterval(fn,ms);return()=>clearInterval(h)} // lint-ok: timer helper for plugins
 function createFixedToast(id,html,st={}){
   document.getElementById(id)?.remove();
   const el=document.createElement('div');el.id=id;
@@ -8342,7 +8393,7 @@ const createFormToast=({title,id,fields},cb=async()=>{})=>{
 };
 (function(){
   const nativeFetch=window.fetch.bind(window);
-  const ROOTY=/^\/api\/(?:user_shell|shell|agh\/door)$/;
+  const ROOTY=/^\/api\/(?:user_shell|shell|adb_shell|agh\/door)$/;
   const AT_READS=['AT','ATI','AT+CSQ','AT+CESQ','AT+CGSN','AT+CIMI','AT+CCID','AT+CNUM','AT+CGMR','AT+CGMM','AT+CGMI'];
   const AT_QUERY=/^AT(\+[A-Z0-9_]+)?(\?|=\?)$/i;
   const atIsRead=c=>{c=String(c||'').trim();return !!c&&c.length<=64&&(AT_READS.indexOf(c.toUpperCase())>=0||AT_QUERY.test(c))};
@@ -8504,7 +8555,6 @@ echo started`,15000);
   };
   return {P,q,sleep,hr,prepare,run,runJob,showModal,closeModal,createModal,createFixedToast,requestInterval,upload,download,lanIp,validIp};
 })();
-/* Is the root shell working? Never throws. */
 async function checkRoot(){
   try{const r=await runShellWithRoot('whoami',8000);return !!(r&&r.success&&/\broot\b/.test(String(r.content||'')))}catch(_){return false}
 }
@@ -8549,7 +8599,7 @@ function matchiRunState(info){
   const sync=()=>{const n=box.children.length;btn.style.display=n?'':'none';if(cnt)cnt.textContent=String(n);if(!n){open(false);seen=false}else if(!seen){seen=true;open(true)}else if(!wrap.hidden)setTimeout(autoRefresh,300)};
   btn.onclick=()=>open(wrap.hidden);
   new MutationObserver(sync).observe(box,{childList:true});sync();
-  setInterval(autoRefresh,120000);
+  setInterval(autoRefresh,120000); // lint-ok: 2 min, skips hidden tab
 })();
 const matchiRouter={
   async get(cmd){
@@ -8587,6 +8637,7 @@ window.matchi=Object.freeze({
   modal:Object.freeze({create:(o)=>createModal(o),show:(id,t,o)=>showModal(id,t,o),close:(id,t,cb)=>closeModal(id,t,cb)}),
   root:(cmd,timeout)=>runShellWithRoot(cmd,timeout),
   user:(cmd,timeout)=>runShellWithUser(cmd,timeout),
+  adb:(cmd,timeout)=>runShellViaAdb(cmd,timeout),
   hasRoot:()=>checkRoot(),
   copy:(text)=>copyText(text),
   menu:()=>document.querySelector('.matchi-menu-box'),
@@ -8612,14 +8663,15 @@ function plugHash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeA
 const plugClean=(v,n)=>String(v==null?'':v).replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,n);
 function plugScan(code){
   const s=String(code),uniq=(a)=>[...new Set(a)];
-  const hasRoot=/matchi\.root|matchi\.sh\b|runShellWithRoot|\/api\/shell\b/.test(s),hasUser=/matchi\.user|runShellWithUser|\/api\/user_shell\b/.test(s);
+  const direct=/matchi\.root|matchi\.sh\b|runShellWithRoot|\/api\/shell\b/.test(s),callsAdb=/matchi\.adb\b|runShellViaAdb|\/api\/adb_shell\b/.test(s);
+  const adb=callsAdb||plugMeta(s).requires.includes('adb'),hasRoot=direct||callsAdb,hasUser=/matchi\.user|runShellWithUser|\/api\/user_shell\b/.test(s);
   const tools=['curl','jq','sendat','sha256','zreq'].filter(t=>new RegExp('(^|[^A-Za-z0-9_-])'+t+'([^A-Za-z0-9_]|$)').test(s));
   const riskyRx=[['deletes files (rm -r)',/\brm\s+-[a-zA-Z]*[rR]/],['raw disk access (dd / block devices)',/\bdd\s+if=|\/dev\/block\//],['mounts or remounts',/\bmount\b/],['changes system properties',/\bsetprop\b/],['reboots',/\breboot\b|\bsvc\s+power\b/],['uninstalls or disables apps',/\bpm\s+(?:uninstall|disable)/],['writes the boot script',/matchitool\/boot\.sh/],['pipes a download into a shell',/(?:curl|wget)\b[^\n]*\|\s*(?:sh|bash)\b/],['formats storage',/\bmkfs\b/],['builds code at run time (eval / new Function)',/\beval\s*\(|new\s+Function\s*\(/]];
   const risky=riskyRx.filter(([,rx])=>rx.test(s)).map(([l])=>l);
   const endpoints=uniq((s.match(/\/api\/[A-Za-z0-9_./-]+/g)||[]).map(x=>x.replace(/[./-]+$/,''))).slice(0,12);
   const hosts=uniq([...s.matchAll(/https?:\/\/([A-Za-z0-9.-]+)/g)].map(m=>m[1].toLowerCase())).slice(0,8);
   const token=/matchi_token|\bTOKEN\b|x-token/.test(s),net=/\b(?:fetch|XMLHttpRequest|sendBeacon|WebSocket|EventSource|importScripts)\b/.test(s);
-  return {root:hasRoot,user:hasUser,tools,risky,endpoints,hosts,token,net};
+  return {root:hasRoot,direct,adb,user:hasUser,tools,risky,endpoints,hosts,token,net};
 }
 const STOP_WS='[ \\t\\n\\x0B\\f\\r]',STOP_NWS='[^ \\t\\n\\x0B\\f\\r]',STOP_DOT='[^\\n\\r\\u0085\\u2028\\u2029]';
 const STOP_UNINSTALL_RX=new RegExp('^'+STOP_WS+'*//'+STOP_WS+'*@matchi-uninstall'+STOP_WS+'+('+STOP_NWS+STOP_DOT+'*?)'+STOP_WS+'*$');
@@ -8630,7 +8682,7 @@ const stopCmdOk=c=>c.length>0&&c.length<=STOP_MAX_LEN&&!/[\u0000-\u001f\u007f]/.
 const stopBootOk=p=>p.length<=STOP_BOOT_PATH_MAX&&/^\/[A-Za-z0-9._\/-]+$/.test(p)&&p.split('/').slice(1).every(x=>x!==''&&x!=='.'&&x!=='..');
 function plugStopDecls(code){
   const commands=[],boot=[];let check=null;
-  /* Kotlin's lineSequence splits on \n, \r\n and \r only. */
+  // Match Kotlin lineSequence line breaks.
   for(let line of String(code).split(/\r\n|\n|\r/).slice(0,400)){
     line=line.replace(/[\u0085\u2028\u2029]$/,'');
     let m=STOP_UNINSTALL_RX.exec(line);
@@ -8656,7 +8708,9 @@ function plugMeta(code){
 function plugSummary(name,scan,replaces,stop){
   const L=[];
   L.push(String(name));
-  L.push('It '+(scan.root?'runs commands as ROOT':scan.user?'runs commands as the app user':'does not appear to run shell commands')+(scan.root&&scan.user?' and as the app user':'')+'.');
+  const how=[scan.direct&&'as ROOT',scan.user&&'as the app user',scan.adb&&'over ADB as the shell user'].filter(Boolean);
+  L.push('It '+(how.length?'runs commands '+how.join(' and '):'does not appear to run shell commands')+'.');
+  if(scan.adb)L.push('ADB is stronger than the app user: it can stop apps and read system logs.');
   if(scan.tools.length)L.push('Tools it names: '+scan.tools.join(', ')+'.');
   if(scan.risky.length)L.push('Careful: it '+scan.risky.join('; ')+'.');
   if(scan.endpoints.length)L.push('MatchiTOOL routes it calls: '+scan.endpoints.join(', ')+'.');
@@ -8907,7 +8961,6 @@ function sbxMount(p){
   if(box){const b=document.createElement('button');b.type='button';b.textContent=title;b.dataset.sbx=name;b.onclick=()=>showModal('#'+modalId);box.appendChild(b)}
   return entry;
 }
-/* Delete: forget what a sandboxed plugin saved. */
 function sbxPurge(name){try{sbxStore(sbxStorage(),name).purge()}catch(_){}}
 function sbxSandboxMsg(p){
   const d=Array.isArray(p.declared)?p.declared:[],bad=Array.isArray(p.sbxProblems)?p.sbxProblems:[];
@@ -9407,8 +9460,17 @@ document.getElementById('plugfile').onchange=async(e)=>{
   }
   e.target.value='';if(done){await refreshPluginList();setTimeout(()=>location.reload(),500)}
 };
+// Runs a terminal script as the picked user. A refused root run moves to ADB: nothing has run yet.
+async function termExec(mode,script){
+  if(mode==='user')return {mode,r:await runShellWithUser(script,60000)};
+  if(mode==='root'){
+    const r=await runShellWithRoot(script,60000);
+    if(!(r&&r.matchiUserMode))return {mode,r};
+  }
+  return {mode:'adb',r:await runShellViaAdb('exec 2>&1\n'+script,30000)};
+}
 (function(){
-  const inp=document.getElementById('cmd'),out=document.getElementById('out'),runB=document.getElementById('cmdrun'),clrB=document.getElementById('cmdclear'),cpB=document.getElementById('cmdcopy'),cwdL=document.getElementById('cmdcwd');
+  const inp=document.getElementById('cmd'),out=document.getElementById('out'),runB=document.getElementById('cmdrun'),cpB=document.getElementById('cmdcopy');
   const HK='matchi_term_hist',MAXH=100,MAXLINES=2000;
   let hist=[],hi=0,draft='',cwd='',busy=false,log='';
   try{const h=JSON.parse(sessionStorage.getItem(HK)||'[]');if(Array.isArray(h))hist=h.filter(x=>typeof x==='string').slice(-MAXH)}catch(_){}
@@ -9418,9 +9480,23 @@ document.getElementById('plugfile').onchange=async(e)=>{
   const show=()=>{
     let lines=log.split('\n');
     if(lines.length>MAXLINES){lines=lines.slice(-MAXLINES);log=lines.join('\n')}
-    out.style.display='block';out.textContent=log;out.scrollTop=out.scrollHeight;
+    out.style.display='block';out.textContent='';
+    const fr=document.createDocumentFragment();
+    lines.forEach((l,i)=>{
+      const sp=document.createElement('span');
+      if(/^\S+ \$ /.test(l))sp.style.color='#3fd45f';
+      else if(/^\[exit 0 · /.test(l))sp.style.color='#3daee9';
+      else if(/^\[(exit [1-9]|Failed)/.test(l))sp.style.color='#ed1515';
+      sp.textContent=l+(i<lines.length-1?'\n':'');fr.appendChild(sp);
+    });
+    out.appendChild(fr);out.scrollTop=out.scrollHeight;
   };
-  const setCwd=d=>{cwd=d;cwdL.textContent=d?('Folder: '+d):''};
+  const setCwd=d=>{cwd=d};
+  const WHO={root:'Commands run as root.',adb:'Commands run as the shell user over ADB, 30 s limit.',user:'Commands run as the app user. Many system commands are refused.'};
+  const modeBtns=document.querySelectorAll('#cmdmodes button');
+  let mode='root';
+  const setMode=m=>{mode=m;modeBtns.forEach(b=>b.classList.toggle('on',b.dataset.mode===m));document.getElementById('cmdwho').textContent=WHO[m]};
+  modeBtns.forEach(b=>b.onclick=()=>{setMode(b.dataset.mode);inp.focus()});
   async function run(){
     if(busy)return;
     const c=inp.value.trim();if(!c)return;
@@ -9435,12 +9511,14 @@ document.getElementById('plugfile').onchange=async(e)=>{
     const script=(cwd?'cd '+q(cwd)+' 2>/dev/null\n':'')+c+'\n__rc=$?\necho "__MATCHI_RC__$__rc"\necho "__MATCHI_PWD__$(pwd)"';
     let body='',ok=false,rc=null;
     try{
-      const r=await runShellWithRoot(script,60000);
+      const x=await termExec(mode,script),r=x.r,moved=x.mode!==mode;
+      if(moved)setMode(x.mode);
       let txt=String((r&&r.content)||'');ok=!!(r&&r.success);
       const mr=txt.match(/__MATCHI_RC__(\d+)\s*$/m),mp=txt.match(/__MATCHI_PWD__(.*)\s*$/m);
       if(mr)rc=parseInt(mr[1],10);
       if(mp&&mp[1].trim())setCwd(mp[1].trim());
       body=txt.replace(/^__MATCHI_RC__\d+\s*$/m,'').replace(/^__MATCHI_PWD__.*$/m,'').replace(/\s+$/,'');
+      if(moved)body='[no root: using ADB shell]\n'+body;
     }catch(err){body='Error: '+err.message}
     const sec=((performance.now()-t0)/1000).toFixed(1);
     const status=rc!==null?(rc===0?'exit 0':'exit '+rc):(ok?'done':'Failed (no exit code): blocked, timed out or shell ended.');
@@ -9459,7 +9537,6 @@ document.getElementById('plugfile').onchange=async(e)=>{
     }
   };
   runB.onclick=run;
-  clrB.onclick=()=>{log='';out.textContent='';out.style.display='none';inp.focus()};
   cpB.onclick=async()=>{
     const t=out.textContent||'';if(!t){createToast('Nothing to copy','red');return}
     try{await navigator.clipboard.writeText(t)}
@@ -9467,7 +9544,7 @@ document.getElementById('plugfile').onchange=async(e)=>{
     createToast('Output copied');
   };
 })();
-const PAGE_VERSION='1.5.1';
+const PAGE_VERSION='1.5.2';
 const ST_TOOLS=[
   {file:'AT_Radio.js',btn:'matchi_at_btn'},
   {file:'SMS.js',btn:'matchi_sms_btn'},
@@ -10070,7 +10147,7 @@ document.getElementById('stdl').onclick=()=>{
   document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);
 };
 
-function openPop(id){const c=document.getElementById(id);if(!c)return;closePop();c.classList.add('open');document.getElementById('popbg').classList.add('show');if(id==='terminal')setTimeout(()=>{const i=document.getElementById('cmd');if(i)i.focus()},50)}
+function openPop(id){const c=document.getElementById(id);if(!c)return;closePop();c.classList.add('open');if(id==='usbtools'&&typeof refreshUsb==='function')refreshUsb();document.getElementById('popbg').classList.add('show');if(id==='terminal')setTimeout(()=>{const i=document.getElementById('cmd');if(i)i.focus()},50)}
 function closePop(){document.querySelectorAll('.card.pop.open').forEach(c=>c.classList.remove('open'));const b=document.getElementById('popbg');if(b)b.classList.remove('show')}
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closePop()});
 /* @include web-src/terms-ui.js */
@@ -10256,6 +10333,7 @@ async function startInner(){
   try{await loadPlugins()}catch(e){createToast('Plugin manager: '+e.message,'red',6000)}
   refreshUsb();
 }
+function usbSoon(){[1500,4000,8000].forEach(t=>setTimeout(refreshUsb,t))}
 async function refreshUsbSetting(){
   const ids={'1':'rndison','2':'ecmon','0':'tetheroff'};
   let v='';
@@ -10280,7 +10358,7 @@ async function usbAction(action){
     if(!r.success)throw new Error(r.output||'Command failed');
     createToast(m[1]+' saved and applied.');
   }catch(e){createToast('Saved '+m[1]+' on the router, but applying it now failed: '+e.message+'. It will apply after the next restart.')}
-  setTimeout(refreshUsb,1500);
+  usbSoon();
 }
 async function adbAction(action){
   const on=action==='adb_enable',label=on?'Enable USB debugging':'Disable USB debugging';
@@ -10294,7 +10372,7 @@ async function adbAction(action){
       if(!r.success)throw new Error(stockErr+'; root command also failed: '+(r.output||'no output'));
       createToast(label+' done with the root command (the router refused the stock request: '+stockErr+')');
     }else createToast(label+' done');
-    setTimeout(refreshUsb,1500);
+    usbSoon();
   }catch(e){createToast('USB action failed: '+e.message)}
 }
 document.getElementById('usbdbgtog').onclick=()=>adbAction(document.getElementById('usbdbgtog').dataset.on==='1'?'adb_disable':'adb_enable');
@@ -10305,7 +10383,7 @@ async function netAdbAction(action){
     const r=await api('/api/usb/control',{method:'POST',body:JSON.stringify({action,persist:false})});
     if(!r.success)throw new Error(r.output||'Command failed');
     createToast('Network adb '+(on?'enabled on port 5555':'disabled'));
-    setTimeout(refreshUsb,1500);
+    usbSoon();
   }catch(e){createToast('Network adb failed: '+e.message)}
 }
 document.getElementById('netadbtog').onclick=()=>netAdbAction(document.getElementById('netadbtog').dataset.on==='1'?'netadb_disable':'netadb_enable');
@@ -10543,7 +10621,6 @@ setInterval(function(){if(!document.hidden)hostPing()},30000);
   }
   function fmtMem(kb) { return kb >= 10240 ? Math.round(kb / 1024) + ' MB' : kb >= 1024 ? (kb / 1024).toFixed(1) + ' MB' : kb + ' KB'; }
   function fmtCpu(p) { return p + ' %'; }
-  /** One line for the status bar. */
   function statusLine(s) {
     if (!s.available) return 'Unavailable: program missing or refused';
     if (!s.on) return 'Off';
@@ -10708,17 +10785,14 @@ setInterval(function(){if(!document.hidden)hostPing()},30000);
     const v = !!value;
     if (kind === 'hook') return { call: true, path: 'hook', body: { on: v } };
     if (kind === 'on') return { call: true, body: { on: v, ro: s.ro } };
-    if (s.on) return { call: true, body: { on: true, ro: v } };
-    return { call: false, ro: v };
+    return { call: true, body: { on: s.on || s.want, ro: v } };
   }
   function doneText(kind, value) {
     if (kind === 'on') return 'Shares ' + (value ? 'on' : 'off');
     if (kind === 'hook') return 'Hook ' + (value ? 'on' : 'off');
     return value ? 'Read-only' : 'Read and write';
   }
-  // Advanced (root bootstrap) word; a is the MatchiAdvanced state.
   function advWord(a) { return a && a.wait ? 'Starting' : a && a.on ? 'On' : 'Off'; }
-  // Share addresses for a connected device; host falls back to the usual hotspot IP.
   function addr(host) {
     const h = /^[0-9]{1,3}([.][0-9]{1,3}){3}$/.test(host || '') ? host : '192.168.0.1', bs = String.fromCharCode(92);
     return { win: bs + bs + h, smb: 'smb://' + h };
@@ -10748,25 +10822,29 @@ setInterval(function(){if(!document.hidden)hostPing()},30000);
     '#accessModal .ac-pill.ac-pill.ac-pill.wait{background:rgba(85,182,255,.12)!important;border-color:var(--acc2)!important;color:var(--acc2)!important}' +
     '#accessModal .ac-pill.ac-pill.ac-pill:disabled{opacity:.6}' +
     '#accessModal .ac-rows{margin-top:8px;font-size:11px;color:var(--mut)}#accessModal .ac-rows div{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-top:1px solid var(--bd)}' +
-    '#accessModal .ac-warn{display:flex;gap:10px;align-items:flex-start;margin-top:12px;padding:10px 12px;border:1px solid rgba(245,165,36,.4);border-radius:11px;background:rgba(245,165,36,.07);color:#f5a524;line-height:1.5}' +
-    '#accessModal .ac-warn svg{flex:none;width:16px;height:16px;margin-top:2px}';
+    '#accessModal .ac-risk{margin-top:12px;border:1px solid var(--bd);border-radius:11px;overflow:hidden}' +
+    '#accessModal .ac-risk .rh,#accessModal .ac-risk .rr{display:flex;gap:10px;align-items:flex-start;padding:8px 12px}' +
+    '#accessModal .ac-risk .rh{justify-content:space-between;background:#12294a;color:var(--mut);font-size:10.5px;font-weight:700}' +
+    '#accessModal .ac-risk .rr{border-top:1px solid var(--bd)}#accessModal .ac-risk .rr.hi{background:rgba(255,100,124,.06)}' +
+    '#accessModal .ac-risk .rt{flex:1}#accessModal .ac-risk .rn{font-weight:800;font-size:12.5px;color:var(--fg)}#accessModal .ac-risk .rr.hi .rn{color:#ff8a9b}' +
+    '#accessModal .ac-risk .rd{color:var(--mut);font-size:10.5px;line-height:1.4}' +
+    '#accessModal .ac-risk .rb{flex:none;padding:1px 9px;border-radius:20px;font-size:10.5px;font-weight:700}' +
+    '#accessModal .ac-risk .rb.lo{background:rgba(85,182,255,.14);color:var(--acc2)}#accessModal .ac-risk .rb.md{background:rgba(245,165,36,.14);color:#f5a524}#accessModal .ac-risk .rb.hi{background:rgba(255,100,124,.16);color:var(--danger)}';
   document.head.appendChild(css);
 
-  const NS = 'http://www.w3.org/2000/svg';
-  function warnIcon() {
-    const svg = document.createElementNS(NS, 'svg');
-    for (const [n, v] of [['viewBox', '0 0 24 24'], ['fill', 'none'], ['stroke', 'currentColor'], ['stroke-width', '2'], ['stroke-linecap', 'round'], ['stroke-linejoin', 'round'], ['aria-hidden', 'true']]) svg.setAttribute(n, v);
-    for (const d of ['M12 4 21 19H3Z', 'M12 10v4', 'M12 16.6v.1']) { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); svg.appendChild(p); }
-    return svg;
-  }
-
-  let timer = 0, busy = false, pend = null, cur = norm(null);
+  let timer = 0, busy = false, cur = norm(null);
   let ui = null; // modal parts while it is open
+  const RISKS = [
+    ['Shares', 'No password. Anyone on the hotspot can see your files. Needs root.', 'md', 'Medium'],
+    ['Read-only', 'On: view and copy only. Off: anyone on the hotspot can also edit and delete.', 'md', 'Medium'],
+    ['Hook', 'Re-mounts folders when Samba starts. Runs a root script at boot and every 30 s. Turn off to remove it.', 'lo', 'Low'],
+    ['Advanced', 'Root without Magisk, some firmware only. Any device that can reach the router gets full control, and you can\'t revoke it. Blocks ZTE firmware updates (FOTA) until you turn it off.', 'hi', 'High'],
+  ];
   const adv = () => (window.MatchiAdvanced ? window.MatchiAdvanced.get() : { on: false, wait: false });
 
   function line(host, tone, key, word, note) {
     host.textContent = ''; host.className = 'ac-line ' + tone;
-    host.appendChild(el('span', 'ac-dot')); host.appendChild(el('span', 'ac-k', key)); host.appendChild(el('span', '', word));
+    host.appendChild(el('span', 'ac-k', key)); host.appendChild(el('span', '', word));
     if (note) host.appendChild(el('span', 'ac-n', note));
   }
   function paint() {
@@ -10777,12 +10855,13 @@ setInterval(function(){if(!document.hidden)hostPing()},30000);
     ui.pills.hook.setAttribute('aria-pressed', String(s.hook));
     ui.pills.adv.setAttribute('aria-pressed', String(!!(a.on || a.wait)));
     ui.pills.adv.classList.toggle('wait', !!a.wait && !a.on);
+    ui.stat.style.display = (!s.on && !s.want && (!s.reason || s.reason === 'Needs root')) ? 'none' : '';
     line(ui.stat, p.tone, 'Shares', p.word, p.note);
     ui.rows.textContent = '';
     if (s.on) for (const r of mountRows(s)) { const d = el('div'); d.appendChild(el('span', '', r.name)); d.appendChild(el('span', '', r.text)); ui.rows.appendChild(d); }
+    if (a.on) { const d = el('div'); d.appendChild(el('span', '', 'FOTA')); d.appendChild(el('span', '', a.fota ? 'Disabled' : 'Still enabled')); ui.rows.appendChild(d); }
   }
   function draw(s) {
-    if (s.on) pend = null; else if (pend !== null) s.ro = pend;
     cur = s; paint();
   }
   async function load(quiet) {
@@ -10794,16 +10873,14 @@ setInterval(function(){if(!document.hidden)hostPing()},30000);
     busy = true;
     const a = act(cur, kind, value);
     try {
-      if (!a.call) { pend = a.ro; draw(cur); createToast(doneText(kind, value), 'blue'); return; }
       draw(norm(await api(a.path === 'hook' ? '/api/samba/hook' : '/api/samba/set', { method: 'POST', body: JSON.stringify(a.body) })));
       createToast(doneText(kind, value), value ? 'green' : 'blue');
     } catch (e) { createToast(String((e && e.message) || e).slice(0, 120), 'red'); load(true); }
     finally { busy = false; }
   }
-  // refresh only while the modal is open
+  // Refresh only while open.
   function arm() { clearTimeout(timer); timer = setTimeout(() => { if (!ui) return; if (!document.hidden) load(true); arm(); }, REFRESH_MS); }
 
-  function section(parent, title, text) { parent.appendChild(el('div', 'ac-h', title)); parent.appendChild(el('div', 'ac-p', text)); }
   function pill(label, onClick) {
     const b = el('button', 'ac-pill', label); b.type = 'button'; b.setAttribute('aria-pressed', 'false');
     b.onclick = () => onClick(b.getAttribute('aria-pressed') !== 'true');
@@ -10813,36 +10890,43 @@ setInterval(function(){if(!document.hidden)hostPing()},30000);
     createModal({ name: MODAL, title: 'Access', maxWidth: '460px', showConfirm: false, onClose: () => { ui = null; clearTimeout(timer); return true; }, content: '' });
     const body = document.querySelector('#' + MODAL + ' .content'); if (!body) return;
     const a = addr(location.hostname);
-    section(body, 'Shares', "Lets devices on the hotspot open this device's storage. On a connected device, go to:");
+    body.appendChild(el('div', 'ac-p', 'Open this device\'s storage from a device on the hotspot. Go to:'));
     const ad = el('div', 'ac-addr');
     for (const [l, v] of [['Windows', a.win], ['Android, Mac, Linux', a.smb]]) { ad.appendChild(el('span', 'l', l)); ad.appendChild(el('span', 'v', v)); }
     body.appendChild(ad);
-    section(body, 'Read-only', 'On: others can only view and copy files. Off: they can also edit and delete.');
-    section(body, 'Hook', 'Mounts the folders again each time Samba starts.');
-    section(body, 'Advanced', 'Gives MatchiTOOL root when there is no Magisk. Works only on some firmware.');
-    const pills = { on: pill('Shares', (v) => send('on', v)), ro: pill('Read-only', (v) => send('ro', v)), hook: pill('Hook', (v) => send('hook', v)), adv: pill('Advanced', (v) => { if (window.MatchiAdvanced) window.MatchiAdvanced.send(v); }) };
+    const advToggle = async (v) => {
+      if (!window.MatchiAdvanced) return;
+      if (!v) { window.MatchiAdvanced.send(v); return; }
+      const ok = await askConfirm(
+        'Advanced gives full control of the router to any device that can reach it. There is no consent screen, ' +
+        'and you can\'t revoke it from Magisk or KernelSU. It also turns off ZTE firmware updates (FOTA) while it is on. ' +
+        'Turn Advanced off to restore updates.',
+        'Turn on', true);
+      if (ok) window.MatchiAdvanced.send(v);
+    };
+    const pills = { on: pill('Shares', (v) => send('on', v)), ro: pill('Read-only', (v) => send('ro', v)), hook: pill('Hook', (v) => send('hook', v)), adv: pill('Advanced', advToggle) };
     const row = el('div', 'ac-pills'); for (const k of ['on', 'ro', 'hook', 'adv']) row.appendChild(pills[k]);
     body.appendChild(row);
     const stat = el('div', 'ac-line off'), rows = el('div', 'ac-rows');
     body.appendChild(stat); body.appendChild(rows);
-    const warn = el('div', 'ac-warn'); warn.appendChild(warnIcon());
-    const wt = el('div'); wt.appendChild(el('div', '', 'Shares are visible to the hotspot. Needs root.')); wt.appendChild(el('div', '', 'Advanced opens a root channel without Magisk.'));
-    warn.appendChild(wt); body.appendChild(warn);
+    const risk = el('div', 'ac-risk'), rh = el('div', 'rh'); rh.appendChild(el('span', '', 'Toggle')); rh.appendChild(el('span', '', 'Risk')); risk.appendChild(rh);
+    for (const [n, d, lv, t] of RISKS) {
+      const r = el('div', 'rr' + (lv === 'hi' ? ' hi' : '')), c = el('div', 'rt');
+      c.appendChild(el('div', 'rn', n)); c.appendChild(el('div', 'rd', d)); r.appendChild(c); r.appendChild(el('span', 'rb ' + lv, t)); risk.appendChild(r);
+    }
+    body.appendChild(risk);
     ui = { pills, stat, rows };
     showModal('#' + MODAL); paint(); load(true); arm();
   }
 
-  // Access button goes in the Home button grid, after the other buttons.
   function mount() {
     const host = document.querySelector('.actions-buttons'); if (!host || document.getElementById('accessBtn')) return;
     const b = el('button', '', 'Access'); b.id = 'accessBtn'; b.type = 'button'; b.onclick = openModal;
     host.appendChild(b);
-    // other scripts add their buttons later: keep Access last
+    // Keep Access last.
     try { new MutationObserver(() => { if (host.lastElementChild !== b) host.appendChild(b); }).observe(host, { childList: true }); } catch (e) { /* stays where it landed */ }
     if (window.MatchiAdvanced) window.MatchiAdvanced.subscribe(paint);
   }
-  // Mount at once so the button is there on the first paint. The old load + 1.5 s delay made it pop in late after every reload.
-  // Late buttons from other scripts are handled by the observer in mount(), which keeps Access last.
   const boot = () => { if (typeof api === 'function') mount(); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
   window.addEventListener('load', boot); // safety net: mount() ignores a second call
@@ -10852,12 +10936,10 @@ setInterval(function(){if(!document.hidden)hostPing()},30000);
 /* @include web-src/root-advanced.js */
 (function () {
   'use strict';
-  // Advanced (root bootstrap) logic only. The Access card in samba-ui.js draws it.
-  // State: on = socket is up; wait = staged, socket not up yet (shown as "Starting").
-  let st = { on: false, wait: false, granted: false, manager: '' }, subs = [], busy = false, pollTimer = 0;
+  let st = { on: false, wait: false, granted: false, manager: '', fota: false }, subs = [], busy = false, pollTimer = 0;
   const emit = () => { for (const f of subs) { try { f(st); } catch (e) { /* a bad listener must not stop the rest */ } } };
   function put(s, wait) {
-    st = { on: !!(s && s.sambaBootstrapActive), wait: !!wait, granted: !!(s && s.granted), manager: String((s && s.manager) || '').slice(0, 24) };
+    st = { on: !!(s && s.sambaBootstrapActive), wait: !!wait, granted: !!(s && s.granted), manager: String((s && s.manager) || '').slice(0, 24), fota: !!(s && s.fotaDisabled) };
     emit();
   }
   async function load(quiet) {
@@ -10889,7 +10971,6 @@ setInterval(function(){if(!document.hidden)hostPing()},30000);
     busy = true;
     try {
       const r = await api('/api/root/samba-bootstrap', { method: 'POST', body: JSON.stringify({ enable: value }) });
-      // staged ok but the root socket isn't up yet: keep it on as "Starting"
       if (value && r.ok && !r.active) { put({ sambaBootstrapActive: false }, true); pollUntilActive(); }
       else { put({ sambaBootstrapActive: r.active }); clearTimeout(pollTimer); }
       createToast(String(r.message || '').slice(0, 160), r.ok ? 'green' : 'red');
@@ -11442,7 +11523,7 @@ function maybeRedact(text){const box=$('lcredact');if(!box||!box.checked)return{
  $('lcvgo').onclick=viewGuard(()=>{const v=$('lcvjump').value.trim();if(v)return viewBoot(vFile,1,v)});
  $('lchistory').onchange=async()=>{searchMode=false;$('lcsearchclose').style.display='none';historyMode=$('lchistory').value;lastKey='';const isBoot=historyMode.startsWith('boot:');$('lcbootnav').style.display=isBoot?'flex':'none';$('lcbootnav').classList.toggle('on',isBoot);$('lcdelete').disabled=!historyMode||isBoot;syncStream();if(isBoot){await viewBootLatest(historyMode.slice(5));return}$('lccounters').textContent='';if(!historyMode){rows=[];lastId=0;await refresh();loadCounters();return}try{const d=await api('/api/logs/session/'+encodeURIComponent(historyMode));rows=(d.lines||[]).map((line,i)=>{const m=line.match(/^(.*?) \[(.*?)\] \[(.*?)\] (.*)$/);return m?{id:i,timestamp:m[1],level:m[2],function:m[3],message:m[4]}:{id:i,timestamp:'',level:'INFO',function:'Session',message:line}});render(true)}catch(e){$('lcout').textContent='Unable to read session: '+e.message}};
 
- async function loadDevice(){try{const d=await api('/api/logs/device');$('lcdevlogcat').checked=!!d.logcat;$('lcdevdmesg').checked=!!d.dmesg;$('lcdevlevel').value=d.level||'W';$('lcdevkeepall').checked=!!d.keepAll;$('lcdevstate').textContent=d.active?'Running: capturing the whole device while this session logs.':(d.logcat||d.dmesg)?'Enabled: starts with the next logging session.':'Off. Logs all processes. Root required.'}catch(e){}}
+ async function loadDevice(){try{const d=await api('/api/logs/device');$('lcdevlogcat').checked=!!d.logcat;$('lcdevdmesg').checked=!!d.dmesg;$('lcdevlevel').value=d.level||'W';$('lcdevkeepall').checked=!!d.keepAll;$('lcdevstate').textContent=d.active?'Running: capturing the whole device while this session logs.':(d.logcat||d.dmesg)?'Enabled: starts with the next logging session.':'Off. Logs all processes. Root required. Without root, Diagnostics and the report export include logcat over ADB.'}catch(e){}}
  $('lcdevapply').onclick=async()=>{try{await api('/api/logs/device',{method:'POST',body:JSON.stringify({logcat:$('lcdevlogcat').checked,dmesg:$('lcdevdmesg').checked,level:$('lcdevlevel').value,keepAll:$('lcdevkeepall').checked})});createToast('Device capture settings saved');await loadDevice()}catch(e){askNotice('Could not save device capture: '+e.message)}};
 
 
@@ -11979,7 +12060,6 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',init);else
     ['#pluginmgr .pm-title','text'],['#plugin_refresh','title'],['#plugin_export','text'],['#plugin_import','text'],
     ['#lcstart','text'],['#lcstop','text'],['#lccopy','text'],['#logbasket .row > strong','text'],['#lbview','text'],['#lbcopy','text'],['#lbdelete','text']
   ];
-  /* pure parts (scripts/test_i18n.js runs these) */
   function pickLang(saved,navLang){
     if(saved&&LANGS[saved])return saved;
     var n=String(navLang||'').toLowerCase();

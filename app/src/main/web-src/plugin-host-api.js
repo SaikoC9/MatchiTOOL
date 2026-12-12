@@ -20,9 +20,28 @@ async function runShellWithUser(cmd,timeout){
     return d&&d.error?{success:false,content:d.error}:{success:!!(d&&d.success),content:String((d&&d.content)??'')};
   }catch(e){return {success:false,content:String(e&&e.message||e)}}
 }
+async function runShellViaAdb(cmd,timeout){
+  try{
+    const d=await api('/api/adb_shell',{method:'POST',body:JSON.stringify(timeout===undefined?{cmd}:{cmd,timeout})});
+    if(d&&d.error)return {success:false,content:d.error,adb:true};
+    return {success:!!(d&&d.success),content:String((d&&d.content)??''),adb:true,ready:!(d&&d.ready===false)};
+  }catch(e){return {success:false,content:String(e&&e.message||e),adb:true,ready:true}}
+}
+let adbDownUntil=0;
 async function runShellAuto(cmd,timeout=20000){
   const r=await runShellWithRoot(cmd,timeout);
-  return r&&r.matchiUserMode?runShellWithUser(cmd,timeout):r;
+  if(!(r&&r.matchiUserMode))return r;
+  if(timeout<=30000&&Date.now()>=adbDownUntil){
+    const a=await runShellViaAdb(cmd,timeout);
+    if(a.ready)return a;
+    adbDownUntil=Date.now()+20000;
+  }
+  return runShellWithUser(cmd,timeout);
+}
+async function runShellRootOrAdb(cmd,timeout=20000){
+  const r=await runShellWithRoot(cmd,timeout);
+  if(!(r&&r.matchiUserMode))return r;
+  return runShellViaAdb(cmd,Math.min(timeout,30000));
 }
 function createModal({name,noBlur,isMask,title,titleI18nKey='',maxWidth,content,contentStyle,showConfirm=true,confirmBtnText='Submit',closeBtnText='Close',onClose,onConfirm}){
   document.getElementById(name)?.remove();
@@ -62,7 +81,7 @@ function closeModal(id,time,cb){
   if(modalTimer)clearTimeout(modalTimer);
   modalTimer=setTimeout(()=>{el.style.display='none';fin()},typeof time==='number'?time:300);
 }
-function requestInterval(fn,ms){const h=setInterval(fn,ms);return()=>clearInterval(h)}
+function requestInterval(fn,ms){const h=setInterval(fn,ms);return()=>clearInterval(h)} // lint-ok: timer helper for plugins
 function createFixedToast(id,html,st={}){
   document.getElementById(id)?.remove();
   const el=document.createElement('div');el.id=id;
@@ -117,7 +136,7 @@ const createFormToast=({title,id,fields},cb=async()=>{})=>{
 };
 (function(){
   const nativeFetch=window.fetch.bind(window);
-  const ROOTY=/^\/api\/(?:user_shell|shell|agh\/door)$/;
+  const ROOTY=/^\/api\/(?:user_shell|shell|adb_shell|agh\/door)$/;
   const AT_READS=['AT','ATI','AT+CSQ','AT+CESQ','AT+CGSN','AT+CIMI','AT+CCID','AT+CNUM','AT+CGMR','AT+CGMM','AT+CGMI'];
   const AT_QUERY=/^AT(\+[A-Z0-9_]+)?(\?|=\?)$/i;
   const atIsRead=c=>{c=String(c||'').trim();return !!c&&c.length<=64&&(AT_READS.indexOf(c.toUpperCase())>=0||AT_QUERY.test(c))};
@@ -279,7 +298,6 @@ echo started`,15000);
   };
   return {P,q,sleep,hr,prepare,run,runJob,showModal,closeModal,createModal,createFixedToast,requestInterval,upload,download,lanIp,validIp};
 })();
-/* Is the root shell working? Never throws. */
 async function checkRoot(){
   try{const r=await runShellWithRoot('whoami',8000);return !!(r&&r.success&&/\broot\b/.test(String(r.content||'')))}catch(_){return false}
 }
@@ -324,7 +342,7 @@ function matchiRunState(info){
   const sync=()=>{const n=box.children.length;btn.style.display=n?'':'none';if(cnt)cnt.textContent=String(n);if(!n){open(false);seen=false}else if(!seen){seen=true;open(true)}else if(!wrap.hidden)setTimeout(autoRefresh,300)};
   btn.onclick=()=>open(wrap.hidden);
   new MutationObserver(sync).observe(box,{childList:true});sync();
-  setInterval(autoRefresh,120000);
+  setInterval(autoRefresh,120000); // lint-ok: 2 min, skips hidden tab
 })();
 const matchiRouter={
   async get(cmd){
@@ -362,6 +380,7 @@ window.matchi=Object.freeze({
   modal:Object.freeze({create:(o)=>createModal(o),show:(id,t,o)=>showModal(id,t,o),close:(id,t,cb)=>closeModal(id,t,cb)}),
   root:(cmd,timeout)=>runShellWithRoot(cmd,timeout),
   user:(cmd,timeout)=>runShellWithUser(cmd,timeout),
+  adb:(cmd,timeout)=>runShellViaAdb(cmd,timeout),
   hasRoot:()=>checkRoot(),
   copy:(text)=>copyText(text),
   menu:()=>document.querySelector('.matchi-menu-box'),

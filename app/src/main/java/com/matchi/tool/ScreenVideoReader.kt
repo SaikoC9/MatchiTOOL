@@ -4,7 +4,7 @@ import dadb.AdbStream
 import dadb.Dadb
 import java.io.File
 
-/** One connection to the scrcpy video socket on the F50. It has its own ADB connection so shell calls never touch it. */
+// Own ADB connection, so shell calls never touch it.
 class ScreenVideoReader(
     private val dir: File,
     private val scid: String,

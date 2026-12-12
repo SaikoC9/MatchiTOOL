@@ -101,7 +101,6 @@ object ZteClient {
         }
     }
 
-    /** Returns null on success, otherwise a human readable error. */
     private fun login(ctx: Context): String? = loginWith(ctx, Prefs.ztePass(ctx), true)
 
     private fun loginWith(ctx: Context, pw: String, track: Boolean): String? {

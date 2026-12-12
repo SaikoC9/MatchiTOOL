@@ -118,7 +118,7 @@ object SambaShares {
     fun writeScript(file: String, content: String, check: Check, reload: Boolean): String =
         SmbConf.writeScript(file, content, SmbConf.Check.valueOf(check.name), reload)
 
-    /** Folder names used before the English ones. Written as escapes so only cleanup refers to them. */
+    // Old folder names, kept for cleanup.
     private val OLD_DIRS = listOf("$BASE/\u673a\u5185\u5b58\u50a8", "$BASE/\u5916\u90e8\u5b58\u50a8", "$BASE/SD\u5361")
 
     fun mountScript(): String {
@@ -234,7 +234,7 @@ object SambaShares {
         set(true, ro, hook, run)
     }
 
-    /** Like [reapply], but asks inside the lock. A switch that finished while this waited is not undone. */
+    // Check inside the lock so a finished switch is not undone.
     fun reapplyWhile(wanted: () -> Boolean, ro: () -> Boolean, hook: () -> Boolean, run: (String) -> ShellResult): Result? = SmbConf.locked {
         if (!wanted()) return@locked null
         reapply(true, ro(), hook(), run)
@@ -263,8 +263,7 @@ object SambaShares {
         if (e.text == null) return Result(false, e.error)
         if (e.text != conf) failure(run(writeScript(CONF, e.text, Check.TESTPARM, false)).content)?.let { return Result(false, it) }
         failure(run(unmountScript()).content)?.let { return Result(false, it) }
-        // The block is already gone and the folders are unmounted, so the share is off. A failed reload is only a warning:
-        // reporting failure would keep the saved setting on and the background re-apply would switch the share back on.
+        // Share is already off, so a failed reload only warns.
         failure(run(reloadScript()).content)?.let { return Result(true, it) }
         return Result(true, null)
     }

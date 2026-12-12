@@ -11,7 +11,7 @@ import java.io.OutputStreamWriter
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-/** Samba root-preexec bootstrap for stock (non-Magisk) ZTE F50 firmware: */
+// Root through smbd root preexec, for F50 without Magisk.
 object SaikoRoot {
     private const val CONF = SmbConf.CONF
     private const val BOOT_SCRIPT_ASSET = "bin/matchi_root_bootstrap.sh"
@@ -27,15 +27,13 @@ object SaikoRoot {
 
     internal fun socketFile(ctx: Context): File = File(ctx.filesDir, SOCKET_NAME)
 
-    /** Absolute path to the PID file matchi_root_bootstrap.sh writes — teardown keys off this, not pgrep (unreliable on this firmware for a cmdline this long). */
     private fun pidFilePath(ctx: Context): String = File(ctx.filesDir, PID_NAME).absolutePath
 
-    /** Absolute path to the boot-id stamp the script writes next to the PID file, so a PID surviving a reboot (in app storage) is never trusted as still alive. */
     private fun bootIdFilePath(ctx: Context): String = File(ctx.filesDir, BOOT_ID_NAME).absolutePath
 
     private fun bootScriptDest(ctx: Context): File = File(ctx.filesDir, BOOT_SCRIPT_NAME)
 
-    /** True only if the socket file exists AND something is actually listening (not a stale file left by a dead socat). */
+    // True only if something is listening, not just a stale file.
     fun isActive(ctx: Context): Boolean {
         val f = socketFile(ctx)
         if (!f.exists()) return false
@@ -51,12 +49,7 @@ object SaikoRoot {
         }
     }
 
-    /**
-     * The share name the bootstrap block carries, also the self-connect target.
-     * Fixed (not the device model): the firmware rebuilds the config at boot with
-     * its own share named after the model, and a same-name bootstrap share would
-     * then be rejected as "in use" after every reboot.
-     */
+    // Fixed name: the firmware rebuilds the config at boot.
     fun shareName(): String = "MatchiBoot"
 
     private fun plainShell(cmd: String, timeoutMs: Long = 10_000): Pair<Boolean, String> {
@@ -97,7 +90,6 @@ object SaikoRoot {
         )
     }
 
-    /** Installs the bootstrap script and adds the bootstrap block to the Samba config. */
     private fun stage(ctx: Context): BootstrapResult {
         val socat = File(ctx.filesDir, SOCAT_NAME)
         if (BinaryGuard.hashFile(socat) != SOCAT_SHA256) {
@@ -137,14 +129,14 @@ object SaikoRoot {
         return BootstrapResult(true, "restored")
     }
 
-    /** Locks the Samba config through the open root socket so stock services can't revert it. False if there is no socket or the lock did not hold. */
+    // Lock the config so stock services cannot revert it.
     private fun lock(ctx: Context): Boolean {
         val sock = socketFile(ctx)
         if (!sock.exists()) return false
         return SambaShares.failure(runCommand(sock.absolutePath, SmbConf.lockScript(CONF), 5_000).content) == null
     }
 
-    /** Clears the lock before reboot/shutdown: it survives a reboot, the root socket doesn't. */
+    // Unlock before reboot: the lock survives, the socket does not.
     fun unlockBeforeShutdown(ctx: Context) {
         val sock = socketFile(ctx)
         if (!sock.exists()) return
@@ -156,17 +148,20 @@ object SaikoRoot {
         }
     }
 
-    /** Stages the bootstrap and returns immediately (does not block the HTTP request thread). */
     fun enable(ctx: Context): BootstrapResult = SaikoCore.exclusive {
         val staged = stage(ctx)
         if (!staged.ok) return@exclusive staged
         Prefs.setSambaBootstrapWanted(ctx, true)
 
         if (isActive(ctx)) {
+            // FOTA first: a lock that fails must not leave the update packages enabled.
+            val fota = FotaGuard.disable(ctx)
             if (!lock(ctx)) return@exclusive BootstrapResult(false, "Root bootstrap is active but not locked. Retrying.")
             return@exclusive BootstrapResult(
                 true,
-                "Root bootstrap is active. RootShell will use it automatically whenever su is unavailable."
+                "Root bootstrap is active. RootShell will use it automatically whenever su is unavailable. " +
+                    if (fota.ok) "FOTA (firmware update) is now disabled while Advanced is on."
+                    else "FOTA could not be disabled yet (${fota.message}). It is retried every 30 seconds."
             )
         }
         SaikoConnect.trigger(ctx, shareName())
@@ -180,25 +175,51 @@ object SaikoRoot {
 
     private val following = java.util.concurrent.atomic.AtomicBoolean(false)
 
-    /** Locks the config as soon as the socket is up (see SaikoCore.followLock). One follower at a time, never on the request thread. */
     private fun lockSoon(ctx: Context) {
         if (!following.compareAndSet(false, true)) return
         val t = Thread({
             try { SaikoCore.followLock(ops(ctx)) }
             catch (e: Exception) { LogCatcher.log("WARNING", "SaikoRoot", "Lock follow failed: ${e.message}") }
-            finally { following.set(false) }
+            finally {
+                keepFotaOff(ctx, true)
+                following.set(false)
+            }
         }, "saiko-lock")
         t.isDaemon = true
         t.start()
     }
 
-    /** Cheap, non-blocking re-arm for boot and the periodic watchdog. If staging fails nothing is started, and it skips while enable/disable runs. */
-    fun rearm(ctx: Context) = SaikoCore.rearm(ops(ctx))
+    // Cheap re-arm for boot and watchdog. Skips during enable/disable.
+    fun rearm(ctx: Context) {
+        SaikoCore.rearm(ops(ctx))
+        keepFotaOff(ctx, false)
+    }
 
-    /** Reverses enable(). Stays enabled (and retryable) until the config is restored; the listener is stopped only after that. */
-    fun disable(ctx: Context): BootstrapResult = SaikoCore.disable(ops(ctx)).let { BootstrapResult(it.ok, it.message) }
+    // Boot only: rearm() just started self-connect async. Give it a window to finish
+    // before boot.sh/boot.d run, so plugins needing root at boot aren't skipped. No-op for su or once active.
+    fun waitUntilActiveIfWanted(ctx: Context, ms: Long) {
+        if (!Prefs.sambaBootstrapWanted(ctx)) return
+        var waited = 0L
+        while (waited < ms && !isActive(ctx)) {
+            Thread.sleep(500)
+            waited += 500
+        }
+    }
 
-    /** Stops the listener and clears its runtime files through the root socket, guarded by boot id and process name (see SaikoCore.cleanupScript). */
+    // While Advanced is wanted and the root channel is up, FOTA must be off. Checked under the same lock as
+    // enable/disable, so it cannot switch FOTA off again after a disable has switched it on.
+    private fun keepFotaOff(ctx: Context, wait: Boolean) {
+        val job: () -> Unit = {
+            if (Prefs.sambaBootstrapWanted(ctx) && isActive(ctx) && !FotaGuard.isDisabled(ctx)) FotaGuard.disable(ctx)
+        }
+        if (wait) SaikoCore.exclusive { job() } else SaikoCore.tryExclusive { job() }
+    }
+
+    fun disable(ctx: Context): BootstrapResult = SaikoCore.exclusive {
+        if (isActive(ctx)) FotaGuard.enable(ctx)
+        SaikoCore.disable(ops(ctx)).let { BootstrapResult(it.ok, it.message) }
+    }
+
     private fun stopListener(ctx: Context): SaikoCore.Outcome {
         val script = SaikoCore.cleanupScript(pidFilePath(ctx), bootIdFilePath(ctx), socketFile(ctx).absolutePath)
         val out = runCommand(socketFile(ctx).absolutePath, script, 15_000)
@@ -225,14 +246,7 @@ object SaikoRoot {
         override fun log(level: String, message: String): Unit = LogCatcher.log(level, "SaikoRoot", message)
     }
 
-    /**
-     * Starts a long-running script through the root socket and streams its output line by line.
-     * Used when the root manager refuses `su` for the app (Magisk "request rejected"), so a
-     * process that has to keep running (matchi-sampler) can still start as root.
-     * The script should `exec` the program: when the socket is closed the program's next write
-     * fails (broken pipe) and it exits, so nothing is left behind.
-     * Throws IOException when nothing is listening on the socket.
-     */
+    // Stream a script over the root socket, for when su is refused.
     fun openStream(socketPath: String, script: String, engine: String): LiveShell {
         val socket = LocalSocket()
         try {
@@ -260,14 +274,13 @@ object SaikoRoot {
         override fun close() {
             if (closed) return
             closed = true
-            // shutdown first: it wakes a reader that is blocked in readLine()
+            // Shutdown first to wake a blocked readLine().
             try { socket.shutdownInput() } catch (e: Exception) { Quiet.note("SaikoRoot.stream.shutdownInput", e) }
             try { socket.shutdownOutput() } catch (e: Exception) { Quiet.note("SaikoRoot.stream.shutdownOutput", e) }
             try { socket.close() } catch (e: Exception) { Quiet.note("SaikoRoot.stream.close", e) }
         }
     }
 
-    /** Runs one script through the root socket opened by matchi_root_bootstrap.sh and reports its real exit code, mirroring RootShell's ShellResult shape. */
     fun runCommand(socketPath: String, script: String, timeoutMs: Long): ShellResult {
         val socket = LocalSocket()
         return try {

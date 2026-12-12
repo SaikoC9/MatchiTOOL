@@ -7,17 +7,27 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.xmlpull.v1.XmlPullParser
 
-internal fun WebServer.diagnostics(): Reply {
+internal fun WebServer.diagnostics(adbAllowed: Boolean): Reply {
     val dir = ctx.filesDir.absolutePath
     var r = RootShell.run(ctx, DiagScript.script(dir, false), 30_000)
     val user = RootShell.matchiUserMode(r)
     if (user) r = UserShell.run(ctx.filesDir, DiagScript.script(dir, true), 30_000)
     val doctor = runDoctor(user)
     val report = r.content + "\n--- bundled binaries ---\n" + BinaryCheck.report(ctx) +
-        "\n--- matchi-doctor ---\n" + (if (doctor.second != null) DoctorReport.section(doctor.second!!) else Doctor.notRun(doctor.first))
+        "\n--- matchi-doctor ---\n" + (if (doctor.second != null) DoctorReport.section(doctor.second!!) else Doctor.notRun(doctor.first)) +
+        (if (user) diagnosticsAdbLogs(adbAllowed) else "")
     val out = JSONObject().put("success", r.success).put("report", report).put("generatedAt", System.currentTimeMillis())
     doctor.second?.let { out.put("doctor", it.json) }
     return json(St.OK, out)
+}
+
+private fun WebServer.diagnosticsAdbLogs(allowed: Boolean): String {
+    val head = "\n--- logs over ADB ---\n"
+    if (!allowed) return head + "Not included: sign in again over an encrypted connection."
+    if (!AdbFallback.ready(ctx.filesDir)) return head + AdbShell.NOT_READY
+    val (logcat, kernel) = AdbFallback.logs(ctx.filesDir)
+    return Redactor().let { red -> head + red.text(logcat.lines().takeLast(100).joinToString("\n")) +
+        "\n--- kernel log ---\n" + red.text(kernel.lines().takeLast(100).joinToString("\n")) }
 }
 
 private fun WebServer.runDoctor(userMode: Boolean): Pair<String, DoctorReport.Parsed?> {
@@ -237,11 +247,22 @@ internal fun WebServer.controlUsb(req: JSONObject): Reply {
             "tether_disable" -> wrapped
             else -> null
         }
-        if (rootless != null) r = UserShell.run(ctx.filesDir, rootless, 40_000)
+        if (rootless != null) r = usbWithoutRoot(action, rootless)
     }
     return json(St.OK,
         JSONObject().put("success", r.success).put("action", action).put("output", r.content.ifBlank { "Command failed with no output" })
             .put("note", "USB gadget mode is firmware-dependent. Re-read USB status after switching; reconnect the cable if Android does not re-enumerate the USB device."))
+}
+
+private fun WebServer.usbWithoutRoot(action: String, script: String): ShellResult {
+    val via = AdbFallback.usbVia(action, AdbFallback.ready(ctx.filesDir))
+    val r = when (via) {
+        AdbFallback.Via.ALREADY_ON -> ShellResult(true, AdbFallback.ALREADY_ON)
+        AdbFallback.Via.ADB -> AdbFallback.run(ctx.filesDir, script, AdbShell.MAX_MS)
+        AdbFallback.Via.APP -> UserShell.run(ctx.filesDir, script, 40_000)
+    }
+    val note = AdbFallback.usbNote(action, via, r.success) ?: return r
+    return ShellResult(r.success, (r.content + "\n" + note).trim())
 }
 
 internal fun WebServer.screenVideo(s: Req): Reply {
@@ -263,6 +284,13 @@ internal fun WebServer.screenMode(): Reply {
     val st = AdbInstall.probe(ctx.cacheDir, 1_500L)
     val c = ScreenMode.choose(st != AdbInstall.State.OFF, st == AdbInstall.State.READY)
     return json(St.OK, ScreenVideoHub.status().put("mode", c.mode).put("reason", c.reason))
+}
+
+internal fun WebServer.adbStatus(): Reply {
+    val state = AdbInstall.probe(ctx.filesDir, 1_500L)
+    val id = if (state == AdbInstall.State.READY) AdbInstall.shell(ctx.filesDir, "id", 5_000L).takeIf { it.ok }?.message else null
+    val v = AdbStatus.view(state, id)
+    return json(St.OK, JSONObject().put("state", v.state).put("uid", v.uid ?: JSONObject.NULL).put("user", v.user ?: JSONObject.NULL).put("message", v.message))
 }
 
 internal fun WebServer.screenInput(req: JSONObject): Reply {
@@ -347,13 +375,14 @@ internal fun WebServer.routeDevice(s: Req, uri: String): Reply? = when {
         }
         json(St.OK, JSONObject().put("ok", true).put("version", ver).put("page", pageTag.trim('"')))
     }
-    uri == "/api/diagnostics" && s.method == Method.GET -> diagnostics()
+    uri == "/api/diagnostics" && s.method == Method.GET -> diagnostics(rootGate(s) == null)
     uri == "/api/matchi_probe" && s.method == Method.GET -> json(St.OK, MatchiProbe.report())
     uri == "/api/matchi_battery" && s.method == Method.GET -> json(St.OK, matchiBattery())
     uri == "/api/matchi_cpu" && s.method == Method.GET -> json(St.OK, JSONObject().put("text", MatchiCpu.read()))
     uri == "/api/screen/video" && s.method == Method.GET -> rootGate(s) ?: screenVideo(s)
     uri == "/api/screen/mode" && s.method == Method.GET -> rootGate(s) ?: screenMode()
     uri == "/api/screen/video/probe" && s.method == Method.GET -> rootGate(s) ?: json(St.OK, ScreenVideo.probe(ctx, 3_000))
+    uri == "/api/adb/status" && s.method == Method.GET -> rootGate(s) ?: adbStatus()
     uri == "/api/screen/input" && s.method == Method.POST -> rootGate(s) ?: run { auditBusy(s.remoteIpAddress ?: "?", "screen-input"); screenInput(body(s)) }
     uri == "/api/live/stream" && s.method == Method.GET -> rootGate(s) ?: liveStream(s)
     uri == "/api/live/view" && s.method == Method.POST -> rootGate(s) ?: liveView(s)

@@ -264,7 +264,6 @@ class MainActivity : Activity() {
         layoutParams = LinearLayout.LayoutParams(-1, dp(1)).apply { leftMargin = dp(66) }
     }
 
-    /** Values that come from preferences, not from the modem. */
     private fun refreshStatic() {
         webSub.text = if (!Tls.ready) "Starting the web console…"
             else "Open on your phone: ${Tls.scheme}://${HostControl.webAddress(this)}" + if (Tls.active) "" else "  (NOT encrypted)"
@@ -279,7 +278,6 @@ class MainActivity : Activity() {
             Color.argb(110, Color.red(color), Color.green(color), Color.blue(color)), 20f)
     }
 
-    /** Host state and root grant only (no modem / router polling). */
     private fun refreshStatus(manual: Boolean = false) {
         if (busy) return
         busy = true

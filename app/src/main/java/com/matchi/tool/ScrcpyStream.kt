@@ -4,7 +4,6 @@ import java.io.EOFException
 import java.io.IOException
 import java.io.InputStream
 
-/** Reads the scrcpy 5.0.1 video socket: handshake, session packets and media packets. */
 object ScrcpyStream {
     const val CODEC_H264 = 0x68323634
     const val NAME_LEN = 64
@@ -49,7 +48,6 @@ object ScrcpyStream {
         return Handshake(name, codec)
     }
 
-    /** The next packet, or null when the stream ended cleanly between two packets. */
     fun readPacket(i: InputStream): Packet? {
         val first = i.read()
         if (first < 0) return null
@@ -70,7 +68,6 @@ object ScrcpyStream {
 
     class Snapshot(val width: Int, val height: Int, val config: Packet.Media, val packets: List<Packet.Media>)
 
-    /** The config packet and every packet since the last key frame, so a new viewer decodes at once. */
     class GopCache(private val maxPackets: Int = 180, private val maxBytes: Int = 3_000_000) {
         private var width = 0
         private var height = 0

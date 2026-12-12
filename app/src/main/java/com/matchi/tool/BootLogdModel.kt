@@ -18,7 +18,6 @@ object BootLogdModel {
     }
 
     private val versionRx = Regex("^# MATCHI_LOGD_VERSION=(\\d+)\\s*$", RegexOption.MULTILINE)
-    /** The "# MATCHI_LOGD_VERSION=n" header of a script text, or null. */
     fun scriptVersion(text: String): Int? = versionRx.find(text.take(2000))?.groupValues?.get(1)?.toIntOrNull()
 
     fun needsReinstall(installed: Int?, bundled: Int?): Boolean = bundled != null && (installed == null || installed < bundled)

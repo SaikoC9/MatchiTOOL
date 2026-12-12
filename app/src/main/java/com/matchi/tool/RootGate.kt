@@ -3,7 +3,6 @@ package com.matchi.tool
 object RootGate {
     const val MAX_SESSION_MS = 4L * 60 * 60 * 1000
 
-    /** True when the session is known and young enough. */
     fun freshEnough(ageMs: Long?, maxMs: Long = MAX_SESSION_MS): Boolean = ageMs != null && ageMs >= 0 && ageMs <= maxMs
 
     fun insecureNeedsConfirm(tlsActive: Boolean, loopback: Boolean, confirmHeader: String?): Boolean =

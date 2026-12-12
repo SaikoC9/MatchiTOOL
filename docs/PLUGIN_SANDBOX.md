@@ -1,6 +1,6 @@
 # Sandboxed plugins
 
-For 1.4.6 (sandbox unchanged since 1.4.1, except sandboxed plugins cannot use the web gate).
+Sandboxed plugins cannot use the web gate.
 
 A plugin normally runs in the console page with your session. A plugin switched to **Sandbox** (Plugins, shield button) runs in an isolated frame. **Trusted stays the default.** Only `.js` plugins can be sandboxed.
 
@@ -15,7 +15,7 @@ A plugin normally runs in the console page with your session. A plugin switched 
 
 Always: `matchi.toast(text, color?)` (shown as `[Plugin name] text`), `matchi.info()`, `matchi.close()`, `matchi.storage.get/set/remove/keys` (private, 256 KB, 100 keys).
 
-`matchi.onUninstall(fn)` registers the plugin's own stop code. No header or extra approval: every call `fn` makes is checked like any other. On "Delete and stop" the page runs `fn` in the frame for at most 15 s, then MatchiTOOL scans again; only a clean scan lets the delete go through. A hook that throws or does not finish keeps the plugin. Details: [`PLUGIN_STOP.md`](PLUGIN_STOP.md) ("The stop hook"). Example: `docs/examples/Sandbox_Hook_Example.js`.
+`matchi.onUninstall(fn)` registers the plugin's own stop code. No header or extra approval: every call `fn` makes is checked like any other. On "Delete and stop" the page runs `fn` in the frame for at most 15 s, then MatchiTOOL scans again; only a clean scan lets the delete go through. A hook that throws or does not finish keeps the plugin. Details: [`PLUGIN_STOP.md`](PLUGIN_STOP.md) ("The stop hook").
 
 **Turn off and stop does not run the hook.** It runs the declared `@matchi-uninstall` commands (each also granted via `@matchi-needs shell:`), the process sweep and the undo, but not `fn`. On "Delete and stop" the sweep and undo still apply, and the hook's own result is never believed: the scan decides.
 
@@ -28,7 +28,7 @@ Only when declared in the first 80 lines **and** approved:
 | `// @matchi-needs shell: cat /proc/uptime` | `matchi.shell('cat /proc/uptime')`: **that exact text** (max 10, 300 chars, must pass `shellDanger`) |
 | `// @matchi-needs net: api.example.com` | frame may contact `https://api.example.com`; host must also be in **Plugins > Network rules** |
 
-A wrong or refused line grants nothing and is listed in the confirm dialog. Example: `docs/examples/Sandbox_Uptime.js`.
+A wrong or refused line grants nothing and is listed in the confirm dialog.
 
 ## Approval
 

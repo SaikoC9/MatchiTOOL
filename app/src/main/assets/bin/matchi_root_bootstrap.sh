@@ -1,5 +1,4 @@
 #!/system/bin/sh
-# MatchiTOOL root bootstrap — samba "root preexec" technique.
 
 APP_DIR="/data/data/com.matchi.tool/files"
 SOCK="$APP_DIR/matchi_root_boot.sock"
@@ -20,8 +19,7 @@ rotate_log() {
     [ -n "$sz" ] && [ "$sz" -ge "$MAX_LOG" ] && echo "[$(date)] log rotated" > "$LOG"
 }
 
-# mkdir is atomic: several smbd connections landing at once must still only
-# start one listener.
+# mkdir is atomic: only one listener starts.
 if ! mkdir "$LOCK_DIR" 2>/dev/null; then
     exit 0
 fi
@@ -34,11 +32,7 @@ if [ ! -x "$SOCAT" ]; then
     exit 0
 fi
 
-# PIDFILE/SOCK survive a reboot (app storage); the socat process does not. Android
-# reassigns PIDs from low numbers right after boot, so an old PID can coincidentally
-# match an unrelated new process — kill -0 alone can't tell "still alive" from "reused
-# after reboot". Guard it with a boot-id (now - uptime) stamped alongside the PID: only
-# trust OLDPID when that stamp matches the current boot.
+# PIDs are reused after reboot: trust the PID only with the same boot id.
 boot_id() {
     up=$(cut -d. -f1 /proc/uptime 2>/dev/null)
     now=$(date +%s 2>/dev/null)
@@ -53,7 +47,7 @@ if [ -n "$CUR_BOOT" ] && [ -n "$OLD_BOOT" ]; then
     [ "$diff" -le 10 ] && SAME_BOOT=1
 fi
 
-# pgrep -f on a cmdline this long is unreliable on this firmware (it can miss a live listener), so liveness is a PID file, not pgrep.
+# Use the PID file: pgrep is unreliable here.
 OLDPID=$(cat "$PIDFILE" 2>/dev/null)
 case "$OLDPID" in ''|*[!0-9]*) OLDPID= ;; esac
 if [ "$SAME_BOOT" = 1 ] && [ -n "$OLDPID" ] && [ -S "$SOCK" ] && kill -0 "$OLDPID" 2>/dev/null; then
@@ -63,7 +57,7 @@ fi
 rm -f "$SOCK"
 log "starting root bootstrap listener at $SOCK"
 
-# mode=777 is required:
+# mode=777 is required.
 "$SOCAT" -d -d UNIX-LISTEN:"$SOCK",fork,reuseaddr,unlink-early,mode=777 EXEC:/system/bin/sh >> "$LOG" 2>&1 &
 echo $! > "$PIDFILE"
 [ -n "$CUR_BOOT" ] && echo "$CUR_BOOT" > "$BOOTFILE"

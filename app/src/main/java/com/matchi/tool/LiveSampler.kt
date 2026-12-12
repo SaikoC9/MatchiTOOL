@@ -167,7 +167,6 @@ done
 }
 
 interface LiveShell {
-    /** Next output line, or null when the reader has ended. Blocks. */
     fun readLine(): String?
     fun close()
     val engine: String get() = LiveEngine.ENGINE_SHELL
@@ -221,7 +220,6 @@ class LiveSampler(
 
     fun isRunning(): Boolean = synchronized(monitor) { worker != null }
 
-    /** Starts the reader. Does nothing if it is already running. */
     fun start() {
         synchronized(monitor) {
             if (worker != null) return
@@ -329,8 +327,7 @@ private class RootLiveShell(private val p: Process, override val engine: String 
     companion object {
         fun start(binary: String? = null, socketPath: String? = null): LiveShell {
             val run = binary?.let { LiveEngine.command(it) }
-            // Root socket first: Magisk can reject su for the app uid while the app still has root
-            // through the bootstrap socket (advanced root). If nothing listens, fall through to su.
+            // Try the root socket first; fall back to su.
             if (socketPath != null) {
                 val engine = if (run != null) LiveEngine.ENGINE_BINARY else LiveEngine.ENGINE_SHELL
                 try {

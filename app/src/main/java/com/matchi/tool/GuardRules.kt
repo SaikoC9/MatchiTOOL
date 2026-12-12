@@ -45,7 +45,6 @@ internal fun isLoopbackAddress(raw: String): Boolean {
     return x == "::1" || x == "0:0:0:0:0:0:0:1" || x == "localhost" || x.startsWith("127.")
 }
 
-/** "wait 30 s" / "wait 3 minutes" text for a lockout answer. */
 internal fun waitText(waitMs: Long): String {
     val secs = (waitMs + 999) / 1000
     return if (secs >= 120) "${(secs + 59) / 60} minutes" else "$secs s"

@@ -22,7 +22,6 @@ internal class WifiAutoPortImpl(private val ctx: Context) : WifiAutoPort {
     @Volatile var lastLink: TetherLink? = null; private set
     @Volatile var lastWifiOn: Boolean? = null; private set
     @Volatile var lastHolds: Boolean = false; private set
-    /** Shown in the status line; null when nothing is wrong. */
     @Volatile var problem: String? = null; private set
 
     private var seenLink = TetherLink.UNKNOWN
@@ -112,7 +111,6 @@ object WifiAutoLoop {
     @Volatile private var seen: Seen? = null
     private var lastTrace = ""
 
-    /** What the Network window shows. */
     class Status(val enabled: Boolean, val passwordSaved: Boolean, val running: Boolean, val line: String)
 
     @Synchronized fun sync(ctx: Context) {
@@ -129,7 +127,6 @@ object WifiAutoLoop {
         e.scheduleWithFixedDelay({ tickSafely() }, FIRST_MS, POLL_MS, TimeUnit.MILLISECONDS)
     }
 
-    /** The service stops: the loop ends, the state file stays. */
     @Synchronized fun shutdown() {
         try { exec?.shutdownNow() } catch (e: Exception) { Quiet.note("WifiAutoLoop.shutdown", e) }
         exec = null; port = null; watcher = null; seen = null

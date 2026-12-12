@@ -15,7 +15,6 @@ object Reaper {
 
     fun bundledScript(ctx: Context): String = ctx.assets.open("bin/matchi_reaper.sh").bufferedReader().use { it.readText() }
 
-    /** The wipe switch. ON until the owner turns it off. */
     fun enabled(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_ENABLED, true)
 
     @Synchronized

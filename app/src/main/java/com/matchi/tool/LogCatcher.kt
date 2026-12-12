@@ -150,7 +150,7 @@ object LogCatcher {
             app!!.getSharedPreferences("matchi_log_catcher", Context.MODE_PRIVATE).edit()
                 .putString("session_id", id).putBoolean("session_active", true).commit()
         }
-        // Start capture only after the session file is ready.
+        // Wait for the session file before capture.
         DeviceLogs.settings(app!!)
         startLogcatCapture()
         DeviceLogs.start(app!!)

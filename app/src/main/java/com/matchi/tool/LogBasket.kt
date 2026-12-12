@@ -6,7 +6,6 @@ internal object LogBasket {
     const val AUDIT = "audit"
     const val BOOT = "boot"
 
-    /** Display order of the types in the list. */
     private val order = listOf(SESSION, EXPORT, AUDIT, BOOT)
 
     data class Row(

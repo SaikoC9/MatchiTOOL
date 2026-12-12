@@ -21,7 +21,6 @@ class HostService : Service() {
     private var lanTicks = 0                      // same: only that task
     private val workers: ScheduledExecutorService by lazy { Executors.newScheduledThreadPool(4) }
 
-    // catches power-menu reboot; /api/shell's own reboot path is handled in WebRoutesRoot.kt
     private var shutdownReceiver: android.content.BroadcastReceiver? = null
     private fun registerShutdownReceiver() {
         if (shutdownReceiver != null) return
@@ -190,6 +189,8 @@ class HostService : Service() {
         fun finished() { if (pending.decrementAndGet() == 0) bootTasksRunning.set(false) }
         workers.execute {
             try {
+                SaikoRoot.rearm(this)
+                SaikoRoot.waitUntilActiveIfWanted(this, 20_000L)
                 val result = RootShell.run(this, BOOT_SCRIPT.replace('\u00a7', '$'), 170_000)
                 LogCatcher.log("INFO", "HostService", "Boot tasks: ${if (result.success) "completed" else "not completed"}: ${result.content.take(1200)}")
                 if (!result.success) logHungBootScript()
@@ -277,7 +278,7 @@ class HostService : Service() {
         private const val SAMBA_TRIES = 6
         private const val SAMBA_WAIT_MS = 20_000L
 
-        private const val OLD_TMP_CLEANUP = "rm -rf /data/local/tmp/matchi_jobs /data/local/tmp/matchi_memory_clean\n" +
+        private const val OLD_TMP_CLEANUP = "rm -rf /data/local/tmp/matchi_jobs /data/local/tmp/matchi_memory_clean /data/local/tmp/matchi_scrdbg\n" +
             "rm -f /data/local/tmp/mt_isms.sh /data/local/tmp/matchi_update.log /data/local/tmp/.matchi_out_prev.apk\n" +
             "rm -f /data/local/matchitool/sms_delete_debug.txt\n" +
             "exit 0"

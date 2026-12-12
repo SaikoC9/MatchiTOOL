@@ -1,11 +1,9 @@
 (function () {
   'use strict';
-  // Advanced (root bootstrap) logic only. The Access card in samba-ui.js draws it.
-  // State: on = socket is up; wait = staged, socket not up yet (shown as "Starting").
-  let st = { on: false, wait: false, granted: false, manager: '' }, subs = [], busy = false, pollTimer = 0;
+  let st = { on: false, wait: false, granted: false, manager: '', fota: false }, subs = [], busy = false, pollTimer = 0;
   const emit = () => { for (const f of subs) { try { f(st); } catch (e) { /* a bad listener must not stop the rest */ } } };
   function put(s, wait) {
-    st = { on: !!(s && s.sambaBootstrapActive), wait: !!wait, granted: !!(s && s.granted), manager: String((s && s.manager) || '').slice(0, 24) };
+    st = { on: !!(s && s.sambaBootstrapActive), wait: !!wait, granted: !!(s && s.granted), manager: String((s && s.manager) || '').slice(0, 24), fota: !!(s && s.fotaDisabled) };
     emit();
   }
   async function load(quiet) {
@@ -37,7 +35,6 @@
     busy = true;
     try {
       const r = await api('/api/root/samba-bootstrap', { method: 'POST', body: JSON.stringify({ enable: value }) });
-      // staged ok but the root socket isn't up yet: keep it on as "Starting"
       if (value && r.ok && !r.active) { put({ sambaBootstrapActive: false }, true); pollUntilActive(); }
       else { put({ sambaBootstrapActive: r.active }); clearTimeout(pollTimer); }
       createToast(String(r.message || '').slice(0, 160), r.ok ? 'green' : 'red');

@@ -2,7 +2,7 @@ package com.matchi.tool
 
 import java.util.concurrent.locks.ReentrantLock
 
-/** Pure decision logic for SaikoRoot (no Android classes, so it is unit-tested without a device). SaikoRoot supplies the effects through [Ops]. */
+// SaikoRoot logic without Android classes, for unit tests.
 object SaikoCore {
     data class Outcome(val ok: Boolean, val message: String)
 
@@ -11,18 +11,13 @@ object SaikoCore {
         fun setWanted(v: Boolean)
         fun active(): Boolean
         fun socketFileExists(): Boolean
-        /** Adds the bootstrap block. */
         fun stage(): Outcome
-        /** Removes the bootstrap block and unlocks the config, verified. No block present counts as ok. */
         fun unstage(): Outcome
         fun lock(): Boolean
-        /** Starts the self-connect that makes smbd run the bootstrap script. */
         fun connect()
         fun waitActive(ms: Long): Boolean
-        /** Stops the listener and deletes the runtime files, through the root socket. */
         fun stopListener(): Outcome
         fun log(level: String, message: String)
-        /** Starts [followLock] in the background so the config is locked as soon as the socket is up. Default: do nothing (the watchdog still locks). */
         fun lockSoon() {}
     }
 
@@ -31,7 +26,7 @@ object SaikoCore {
     const val LOCK_POLL_MS = 500L
     private val busy = ReentrantLock()
 
-    /** enable() and disable() queue here; rearm() skips instead, so the watchdog can never undo a half-finished disable. */
+    // enable/disable wait here; rearm skips, so it cannot undo a disable.
     fun <T> exclusive(block: () -> T): T {
         busy.lock()
         try { return block() } finally { busy.unlock() }
@@ -62,12 +57,7 @@ object SaikoCore {
         o.lockSoon()
     }
 
-    /**
-     * After a connect: waits for the socket, then locks at once instead of leaving the config unlocked until the next watchdog tick.
-     * Runs off the request thread. Takes the shared lock only for the lock call itself and re-checks wanted()/active() inside it, so a
-     * disable that runs meanwhile always wins. Gives up quietly when the wait runs out or the lock fails: the watchdog keeps retrying.
-     * Returns true when the config was locked.
-     */
+    // Lock the config once the socket is up. A disable always wins.
     fun followLock(o: Ops, waitMs: Long = LOCK_FOLLOW_MS, pollMs: Long = LOCK_POLL_MS): Boolean {
         val deadline = System.currentTimeMillis() + waitMs
         while (true) {
@@ -89,15 +79,12 @@ object SaikoCore {
         }
     }
 
-    /**
-     * wanted turns false only once the block is gone and the config unlocked, so a failed disable stays enabled and can be retried.
-     * The listener is stopped only after that. A retry after a failed stop passes the restore step at once (no block counts as restored).
-     */
+    // Restore config first, then stop the listener. Failure stays retryable.
     fun disable(o: Ops): Outcome = exclusive { disableLocked(o) }
 
     private fun disableLocked(o: Ops): Outcome {
         if (o.socketFileExists() && !o.active()) {
-            // stale socket, dead listener: a fresh self-connect brings the root channel back so the restore can run
+            // Dead listener: reconnect so the restore can run.
             o.connect()
             o.waitActive(STALE_WAIT_MS)
         }
@@ -114,11 +101,7 @@ object SaikoCore {
         return Outcome(true, "Root bootstrap disabled.")
     }
 
-    /**
-     * Runs as root through the socket. Kills the recorded PID only when the boot id matches this boot (same rule as the
-     * bootstrap script: a PID file from before a reboot names an unrelated process now) and the process is socat.
-     * The runtime files go only after that kill held. Last line: OK, or ERR <reason>.
-     */
+    // Kill only if boot id matches and the process is socat.
     fun cleanupScript(pidFile: String, bootFile: String, sockFile: String): String = """
         pf=${SmbConf.q(pidFile)}; bf=${SmbConf.q(bootFile)}; sk=${SmbConf.q(sockFile)}
         pid=§(cat "§pf" 2>/dev/null); case "§pid" in ''|*[!0-9]*) pid= ;; esac

@@ -44,4 +44,4 @@ Odd but on purpose:
     tools/doctor/{go.mod,main.go,checks.go,main_test.go,README.md}
     .github/workflows/build-doctor.yml
 
-Run the workflow, download `matchitool-doctor-arm64`, copy to `app/src/main/assets/bin/matchi-doctor` and writing the SHA-256 into `NOTICE.md`, `docs/BINARIES.md` and `BinaryHashes.kt` (`scripts/gen_binary_hashes.py`). The app does not call it until that second step.
+Run the workflow, download `matchitool-doctor-arm64`, copy to `app/src/main/assets/bin/matchi-doctor` and writing the SHA-256 into `NOTICE.md`, `docs/BINARIES.md` and `BinaryHashes.kt` (`scripts/gen_binary_hashes.py`). Full diagnose calls it.

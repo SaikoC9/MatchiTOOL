@@ -68,7 +68,6 @@ object WifiGoform {
         return when (s.onChips[0]) { 0 -> BAND_24; 1 -> BAND_5; else -> "other" }
     }
 
-    /** True / false, or null when the reply does not tell. */
     fun isOn(s: Seen?): Boolean? = mode(s)?.let { it != OFF }
 
     fun bandOf(s: Seen?): String? = mode(s)?.takeIf { it == BAND_24 || it == BAND_5 }

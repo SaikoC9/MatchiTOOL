@@ -10,11 +10,10 @@ internal const val CAP_UNINSTALL_PREFIX = "unin:"
 
 internal class PluginRecord(val sha: String, val caps: List<String>)
 
-private val CAP_ROOT_RX = Regex("""runShellWithRoot|\bmatchi\.root\b|/api/shell\b|/api/matchi_shell\b""")
+private val CAP_ROOT_RX = Regex("""runShellWithRoot|\bmatchi\.root\b|/api/shell\b|/api/matchi_shell\b|/api/adb_shell\b|\bmatchi\.adb\b|runShellViaAdb""")
 private val CAP_NET_RX = Regex("""\b(?:fetch|XMLHttpRequest|sendBeacon|WebSocket|EventSource|importScripts)\b""")
 private val CAP_TOKEN_RX = Regex("""matchi_token|\bTOKEN\b|x-token""")
 
-/** SHA-256 of [bytes] as 64 lower-case hex characters. */
 internal fun sha256Hex(bytes: ByteArray): String =
     MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
@@ -32,7 +31,6 @@ internal fun pluginCaps(code: String, hosts: List<String>): List<String> {
     return out
 }
 
-/** Capabilities in [now] that were not in [approved]. */
 internal fun addedCaps(approved: List<String>, now: List<String>): List<String> = now.filter { it !in approved }
 
 internal fun integrityState(approvedSha: String?, currentSha: String): String = when {
@@ -41,7 +39,6 @@ internal fun integrityState(approvedSha: String?, currentSha: String): String = 
     else -> "changed"
 }
 
-/** One plain line for a capability, for the confirm dialog. */
 internal fun describeCap(cap: String): String = when {
     cap == CAP_ROOT -> "runs root commands"
     cap == CAP_NET -> "makes network requests"

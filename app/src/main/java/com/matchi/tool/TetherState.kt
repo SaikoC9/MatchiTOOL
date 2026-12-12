@@ -1,6 +1,5 @@
 package com.matchi.tool
 
-/** What the USB link to the PC looks like right now. */
 enum class TetherLink { ACTIVE, IDLE, UNKNOWN }
 
 object TetherState {

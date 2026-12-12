@@ -5,7 +5,6 @@ import android.content.Context
 object WebGate {
     private class Running(val decl: GateDecl, val listen: Int, val proxy: WebGateProxy)
 
-    /** [ticket] and [port] are set on success, [error] otherwise. */
     class Opened(val ticket: String?, val port: Int, val error: String?)
 
     private val lock = Any()

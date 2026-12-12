@@ -8,7 +8,7 @@ import jcifs.smb.SmbFile
 import java.util.Properties
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Self-connects to this device's own SMB share so smbd runs its root preexec immediately, instead of waiting for an external client to browse the share first,... */
+// Connect to our own share so smbd runs root preexec now.
 object SaikoConnect {
     private val running = AtomicBoolean(false)
     private const val MAX_TRIES = 6
@@ -34,7 +34,7 @@ object SaikoConnect {
                     try {
                         SmbFile(url, cifs).exists()
                     } catch (_: Exception) {
-                        // smbd may not have picked up the new conf yet; retry
+                        // smbd may not have reloaded yet: retry.
                     }
                     if (!SaikoRoot.isActive(ctx)) Thread.sleep(RETRY_DELAY_MS)
                 }

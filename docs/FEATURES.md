@@ -1,7 +1,5 @@
 # Features
 
-For 1.4.6.
-
 ## Root model
 
 MatchiTOOL is a root client. It does not root the device. It runs the existing `su` (`su -c sh`). Your root manager (Magisk, KernelSU, APatch) grants root and can revoke it.
@@ -24,7 +22,9 @@ Rooting the stock F50: [`F50_STOCK_ROOT.md`](F50_STOCK_ROOT.md). Security: [`SEC
 
 AT Radio, Network Diagnostics, Live Status, Memory Cleaner, Change IP, SMS, Screen Control. They live in `web/index.html`. Don't run tools that control the same modem or firewall rules at once. Own plugins: [`PLUGINS.md`](PLUGINS.md).
 
-- **Root terminal** and the `runShellWithRoot` plugin bridge.
+- **Terminal** with three modes: Root, ADB shell, App user. Plugin bridges: `matchi.root`, `matchi.adb`, `matchi.user`.
+- **Without root:** shell calls try ADB first, then the app user. Tools that need root say so.
+- **Advanced** (home card): switch for the fallback root channel ([`SMBD_ROOT.md`](SMBD_ROOT.md)). While on, it also disables the ZTE FOTA packages; off restores them. It asks first.
 - **AT commands** via bundled `sendat` (must match the CPU architecture).
 - **Router API proxy** for SMS and live signal.
 - **Screen control:** H.264 video (scrcpy server over local ADB, WebCodecs, HTTPS) and `input`, viewable from a second phone. Fps: Auto, 30, 60. Needs ADB on port 5555.
@@ -49,13 +49,23 @@ AT Radio, Network Diagnostics, Live Status, Memory Cleaner, Change IP, SMS, Scre
 
 Shows CPU, memory, load, uptime, temperatures. Read-only except the CPU Governor. It never disables thermal services or touches GPU or charging. Temperature bands are advice, not proof of throttling.
 
-**Refresh:** Live (1 s), Balanced (speed 1 s, rest 15 s) or Eco. The panel pauses when closed, when another tool window is open, and when the tab is hidden. Router read every 3 s, root shell every 15 s. At 60 C: 6 s and 30 s. At 70 C: 15 s and 90 s, header shows `cooling`. Temperatures come from kernel thermal zones, not the battery sensor.
+**Refresh:** Live (always 1 s, no heat slowdown), Balanced (speed 1 s, rest 15 s) or Eco. The panel pauses when closed, when another tool window is open, and when the tab is hidden. Router read every 3 s, root shell every 15 s. In Balanced and Eco: at 60 C 6 s and 30 s; at 70 C 15 s and 90 s, header shows `cooling`. Temperatures come from kernel thermal zones, not the battery sensor.
 
-**Push stream:** in Live and Balanced on a cool phone, one root reader pushes readings every second while a visible tab watches. Eco, warm or hot phone, paused battery and plain HTTP use polling. Polling also takes over if the stream drops.
+**Push stream:** in Live and Balanced, one root reader runs while a visible tab watches. Live pushes every 1 s. Balanced pushes every 3 s, every 5 s when hot. Eco, paused battery and plain HTTP use polling. Polling also takes over if the stream drops.
 
 **CPU Governor** (tap the CPU tile): writes to `/sys/devices/system/cpu` only when you change something: cores on/off, mode per cluster, locked speed in Manual mode. A change lasts until restart unless you press **Save for boot** (writes `/data/local/matchitool/boot.d/10-cpu.sh`). **Remove from boot** deletes it. If a saved setting breaks the device, delete that file with adb or a root shell.
 
 **Change IP** (home button): turns mobile data off and on for a new carrier address; shows local and public IP. Hotspot clients lose internet for a few seconds. Works with root denied.
+
+## More tools
+
+- **Network window:** Data, Wi-Fi, Devices, APN, LAN / DHCP, MTU / MSS, Light. Writes ask first. See [`NETWORK_FORMATS.md`](NETWORK_FORMATS.md).
+- **Limit speed:** per-device caps in Network > Devices. See [`LIMIT_SPEED.md`](LIMIT_SPEED.md).
+- **Radio settings** card: network mode, band lock, cell lock. **Performance mode** switches CPU cores 4 to 7, no reboot. See [`AT_RADIO_FORMATS.md`](AT_RADIO_FORMATS.md).
+- **Shares** card: F50 storage as a network drive. **Hook** switch: `samba.sh` runs fixed root jobs (mounts, APK install). See [`BINARIES.md`](BINARIES.md).
+- **Plugin guard** card (off by default): watches plugin CPU and memory, throttles or kills. See [`PLUGIN_RULES.md`](PLUGIN_RULES.md).
+- **Today** tile in Live status: tap for daily data use, last 30 days.
+- **First-open agreement:** shown once on a fresh install, before sign-in.
 
 ## Log Catcher
 
@@ -78,7 +88,7 @@ Logs can hold device and network data. Keep exports private.
 Log Catcher > **Boot capture** installs `matchi_logd.sh` in `/data/adb/service.d/`. At boot it starts `logcat -b all` and `dmesg -w`, writing rotating files to `/data/local/matchitool/bootlogs/`.
 
 - Survives app kills, crashes, updates. Includes early-boot lines.
-- Disk use capped (about 41 MB). Pauses when `/data` is low.
+- Disk use capped (about 42 MB). Pauses when `/data` is low.
 - Remove from the same panel, optionally deleting the files.
 - Needs root and Magisk, KernelSU or APatch.
 
@@ -88,9 +98,9 @@ Log Catcher > **Boot capture** installs `matchi_logd.sh` in `/data/adb/service.d
 
 - Must be this app, same signing key.
 - Newer version or different SHA-256: updates. Identical file: reinstalls. Older version: rolls back, data kept.
-- You confirm the SHA-256 before install. Install runs via root (`pm install -r`, plus `-d` for rollback).
+- You confirm the SHA-256 before install. Install tries the Hook (if on), root (`pm install -r`, plus `-d` for rollback), ADB (no tap), then the system installer (tap confirm on the phone). Rollback needs root.
 
-**Update link:** default `https://github.com/SaikoC9/MatchiTOOL/releases/latest/download/MatchiTOOL.apk`. If you fork, change `D` in the page script near `matchi_ota_url`, or paste your link once (the browser remembers it).
+**Update link:** default `https://github.com/SaikoC9/MatchiTOOL/releases/latest/download/MatchiTOOL.apk`. If you fork, change `DEF_URL` in the page script near `matchi_ota_url`, or paste your link once (the browser remembers it).
 
 - A release page link (`.../releases/tag/build-115`) becomes the download link.
 - If the APK has another name, the only `.apk` in the release is used.

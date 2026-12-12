@@ -11,7 +11,6 @@ import java.util.concurrent.atomic.AtomicLong
 
 data class ShellResult(val success: Boolean, val content: String)
 
-/** Read-only description of the currently granted su session. */
 data class RootStatus(
     val granted: Boolean,
     val uid: String,
@@ -90,13 +89,11 @@ object RootShell {
 
     fun noteMatchiUserMode() = blockSu()
 
-    /** True when a failed result means no usable root. */
     fun matchiUserMode(r: ShellResult): Boolean = !r.success && (inMatchiUserMode() || r.content.contains("[root shell closed]") || looksLikeSuRefusal(r))
 
     fun resetDenial() { suBlockedUntil = 0L }
 
     private val SU_REFUSAL = Regex("(?m)^\\s*(sh: )?(\\S*/)?su\\b.*(denied|not allowed|authori|not found|no such file|unable to start|cannot run|inaccessible)")
-    // some su binaries just print "Permission denied" with no "su" prefix
     private val BARE_DENIAL = Regex("^(permission denied|operation not permitted)\\.?$")
 
     private fun looksLikeSuRefusal(r: ShellResult): Boolean {
@@ -107,7 +104,7 @@ object RootShell {
         return SU_REFUSAL.containsMatchIn(lower) || BARE_DENIAL.matches(lower)
     }
 
-    /** True only when the su CHANNEL itself looks unusable (missing/denied su, or the process failed to even start) rather than "su worked but the command's own exi... */
+    // True only if su itself is broken, not when the command failed.
     private fun suChannelUnusable(r: ShellResult): Boolean {
         if (r.success) return false
         return looksLikeSuRefusal(r) ||
@@ -115,7 +112,6 @@ object RootShell {
             r.content.startsWith("Unable to start su:")
     }
 
-    /** Fallback root channel for stock (non-Magisk) firmware: */
     private fun runViaSambaBootstrap(ctx: Context, script: String, timeoutMs: Long): ShellResult? {
         val sock = SaikoRoot.socketFile(ctx)
         if (!sock.exists()) return null
@@ -238,7 +234,6 @@ object RootShell {
             val line = s.lines.poll(remain, TimeUnit.MILLISECONDS) ?: continue
             if (line == EOF) {
                 val text = sb.toString().trimEnd()
-                // !s.used means the shell never reached the end marker, i.e.
                 if (!s.used && looksLikeSuRefusal(ShellResult(false, text))) return null
                 killScriptTree(pf, o)
                 return ShellResult(false, (text + "\n[root shell closed]").trim())

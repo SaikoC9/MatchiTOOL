@@ -86,14 +86,12 @@ class SessionStore(
         }
     }
 
-    /** Sign one session out. */
     fun revoke(token: String?) {
         if (token.isNullOrEmpty() || token.length > MAX_TOKEN_LEN) return
         val key = hash(token)
         synchronized(map) { if (map.remove(key) != null) persistLocked() }
     }
 
-    /** Sign everybody out (password changed). */
     fun revokeAll() {
         synchronized(map) { map.clear(); persistLocked() }
     }
