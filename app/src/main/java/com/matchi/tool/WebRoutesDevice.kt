@@ -1,0 +1,383 @@
+package com.matchi.tool
+
+import android.util.Xml
+import java.io.StringReader
+import java.security.MessageDigest
+import org.json.JSONArray
+import org.json.JSONObject
+import org.xmlpull.v1.XmlPullParser
+
+internal fun WebServer.diagnostics(): Reply {
+    val dir = ctx.filesDir.absolutePath
+    var r = RootShell.run(ctx, DiagScript.script(dir, false), 30_000)
+    val user = RootShell.matchiUserMode(r)
+    if (user) r = UserShell.run(ctx.filesDir, DiagScript.script(dir, true), 30_000)
+    val doctor = runDoctor(user)
+    val report = r.content + "\n--- bundled binaries ---\n" + BinaryCheck.report(ctx) +
+        "\n--- matchi-doctor ---\n" + (if (doctor.second != null) DoctorReport.section(doctor.second!!) else Doctor.notRun(doctor.first))
+    val out = JSONObject().put("success", r.success).put("report", report).put("generatedAt", System.currentTimeMillis())
+    doctor.second?.let { out.put("doctor", it.json) }
+    return json(St.OK, out)
+}
+
+private fun WebServer.runDoctor(userMode: Boolean): Pair<String, DoctorReport.Parsed?> {
+    BinaryCheck.problem(ctx, Doctor.BINARY)?.let { return Pair(it, null) }
+    val dir = ctx.filesDir.absolutePath
+    val rootCmd = Doctor.command(dir, BinaryHashes.table())
+    val userCmd = Doctor.command(dir, BinaryHashes.table(), Doctor.USER_SKIP)
+    if (rootCmd == null || userCmd == null) return Pair("the files folder path or a hash was not in the expected form", null)
+    var user = userMode
+    var r = if (user) UserShell.run(ctx.filesDir, userCmd, 20_000) else RootShell.run(ctx, rootCmd, 20_000)
+    if (!user && RootShell.matchiUserMode(r)) {
+        user = true
+        r = UserShell.run(ctx.filesDir, userCmd, 20_000)
+    }
+    var parsed = DoctorReport.parse(r.content)
+    if (parsed != null && user) {
+        val (ok, text) = AtRun.one(ctx, "AT", 0, 6_000)
+        parsed = DoctorReport.withExtra(parsed, listOf(Doctor.userRoot(), Doctor.userModem(ok && text.contains("OK"), text)))
+    }
+    return if (parsed != null) Pair("", parsed)
+    else Pair(if (r.success) "it gave no report" else r.content.ifBlank { "it failed to start" }.take(240), null)
+}
+
+internal fun WebServer.inspectFirmware(req: JSONObject): Reply {
+    val name = req.optString("name").take(160)
+    val content = req.optString("content")
+    if (content.isBlank() || content.length > 2_000_000) throw IllegalArgumentException("Firmware manifest must be 1 byte to 2 MB")
+    val lower = content.lowercase()
+    val format = when {
+        lower.contains("<?xml") || lower.contains("<partition") || lower.contains("<program") -> "xml"
+        lower.contains("partition_name:") || lower.contains("- partition_index:") -> "scatter"
+        else -> "text/unknown"
+    }
+    val labels = Regex("""(?im)^\s*(?:<partition[^>]*name=|partition_name\s*:\s*)(?:"([^"]+)"|'([^']+)'|([^\s>]+))""")
+    val partitions = linkedSetOf<String>()
+    labels.findAll(content).forEach { m -> (1..3).firstNotNullOfOrNull { m.groups[it]?.value }?.let { partitions.add(it) } }
+    val sha = MessageDigest.getInstance("SHA-256").digest(content.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+    val device = JSONObject()
+    val checks = JSONArray()
+    val warnings = JSONArray()
+    val manifestModels = Regex("""(?im)(?:product|model|project|platform|target)[_\s:=<>\"']+([A-Za-z0-9._-]{2,80})""")
+        .findAll(content).map { it.groupValues[1] }.distinct().take(30).toList()
+    val manifestPartitions = partitions.toList()
+    val risky = manifestPartitions.filter { it.lowercase() in setOf("preloader", "xbl", "abl", "boot", "vendor_boot", "vbmeta", "super", "modem", "persist", "userdata") }
+    if (format == "text/unknown") warnings.put("Unrecognized manifest format; no compatibility conclusion can be made")
+    if (format == "xml") {
+        try {
+            val parser = Xml.newPullParser()
+            parser.setInput(StringReader(content))
+            while (parser.next() != XmlPullParser.END_DOCUMENT) { /* well-formedness check only */ }
+            checks.put(JSONObject().put("check", "XML well-formedness").put("status", "valid"))
+        } catch (e: Exception) {
+            checks.put(JSONObject().put("check", "XML well-formedness").put("status", "invalid"))
+            warnings.put("XML parser rejected this manifest: ${e.message ?: "parse error"}")
+        }
+    }
+    if (manifestPartitions.isEmpty()) warnings.put("No partition names were recognized")
+    if (risky.isNotEmpty()) warnings.put("Manifest includes boot-critical or device-specific partitions: ${risky.joinToString(", ")}")
+    checks.put(JSONObject().put("check", "manifest format").put("status", if (format == "xml" || format == "scatter") "recognized" else "unknown"))
+    checks.put(JSONObject().put("check", "partition metadata").put("status", if (manifestPartitions.isNotEmpty()) "found" else "not found"))
+    checks.put(JSONObject().put("check", "device identity").put("status", "not verified").put("detail", "Manifest model labels are hints only; exact hardware and build compatibility requires a trusted device-specific source"))
+    val summary = JSONObject().put("fileName", name).put("format", format).put("sizeBytes", content.toByteArray(Charsets.UTF_8).size)
+        .put("sha256", sha).put("partitionCount", partitions.size).put("partitions", JSONArray(partitions.take(250)))
+        .put("manifestModelHints", JSONArray(manifestModels)).put("criticalPartitionHints", JSONArray(risky))
+        .put("checks", checks).put("warnings", warnings).put("flashPerformed", false)
+        .put("warning", "This is a static manifest preflight, not proof of compatibility. Never flash based only on filename, model hints, or partition names.")
+    return json(St.OK, summary)
+}
+
+internal fun WebServer.usbStatus(): Reply {
+    val script = """
+        echo "ADB=$(settings get global adb_enabled 2>/dev/null | tr -d '\r')"
+        echo "CONFIG=$(getprop sys.usb.config | tr -d '\r')"
+        echo "STATE=$(getprop sys.usb.state | tr -d '\r')"
+        echo "PERSIST=$(getprop persist.sys.usb.config | tr -d '\r')"
+        echo "TCP_SVC=$(getprop service.adb.tcp.port | tr -d '\r')"
+        echo "TCP_PERSIST=$(getprop persist.adb.tcp.port | tr -d '\r')"
+        echo "RNDIS_SUPPORTED=$(for f in /config/usb_gadget/*/functions/rndis.* /sys/kernel/config/usb_gadget/*/functions/rndis.*; do [ -e "${'$'}f" ] && { echo 1; exit; }; done; case "$(getprop sys.usb.config),$(getprop sys.usb.state)" in *rndis*) echo 1;; *) echo 0;; esac)"
+        echo "ECM_SUPPORTED=$(for f in /config/usb_gadget/*/functions/ecm.* /sys/kernel/config/usb_gadget/*/functions/ecm.* /config/usb_gadget/*/functions/cdc_ecm.* /sys/kernel/config/usb_gadget/*/functions/cdc_ecm.*; do [ -e "${'$'}f" ] && { echo 1; exit; }; done; case "$(getprop sys.usb.config),$(getprop sys.usb.state)" in *ecm*) echo 1;; *) echo 0;; esac)"
+        echo "NETIFS=$(ip -o link show 2>/dev/null | sed 's/: .*//' | tr '\n' ' ')"
+    """.trimIndent()
+    var r = RootShell.run(ctx, script, 15_000)
+    if (RootShell.matchiUserMode(r)) r = UserShell.run(ctx.filesDir, script, 15_000)
+    val lines = r.content.lines().mapNotNull { line ->
+        val i = line.indexOf('='); if (i > 0) line.substring(0, i) to line.substring(i + 1).trim() else null
+    }.toMap()
+    val adb = lines["ADB"] == "1"
+    val config = lines["CONFIG"].orEmpty()
+    val state = lines["STATE"].orEmpty()
+    val active = "$config,$state"
+    val rndis = active.contains("rndis", true)
+    val ecm = active.contains("ecm", true)
+    val tcpRaw = lines["TCP_SVC"].orEmpty().ifEmpty { lines["TCP_PERSIST"].orEmpty() }
+    val tcpPort = (tcpRaw.toIntOrNull() ?: 0).let { if (it in 1..65535) it else 0 }
+    return json(St.OK, JSONObject().put("success", r.success).put("adbEnabled", adb).put("adbTcpPort", tcpPort)
+        .put("usbConfig", config).put("usbState", state).put("persistConfig", lines["PERSIST"].orEmpty())
+        .put("rndisActive", rndis).put("ecmActive", ecm).put("usbTethering", rndis || ecm)
+        .put("rndisSupported", lines["RNDIS_SUPPORTED"] == "1").put("ecmSupported", lines["ECM_SUPPORTED"] == "1")
+        .put("networkInterfaces", lines["NETIFS"].orEmpty()).put("detail", r.content))
+}
+
+private fun keepAfterRebootScript(fn: String): String = """
+    if [ §OK = 1 ]; then
+      W="§(getprop sys.usb.config)"
+      case "§W" in *$fn*)
+        mkdir -p /data/local/matchitool
+        [ -f /data/local/matchitool/usb_persist_orig ] || getprop persist.sys.usb.config > /data/local/matchitool/usb_persist_orig
+        setprop persist.sys.usb.config "§W" && echo "Kept after reboot: persist.sys.usb.config=§(getprop persist.sys.usb.config)" ;;
+      esac
+    fi
+""".trimIndent().replace('§', '$')
+
+internal fun WebServer.usbEnableScript(fn: String, persist: Boolean = false): String {
+    val keepAfterReboot = if (persist) keepAfterRebootScript(fn) else ""
+    return """
+    has() { ls -l /config/usb_gadget/*/configs/*/ 2>/dev/null | grep -qi "§1"; }
+    ADB="§(settings get global adb_enabled 2>/dev/null | tr -d '\r')"
+    # the stock USB debugging switch may be on while Android's own flag is not: an adb already in the live config counts as on
+    case ",§(getprop sys.usb.config)," in *,adb,*) ADB=1 ;; esac
+    if [ "§ADB" = 1 ]; then CANDS="$fn,mtp,adb $fn,adb"; else CANDS="$fn,mtp $fn"; fi
+    echo "Before: sys.usb.config=§(getprop sys.usb.config)"
+    OK=0
+    for C in §CANDS; do
+      echo "Trying sys.usb.config=§C"
+      setprop sys.usb.config "§C"
+      sleep 3
+      if has $fn; then OK=1; echo "Active with §C"; break; fi
+    done
+    if [ §OK = 0 ]; then
+      echo "init did not apply it; trying svc (10 s limit)"
+      # svc accepts ONE function only (no ",adb", no "ecm"); anything else makes it crash with IllegalArgumentException
+      case "$fn" in
+        rndis) timeout 10 svc usb setFunctions rndis 2>&1; sleep 3; has $fn && OK=1 ;;
+        *) echo "svc cannot set $fn (not an Android USB function), skipped" ;;
+      esac
+    fi
+    for IF in usb0 rndis0 ecm0 ncm0; do
+      if ip link show "§IF" >/dev/null 2>&1; then
+        ip link set "§IF" up 2>&1
+        ip link set "§IF" master br0 2>&1 && echo "bridged §IF into br0"
+      fi
+    done
+    $keepAfterReboot
+    echo "--- gadget ---"
+    echo "config=§(getprop sys.usb.config) state=§(getprop sys.usb.state)"
+    ls -l /config/usb_gadget/*/configs/*/ 2>&1 | grep -- '->'
+    ls /config/usb_gadget/*/functions 2>&1
+    ip -o link show 2>/dev/null | grep -E 'usb|rndis|ecm|ncm|br0' || true
+    if [ §OK = 0 ]; then echo "USB function $fn is not active"; exit 3; fi
+""".trimIndent().replace('§', '$')
+}
+
+private val USB_UNBRIDGE = "for IF in usb0 rndis0 ecm0 ncm0; do ip link set \"§IF\" nomaster 2>/dev/null; done; ".replace('§', '$')
+
+private val USB_RESTORE = """
+    BASE="§(getprop persist.sys.usb.config)"; [ -n "§BASE" ] || BASE=mtp
+    BASE="§(printf '%s' "§BASE" | sed 's/\(^\|,\)rndis\($\|,\)/\1/g; s/\(^\|,\)ecm\($\|,\)/\1/g; s/\(^\|,\)cdc_ecm\($\|,\)/\1/g; s/,,*/,/g; s/^,//; s/,$//')"
+    [ -n "§BASE" ] || BASE=mtp
+    ADBON=0; [ "§(settings get global adb_enabled 2>/dev/null | tr -d '\r')" = 1 ] && ADBON=1
+    case ",§(getprop sys.usb.config)," in *,adb,*) ADBON=1 ;; esac
+    if [ "§ADBON" = 1 ]; then case ",§BASE," in *,adb,*) ;; *) BASE="§BASE,adb" ;; esac; fi
+    echo "Restoring sys.usb.config=§BASE"
+    setprop sys.usb.config "§BASE"
+    sleep 3
+    if [ "§(getprop sys.usb.config)" != "§BASE" ]; then
+      S="§(printf '%s' "§BASE" | tr ',' '\n' | grep -vx adb | head -n 1)"
+      case "§S" in
+        mtp|ptp|midi|ncm) echo "init did not apply it; trying svc usb setFunctions §S"; timeout 10 svc usb setFunctions "§S" 2>&1; sleep 2 ;;
+        *) echo "svc fallback skipped (§S is not a single Android USB function)" ;;
+      esac
+    fi
+    F=/data/local/matchitool/usb_persist_orig
+    if [ -f §F ]; then O="§(cat §F)"; if [ -n "§O" ]; then setprop persist.sys.usb.config "§O" && echo "Saved USB mode restored: §O"; fi; rm -f §F; fi
+    echo "config=§(getprop sys.usb.config) state=§(getprop sys.usb.state)"
+    [ -n "§(getprop sys.usb.config)" ]
+""".trimIndent().replace('§', '$')
+
+private val USB_NETADB_ON = """
+    setprop persist.adb.tcp.port 5555; setprop persist.service.adb.tcp.port 5555; setprop service.adb.tcp.port 5555
+    stop adbd; sleep 1; start adbd; sleep 1
+    [ "§(getprop service.adb.tcp.port)" = 5555 ]
+""".trimIndent().replace('§', '$')
+private val USB_NETADB_OFF = """
+    setprop persist.adb.tcp.port 0; setprop persist.service.adb.tcp.port 0; setprop service.adb.tcp.port 0
+    stop adbd; sleep 1; start adbd; sleep 2
+    [ "§(getprop service.adb.tcp.port)" = 0 ]
+""".trimIndent().replace('§', '$')
+
+private fun usbUserModeScript(fn: String): String = """
+    C="$fn,mtp"; case ",§(getprop sys.usb.config)," in *,adb,*) C="$fn,mtp,adb" ;; esac
+    setprop sys.usb.config "§C"; sleep 3
+    echo "config=§(getprop sys.usb.config) state=§(getprop sys.usb.state)"
+    case ",§(getprop sys.usb.state)," in *,$fn,*) ;; *) exit 3 ;; esac
+""".trimIndent().replace('§', '$')
+
+internal fun WebServer.controlUsb(req: JSONObject): Reply {
+    val action = req.optString("action")
+    val restoreDefault = USB_RESTORE
+    val script = when (action) {
+        "adb_enable" -> "settings put global adb_enabled 1 && [ \"$(settings get global adb_enabled)\" = 1 ]"
+        "adb_disable" -> "settings put global adb_enabled 0 && [ \"$(settings get global adb_enabled)\" = 0 ]"
+        "netadb_enable" -> USB_NETADB_ON
+        "netadb_disable" -> USB_NETADB_OFF
+        "rndis_enable" -> usbEnableScript("rndis", req.optBoolean("persist", false))
+        "ecm_enable" -> usbEnableScript("ecm", req.optBoolean("persist", false))
+        "tether_disable" -> USB_UNBRIDGE + restoreDefault
+        else -> throw IllegalArgumentException("unsupported USB action")
+    }
+    fun wrap(sc: String) = "( $sc\n)\nrc=${'$'}?\nif [ ${'$'}rc -ne 0 ]; then echo \"[exit code ${'$'}rc]\"; command -v svc || echo 'svc: not found'; getprop | grep -i usb | head -20; fi\nexit ${'$'}rc"
+    val wrapped = wrap(script)
+    var r = RootShell.run(ctx, wrapped, 40_000)
+    if (RootShell.matchiUserMode(r)) {
+        val rootless = when (action) {
+            "netadb_enable", "netadb_disable" -> wrapped.replace("stop adbd; sleep 1; start adbd", "setprop ctl.restart adbd")
+            "rndis_enable" -> wrap(usbUserModeScript("rndis"))
+            "ecm_enable" -> wrap(usbUserModeScript("ecm"))
+            "tether_disable" -> wrapped
+            else -> null
+        }
+        if (rootless != null) r = UserShell.run(ctx.filesDir, rootless, 40_000)
+    }
+    return json(St.OK,
+        JSONObject().put("success", r.success).put("action", action).put("output", r.content.ifBlank { "Command failed with no output" })
+            .put("note", "USB gadget mode is firmware-dependent. Re-read USB status after switching; reconnect the cable if Android does not re-enumerate the USB device."))
+}
+
+internal fun WebServer.screenVideo(s: Req): Reply {
+    val token = sessionToken(s)
+    val viewer = s.parameters["viewer"]?.firstOrNull()?.takeIf { it.length in 1..64 } ?: s.remoteIpAddress ?: "?"
+    val fps = s.parameters["fps"]?.firstOrNull()
+    val opened = ScreenVideoHub.open(ctx, viewer, fps) { Sessions.validate(ctx, token, touch = false) && RootGate.freshEnough(Sessions.ageMs(ctx, token)) }
+    val v = opened.viewer
+        ?: return json(if (opened.tooMany) St.TOO_MANY else St.CONFLICT, JSONObject().put("error", opened.error ?: "screen video could not start").put("mode", "off"))
+    auditBusy(s.remoteIpAddress ?: "?", "screen-video")
+    return Reply(St.OK, "application/octet-stream", stream = v).also {
+        it.addHeader("X-Accel-Buffering", "no")
+        it.addHeader("Cache-Control", "no-store")
+        it.addHeader("X-Screen-Stream", "matchi-video-1")
+    }
+}
+
+internal fun WebServer.screenMode(): Reply {
+    val st = AdbInstall.probe(ctx.cacheDir, 1_500L)
+    val c = ScreenMode.choose(st != AdbInstall.State.OFF, st == AdbInstall.State.READY)
+    return json(St.OK, ScreenVideoHub.status().put("mode", c.mode).put("reason", c.reason))
+}
+
+internal fun WebServer.screenInput(req: JSONObject): Reply {
+    val r = ScreenCapture.input(ctx, req)
+    return json(St.OK, JSONObject().put("success", r.success).put("output", r.content))
+}
+
+internal val liveHub: LiveHub by lazy {
+    liveHubMade = true
+    LiveHub(LiveSampler.forRoot(
+        { RootShell.inMatchiUserMode() }, { RootShell.noteMatchiUserMode() },
+        binaryPath = { LiveEngineSetting.binaryPath() },
+        socketPath = { LiveEngineSetting.socketPath() },
+        onFallback = { LogCatcher.log("WARNING", "LiveSampler", it) }
+    ))
+}
+@Volatile private var liveHubMade = false
+
+internal val appLiveHub: LiveHub by lazy { appLiveHubMade = true; LiveHub(LiveSampler.forApp()) }
+@Volatile private var appLiveHubMade = false
+
+private fun WebServer.rootGranted(): Boolean = !RootShell.inMatchiUserMode() && (RootShell.lastGranted ?: RootShell.status(ctx).granted)
+
+internal fun stopLiveHub() { if (liveHubMade) liveHub.shutdown(); if (appLiveHubMade) appLiveHub.shutdown() }
+
+internal fun WebServer.liveStream(s: Req): Reply {
+    val hub = if (rootGranted()) liveHub else appLiveHub
+    val token = sessionToken(s)
+    val live = hub.open({ Sessions.validate(ctx, token, touch = false) && RootGate.freshEnough(Sessions.ageMs(ctx, token)) }, token ?: "")
+        ?: return json(St.TOO_MANY, JSONObject().put("error", "too many live streams are open"))
+    auditBusy(s.remoteIpAddress ?: "?", "live-stream")
+    return try {
+        Reply(St.OK, "text/event-stream; charset=utf-8", stream = live).also {
+            it.addHeader("X-Accel-Buffering", "no")
+            it.addHeader("X-Live-Id", live.id)
+        }
+    } catch (e: Exception) {
+        live.close()
+        throw e
+    }
+}
+
+internal fun WebServer.liveView(s: Req): Reply {
+    val req = body(s)
+    val id = req.optString("id", "")
+    if (id.length !in 8..64 || !req.has("visible") || req.opt("visible") !is Boolean)
+        return json(St.BAD_REQUEST, JSONObject().put("error", "id and visible (true or false) are required"))
+    val tok = sessionToken(s) ?: ""
+    val vis = req.getBoolean("visible")
+    val hub = listOfNotNull(if (liveHubMade) liveHub else null, if (appLiveHubMade) appLiveHub else null).firstOrNull { it.setVisible(id, tok, vis) }
+    return if (hub != null) json(St.OK, JSONObject().put("ok", true).put("watching", hub.watching()))
+    else json(St.NOT_FOUND, JSONObject().put("error", "no such live stream"))
+}
+
+private fun WebServer.liveEngineState(): JSONObject = JSONObject()
+    .put("fast", Prefs.liveBinary(ctx))
+    .put("available", LiveEngineSetting.available())
+    .put("running", if (liveHubMade) liveHub.engine() else "none")
+
+internal fun WebServer.liveEngineSet(s: Req): Reply {
+    val req = body(s)
+    if (!req.has("fast") || req.opt("fast") !is Boolean)
+        return json(St.BAD_REQUEST, JSONObject().put("error", "fast (true or false) is required"))
+    val on = req.getBoolean("fast")
+    if (on && !LiveEngineSetting.available())
+        return json(St.CONFLICT, JSONObject().put("error", "matchi-sampler is not installed or does not match the build. Restart the MatchiTOOL host to copy it again."))
+    val was = Prefs.liveBinary(ctx)
+    Prefs.setLiveBinary(ctx, on)
+    auditShell(s.remoteIpAddress ?: "?", "live-engine fast=$on", "live-engine")
+    if (was != on && liveHubMade) liveHub.restartReader()
+    return json(St.OK, liveEngineState().put("ok", true))
+}
+
+private val pingVersion = java.util.concurrent.atomic.AtomicReference<String?>(null)
+
+internal fun WebServer.routeDevice(s: Req, uri: String): Reply? = when {
+    uri == "/api/ping" -> {
+        val ver = pingVersion.get() ?: run {
+            @Suppress("DEPRECATION")
+            val v = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+            (v.versionName ?: "").also { pingVersion.set(it) }
+        }
+        json(St.OK, JSONObject().put("ok", true).put("version", ver).put("page", pageTag.trim('"')))
+    }
+    uri == "/api/diagnostics" && s.method == Method.GET -> diagnostics()
+    uri == "/api/matchi_probe" && s.method == Method.GET -> json(St.OK, MatchiProbe.report())
+    uri == "/api/matchi_battery" && s.method == Method.GET -> json(St.OK, matchiBattery())
+    uri == "/api/matchi_cpu" && s.method == Method.GET -> json(St.OK, JSONObject().put("text", MatchiCpu.read()))
+    uri == "/api/screen/video" && s.method == Method.GET -> rootGate(s) ?: screenVideo(s)
+    uri == "/api/screen/mode" && s.method == Method.GET -> rootGate(s) ?: screenMode()
+    uri == "/api/screen/video/probe" && s.method == Method.GET -> rootGate(s) ?: json(St.OK, ScreenVideo.probe(ctx, 3_000))
+    uri == "/api/screen/input" && s.method == Method.POST -> rootGate(s) ?: run { auditBusy(s.remoteIpAddress ?: "?", "screen-input"); screenInput(body(s)) }
+    uri == "/api/live/stream" && s.method == Method.GET -> rootGate(s) ?: liveStream(s)
+    uri == "/api/live/view" && s.method == Method.POST -> rootGate(s) ?: liveView(s)
+    uri == "/api/live/engine" && s.method == Method.GET -> json(St.OK, liveEngineState())
+    uri == "/api/live/engine" && s.method == Method.POST -> rootGate(s) ?: liveEngineSet(s)
+    uri == "/api/guard/report" && s.method == Method.GET -> json(St.OK, guardState())
+    uri == "/api/guard/state" && s.method == Method.POST -> rootGate(s) ?: guardSet(s)
+    uri == "/api/usb/status" && s.method == Method.GET -> usbStatus()
+    uri == "/api/usb/control" && s.method == Method.POST -> rootGate(s) ?: run {
+        val req = body(s)
+        auditShell(s.remoteIpAddress ?: "?", req.toString(), "usb-control")
+        controlUsb(req)
+    }
+    uri == "/api/firmware/inspect" && s.method == Method.POST -> inspectFirmware(body(s))
+    else -> null
+}
+
+private fun WebServer.matchiBattery(): JSONObject {
+    val o = JSONObject()
+    val i = ctx.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)) ?: return o
+    val level = i.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1)
+    val scale = i.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1)
+    if (level >= 0 && scale > 0) o.put("level", level * 100 / scale)
+    o.put("status", i.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, 1))
+    if (i.hasExtra(android.os.BatteryManager.EXTRA_TEMPERATURE)) o.put("temp", i.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, 0))
+    return o
+}

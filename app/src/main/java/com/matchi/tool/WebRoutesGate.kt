@@ -1,0 +1,63 @@
+package com.matchi.tool
+
+import org.json.JSONObject
+import java.io.File
+
+internal val LEGACY_ADGUARD_GATE = GateDecl("adguard", 3000, "/control/logout", GATE_IDLE_DEFAULT_S, false)
+
+internal fun WebServer.gateDeclFor(gateName: String): Pair<GateDecl?, String?> {
+    val off = Prefs.disabled(ctx)
+    val records = Prefs.pluginRecords(ctx)
+    val hits = ArrayList<Pair<String, GateDecl>>()
+    var problem: String? = null
+    val files = pluginDir.listFiles { f -> f.isFile && f.name.endsWith(".js") && f.name !in off }?.sortedBy { it.name }.orEmpty()
+    for (f in files) {
+        val bytes = try { f.readBytes() } catch (_: Exception) { continue }
+        val code = String(bytes, Charsets.UTF_8)
+        if (!code.contains("@matchi-gate")) continue
+        val r = parseGateDecl(code, Prefs.PORT)
+        if (r.decl == null) { if (r.error != null && code.contains("name=$gateName")) problem = "${f.name}: ${r.error}"; continue }
+        if (r.decl.name != gateName) continue
+        val why = stopBlockedReason(integrityState(records[f.name]?.sha, sha256Hex(bytes)))
+        if (why != null) { problem = "${f.name}: $why"; continue }
+        hits.add(f.name to r.decl)
+    }
+    return when {
+        hits.size == 1 -> hits[0].second to null
+        hits.size > 1 -> null to "two plugins declare the web page \"$gateName\" (${hits.joinToString { it.first }}); turn one off"
+        else -> null to (problem ?: "no enabled plugin declares the web page \"$gateName\"")
+    }
+}
+
+internal fun WebServer.gateNamesOfPlugin(pluginName: String): List<String> {
+    val f = File(pluginDir, pluginName)
+    if (!f.isFile || !pluginName.endsWith(".js")) return emptyList()
+    val code = try { f.readText() } catch (_: Exception) { return emptyList() }
+    return listOfNotNull(parseGateDecl(code, Prefs.PORT).decl?.name)
+}
+
+internal fun WebServer.routeGate(s: Req, uri: String): Reply? = when {
+    uri == "/api/gate/open" && s.method == Method.POST -> rootGate(s) ?: run {
+        val req = body(s)
+        val name = req.optString("name")
+        val ip = s.remoteIpAddress ?: "?"
+        if (!Regex("^[a-z0-9-]{1,32}$").matches(name)) throw IllegalArgumentException("invalid gate name")
+        openGate(s, ip, name, gateDeclFor(name))
+    }
+    uri == "/api/agh/gate" && s.method == Method.POST -> rootGate(s) ?: run {
+        openGate(s, s.remoteIpAddress ?: "?", LEGACY_ADGUARD_GATE.name, LEGACY_ADGUARD_GATE to null)
+    }
+    else -> null
+}
+
+private fun WebServer.openGate(s: Req, ip: String, name: String, found: Pair<GateDecl?, String?>): Reply {
+    val decl = found.first
+    if (decl == null) {
+        auditShell(ip, "gate open $name refused", "web-gate")
+        return json(St.CONFLICT, JSONObject().put("ok", false).put("error", found.second ?: "failed"))
+    }
+    val r = WebGate.open(ctx, decl, ip, sessionToken(s))
+    auditShell(ip, "gate open $name " + (r.error ?: "ok"), "web-gate")
+    return if (r.ticket == null) json(St.CONFLICT, JSONObject().put("ok", false).put("error", r.error ?: "failed"))
+    else json(St.OK, JSONObject().put("ok", true).put("ticket", r.ticket).put("port", r.port))
+}

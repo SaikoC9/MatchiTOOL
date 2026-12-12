@@ -1,0 +1,8 @@
+*.jks
+*.jks.b64
+keystore.properties
+build/
+.gradle/
+local.properties
+__pycache__/
+*.pyc

@@ -1,0 +1,372 @@
+window.MatchiRadio = (() => {
+  'use strict';
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  async function matchiAt(command, slot) {
+    try {
+      const r = await api('/api/matchi_at', { method: 'POST', body: JSON.stringify({ command, slot: slot || 0 }) });
+      if (!r || r.error || !r.success || r.matchiUserMode) return null;
+      return r.result || '';
+    } catch (_) { return null; }
+  }
+  async function at(command, slot) {
+    const nr = await matchiAt(command, slot);
+    if (nr !== null) return nr;
+    const r = await api('/api/at', { method: 'POST', body: JSON.stringify({ command, slot: slot || 0 }) });
+    if (r.error) throw new Error(r.error);
+    return r.result || '';
+  }
+  async function sh(cmd, timeout) {
+    const r = await api('/api/shell', { method: 'POST', body: JSON.stringify({ cmd, timeout: timeout || 15000 }) });
+    if (r.error) throw new Error(r.error);
+    return String(r.content || '');
+  }
+  const fields = (raw) => String(raw).split('OK')[0].split(':').slice(1).join(':').replace(/["\r\n]/g, ' ').split(',').map((x) => x.trim());
+  const tidy = (t) => String(t || '').replace(/\r/g, '').replace(/([^\n])(OK|ERROR|\+CME ERROR:[^\n]*|\+CMS ERROR:[^\n]*)\s*$/, '$1\n$2').replace(/\n{2,}/g, '\n').trim();
+  const parseNrSupported = (raw) => {
+    const f = fields(raw);
+    const nums = f.slice(1).map((x) => parseInt(x.replace(/\\/g, ''), 10)).filter((x) => !isNaN(x));
+    if (nums.length > 1 && nums[0] === nums.length - 1) nums.shift();
+    return nums;
+  };
+  async function readNrSupported(slot) {
+    try { return parseNrSupported(await at('AT+SP5GCMDS="get nr support_band"', slot)); } catch (_) { return []; }
+  }
+  async function isRegistered(slot) {
+    let answered = false;
+    for (const c of ['AT+CEREG?', 'AT+C5GREG?']) {
+      try {
+        const m = tidy(await at(c, slot)).match(/\+C(?:5G|E)REG:\s*\d+\s*,\s*(\d+)/);
+        if (m) { answered = true; if (m[1] === '1' || m[1] === '5') return true; }
+      } catch (_) { /* try the next */ }
+    }
+    return answered ? false : routerRegistered();
+  }
+
+  async function zte(op, params, retry) {
+    const r = await api('/api/zte', { method: 'POST', body: JSON.stringify({ op, params, retry: retry || 0 }) });
+    if (r.error) throw new Error(r.error);
+    return r.data;
+  }
+  async function setRouter(params, allowEmpty, retry) {
+    const d = await zte('set', params, retry);
+    const res = d && typeof d === 'object' ? d.result : d;
+    const t = res === undefined || res === null ? '' : String(res).trim();
+    if (t === 'success') return 'success';
+    if (allowEmpty && t === '') return 'empty';
+    throw new Error('Router refused the change (' + (res === undefined ? 'no answer' : t.slice(0, 80)) + ')');
+  }
+  let settleMs = 1200;
+  const setSettle = (ms) => { settleMs = ms; };
+  const pause = (ms) => (settleMs === 0 ? Promise.resolve() : sleep(ms));
+  async function setConfirmed(params, verify, afterSuccessMs) {
+    const judge = async () => { try { return !!(await verify()); } catch (_) { return false; } };
+    let reply = 'empty', ok = false, attempts = 0;
+    for (let level = 0; level <= 2; level++) {
+      attempts++;
+      reply = await setRouter(params, true, level);
+      if (reply === 'success') { if (afterSuccessMs) await pause(afterSuccessMs); ok = await judge(); break; }
+      await pause(settleMs);
+      ok = await judge();
+      if (ok) break;
+    }
+    return { reply, attempts, ok };
+  }
+  async function emptyHint() {
+    let set = null; try { const c = await api('/api/zte/config'); set = !!(c && c.passwordSet); } catch (_) { /* unknown */ }
+    return set === false
+      ? 'No router password saved. Sign in once with it, then retry.'
+      : 'Router ignored the command. Reboot and retry.';
+  }
+  const NET_MODES = [
+    ['WL_AND_5G', 'Auto 5G/4G/3G'], ['LTE_AND_5G', '5G NSA'], ['Only_5G', '5G SA'], ['Only_LTE', '4G only'],
+  ];
+  const netLabel = (v) => (NET_MODES.find((m) => m[0] === v) || [v, v])[1];
+  const clean = (v) => (v === undefined || v === null || String(v).trim() === '' ? null : String(v).trim());
+  let rootAsked = null;
+  async function rootGranted() {
+    if (rootAsked === null) rootAsked = api('/api/root/status').then((r) => (r && typeof r.granted === 'boolean' ? r.granted : null), () => null);
+    const v = await rootAsked;
+    if (v === null) rootAsked = null;
+    return v;
+  }
+  const matchiUserMode = async () => (await rootGranted()) === false;
+  const recheckRoot = () => { rootAsked = null; };
+  const NO_SERVICE_RX = /no[\s_-]*service|limited|unknown|search|none|^0$/i;
+  const LIVE_RX = /5G|\bNR\b|\bSA\b|\bNSA\b|ENDC|LTE|4G|3G|WCDMA|HSPA|UMTS|SCDMA/i;
+  const liveNetType = (t) => { const v = clean(t); return v !== null && !NO_SERVICE_RX.test(v) && LIVE_RX.test(v); };
+  async function routerNetType() {
+    const d = await zte('get', { multi_data: '1', cmd: 'network_type' });
+    return d && typeof d === 'object' ? clean(d.network_type) : null;
+  }
+  async function routerRegistered() {
+    try { return liveNetType(await routerNetType()); } catch (_) { return false; }
+  }
+  async function readSimInfo() {
+    const d = (await zte('get', { multi_data: '1', cmd: 'imei,imsi,sim_iccid,msisdn' })) || {};
+    if (typeof d !== 'object') throw new Error('Unexpected router answer');
+    return { imei: clean(d.imei), imsi: clean(d.imsi), iccid: clean(d.sim_iccid), number: clean(d.msisdn) };
+  }
+  async function readRadio() {
+    const d = (await zte('get', { multi_data: '1', cmd: 'net_select,BearerPreference,performance_mode' })) || {};
+    if (typeof d !== 'object') throw new Error('Unexpected router answer');
+    return { net: clean(d.net_select) || clean(d.BearerPreference), perf: clean(d.performance_mode) };
+  }
+
+  async function setNetMode(next) {
+    let read = null;
+    const s = await setConfirmed({ goformId: 'SET_BEARER_PREFERENCE', BearerPreference: next }, async () => {
+      read = null; try { read = await readRadio(); } catch (_) { /* reported by the caller */ }
+      return !!read && read.net === next;
+    }, 2000);
+    return { ...s, read };
+  }
+
+  const NR_BANDS = [1, 5, 8, 28, 41, 78];
+  const LTE_BANDS = [1, 2, 3, 4, 5, 7, 8, 12, 13, 17, 18, 19, 20, 25, 26, 28, 34, 38, 39, 40, 41, 42, 43];
+  const parseBands = (v) => {
+    if (v === undefined || v === null) return null;
+    const out = String(v).split(',').map((x) => parseInt(String(x).trim().replace(/^n/i, ''), 10)).filter((n) => n > 0 && n < 1000);
+    return [...new Set(out)].sort((a, b) => a - b);
+  };
+  const bandText = (l) => l.join(',');
+  const bandsMsg = (l, n) => (l.length ? l.map((x) => (n ? 'n' : 'B') + x).join(' ') : 'none');
+  const sameList = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+  const bandsCheck = (read, want) => {
+    const r = read || [], dropped = want.filter((x) => !r.includes(x));
+    return { ok: r.length > 0 && r.every((x) => want.includes(x)), dropped };
+  };
+  async function readBands() {
+    const d = (await zte('get', { multi_data: '1', cmd: 'lte_band_lock,nr_band_lock' })) || {};
+    if (typeof d !== 'object') throw new Error('Unexpected router answer');
+    return { lteRaw: d.lte_band_lock, nrRaw: d.nr_band_lock, lte: parseBands(d.lte_band_lock), nr: parseBands(d.nr_band_lock) };
+  }
+  async function sendBands(parts, expect) {
+    const sent = [];
+    for (const [goformId, param, value] of parts) {
+      const want = expect ? (goformId === 'LTE_BAND_LOCK' ? expect.lte : goformId === 'NR_BAND_LOCK' ? expect.nr : undefined) : undefined;
+      if (want === undefined) { await setRouter({ goformId, [param]: value }); sent.push(goformId); continue; }
+      const s = await setConfirmed({ goformId, [param]: value }, async () => {
+        const r = await readBands();
+        return bandsCheck(goformId === 'LTE_BAND_LOCK' ? r.lte : r.nr, want).ok;
+      });
+      if (s.reply === 'empty' && !s.ok) throw new Error('The router answered ' + goformId + ' with an empty reply ' + s.attempts + ' times and the bands did not change. ' + (await emptyHint()));
+      sent.push(goformId);
+    }
+    return sent;
+  }
+  async function setBands(parts, expect) {
+    const sent = await sendBands(parts, expect);
+    let read = null; try { read = await readBands(); } catch (_) { /* reported as ok:false below */ }
+    const bad = [], notes = [];
+    if (read && expect.lte !== undefined) { const c = bandsCheck(read.lte, expect.lte); if (!c.ok) bad.push('LTE reports ' + bandsMsg(read.lte || [], false)); else if (c.dropped.length) notes.push('LTE ' + bandsMsg(c.dropped, false) + ' not supported, dropped by the router'); }
+    if (read && expect.nr !== undefined) { const c = bandsCheck(read.nr, expect.nr); if (!c.ok) bad.push('5G NR reports ' + bandsMsg(read.nr || [], true)); else if (c.dropped.length) notes.push('5G NR ' + bandsMsg(c.dropped, true) + ' not supported, dropped by the router'); }
+    return { sent, read, bad, notes, ok: !!read && !bad.length };
+  }
+
+  const toList = (v) => {
+    if (Array.isArray(v)) return v;
+    if (typeof v === 'string' && v.trim()) { try { const j = JSON.parse(v); return Array.isArray(j) ? j : []; } catch (_) { return []; } }
+    return [];
+  };
+  const ratLabel = (r) => (String(r) === '12' ? '4G' : '5G');   // 12 is 4G, anything else is shown as 5G
+  const guessRat = (band) => { const b = String(band == null ? '' : band).trim(); return /^n/i.test(b) ? '16' : /^b/i.test(b) ? '12' : ''; };
+  const cellOk = (pci, earfcn, rat) => /^\d{1,4}$/.test(pci) && +pci <= 1007 && /^\d{1,7}$/.test(earfcn) && +earfcn <= 3279165 && (rat === '12' || rat === '16');
+  async function readCells() {
+    const d = (await zte('get', { multi_data: '1', cmd: 'neighbor_cell_info,locked_cell_info' })) || {};
+    if (typeof d !== 'object') throw new Error('Unexpected router answer');
+    if (d.neighbor_cell_info === undefined && d.locked_cell_info === undefined) throw new Error('this firmware reports neither neighbor_cell_info nor locked_cell_info');
+    return { nb: toList(d.neighbor_cell_info), locked: toList(d.locked_cell_info) };
+  }
+  const cellListed = (cells, pci, earfcn, rat) => !!cells && cells.locked.some((x) => String(x.pci) === pci && String(x.earfcn) === earfcn && String(x.rat) === rat);
+  let cellEpoch = 0;
+  const cellAutoOn = () => { try { return localStorage.getItem('matchi_cell_auto') !== '0'; } catch (_) { return true; } };
+  const setCellAuto = (on) => { try { localStorage.setItem('matchi_cell_auto', on ? '1' : '0'); } catch (_) { /* not fatal */ } };
+  async function cellLock(pci, earfcn, rat) {
+    cellEpoch++;
+    let cells = null;
+    const s = await setConfirmed({ goformId: 'CELL_LOCK', pci, earfcn, rat }, async () => {
+      cells = null; try { cells = await readCells(); } catch (_) { /* reported as hit:false */ }
+      return cellListed(cells, pci, earfcn, rat);
+    });
+    return { cells, hit: s.ok, reply: s.reply, attempts: s.attempts };
+  }
+  async function cellUnlock() {
+    cellEpoch++;
+    let cells = null;
+    const s = await setConfirmed({ goformId: 'UNLOCK_ALL_CELL' }, async () => {
+      cells = null; try { cells = await readCells(); } catch (_) { /* reported as none:false */ }
+      return !!cells && !cells.locked.length;
+    });
+    return { cells, none: s.ok, reply: s.reply, attempts: s.attempts };
+  }
+  async function watchCell(opt) {
+    const o = opt || {}, step = o.stepMs || 5000, total = o.waitMs == null ? 60000 : o.waitMs, epoch = ++cellEpoch;
+    for (let t = 0; t < total; t += step) { await sleep(Math.min(step, total - t)); if (epoch !== cellEpoch) return 'cancelled'; }
+    if (!cellAutoOn()) return 'off';
+    let reg = false; try { reg = await isRegistered(o.slot || 0); } catch (_) { /* counts as not registered */ }
+    if (epoch !== cellEpoch) return 'cancelled';
+    return reg ? 'registered' : 'unregistered';
+  }
+  async function servingCells() {
+    const d = (await zte('get', { multi_data: '1', cmd: 'network_type,nr5g_pci,nr5g_action_band,nr5g_action_channel,lte_pci,wan_active_band,wan_active_channel' })) || {};
+    if (typeof d !== 'object') throw new Error('Unexpected router answer');
+    const nt = String(d.network_type || '').trim(), cells = [];
+    const add = (rat, pci, earfcn, band) => { const p = clean(pci) || '', e = clean(earfcn) || ''; if (cellOk(p, e, rat)) cells.push({ rat, pci: p, earfcn: e, band: clean(band) || '' }); };
+    const nrOn = /5G|NR|ENDC|^SA$/i.test(nt);
+    if (/5G|NR|ENDC|^SA$/i.test(nt)) add('16', d.nr5g_pci, d.nr5g_action_channel, d.nr5g_action_band);
+    if (nrOn && !cells.length) { const n = (await zte('get', { multi_data: '1', cmd: 'network_information' }).catch(() => null)) || {}; const nb = String(n.Nr_bands || '').trim().split(/[\s,]+/)[0].replace(/^(\d)/, 'n$1'); add('16', n.Nr_pci, n.Nr_fcn, nb); }
+    if (/LTE|4G|ENDC|NSA/i.test(nt)) {
+      add('12', d.lte_pci, d.wan_active_channel, d.wan_active_band);
+      if (!cells.some((c) => c.rat === '12')) { const n = (await zte('get', { multi_data: '1', cmd: 'network_information' }).catch(() => null)) || {}; const lb = String(n.Lte_bands || '').trim().split(/[\s,]+/)[0].replace(/^(\d)/, 'B$1'); add('12', n.Lte_pci, n.Lte_fcn, lb); }
+    }
+    return { networkType: nt, cells };
+  }
+
+  const CYCLE_SH = [
+    'SA=/data/data/com.matchi.tool/files/sendat',
+    '[ -x "$SA" ] || { echo NOSENDAT; exit 0; }',
+    'tx() { "$SA" -n "$1" -c "$2" 2>&1 | tr "\\n\\r" "  "; }',
+    'p0=$(tx 0 AT); p1=$(tx 1 AT)',
+    'case "$p0$p1" in *OK*) ;; *) echo "NOAT:$p0$p1"; exit 0;; esac',
+    'has1=1; case "$p1" in *"no modem AT device"*) has1=0;; esac',
+    'o0=$(tx 0 AT+SFUN=5); echo "OFF0:$o0"',
+    'o1=NOSLOT; [ $has1 = 1 ] && o1=$(tx 1 AT+SFUN=5); echo "OFF1:$o1"',
+    'sleep 0.1',
+    'anyon=0',
+    'for s in 0 1; do',
+    '  if [ $s = 1 ] && [ $has1 = 0 ]; then echo "ON1:0:NOSLOT"; continue; fi',
+    '  eval "o=\\$o$s"; n=1; case "$o" in *OK*) n=8;; esac',
+    '  i=0; ok=0; r=',
+    '  while [ $i -lt $n ]; do r=$(tx $s AT+SFUN=4); case "$r" in *OK*) ok=1; break;; esac; i=$((i+1)); [ $i -lt $n ] && sleep 2; done',
+    '  [ $ok = 1 ] && anyon=1',
+    '  echo "ON$s:$ok:$r"',
+    'done',
+    'hasnet() { ping -c 1 -W 2 1.1.1.1 >/dev/null 2>&1 || ping -c 1 -W 2 8.8.8.8 >/dev/null 2>&1; }',
+    'if [ "$anyon" != 1 ]; then echo DATA:skip',
+    'else',
+    '  w=0; while [ $w -lt 6 ] && ! hasnet; do sleep 2; w=$((w+1)); done',
+    '  if hasnet; then echo DATA:ok',
+    '  else',
+    '    echo "NET:$(ip -4 addr show sipa_eth0 2>&1 | grep -c inet) inet on sipa_eth0"',
+    '    md=$(settings get global mobile_data 2>/dev/null)',
+    '    case "$md" in 0) echo DATA:off;;',
+    '    *)',
+    '      svc data disable; sleep 3; svc data enable',
+    '      w=0; while [ $w -lt 4 ] && ! hasnet; do sleep 2; w=$((w+1)); done',
+    '      if hasnet; then echo DATA:toggled; else echo DATA:none; fi;;',
+    '    esac',
+    '  fi',
+    'fi',
+  ].join('\n');
+  const CYCLE_QUICK_SH = CYCLE_SH.replace('if [ "$anyon" != 1 ]; then echo DATA:skip',
+    'regd() { for c in "AT+CEREG?" "AT+C5GREG?"; do tx 0 "$c" | grep -Eq "REG: *[0-9]+, *[15]([^0-9]|\\$)" && return 0; done; return 1; }\n' +
+    'if [ "$anyon" = 1 ]; then w=0; while [ $w -lt 5 ] && ! regd; do sleep 2; w=$((w+1)); done; regd || { anyon=0; echo REG:none; }; fi\n' +
+    'if [ "$anyon" != 1 ]; then echo DATA:skip');
+  async function radioResend(ui) {
+    const log = (ui && ui.log) || (() => {}), toast = (ui && ui.toast) || (() => {});
+    log('> Sending the current network mode again and checking the router.');
+    let cur = null;
+    try { cur = (await readRadio()).net; } catch (_) { /* reported below */ }
+    if (!cur) { log('The router did not report the network mode. Nothing was changed.'); toast('Could not confirm, nothing changed', 'red'); return false; }
+    try {
+      const s = await setNetMode(cur);
+      log('Network mode ' + netLabel(cur) + ' sent again (router reply: ' + s.reply + ').');
+    } catch (e) { log('The router refused: ' + e.message); toast('Could not confirm, the router refused', 'red'); return false; }
+    let live = false, type = null;
+    for (let i = 0; i < 15 && !live; i++) {
+      try { type = await routerNetType(); } catch (_) { type = null; }
+      live = liveNetType(type);
+      if (!live) await pause(3000);
+    }
+    if (live) { log('The router reports ' + type + '. The radio itself was not restarted.'); toast('Network mode sent again, router shows ' + type, 'green'); return true; }
+    log('Could not confirm: the router does not report a live network' + (type ? ' (' + type + ')' : '') + '. Check Live Status, or reboot the device.');
+    toast('Could not confirm the restart', 'red'); return false;
+  }
+  async function radioCycleAt(ui) {
+    const log = (ui && ui.log) || (() => {}), toast = (ui && ui.toast) || (() => {});
+    const probe = await matchiAt('AT', 0);
+    if (probe === null || !/OK/.test(probe)) return radioResend(ui);
+    log('> Radio restart (AT+SFUN=5 radio off, then AT+SFUN=4 radio on, SIM slot 0)');
+    const off = tidy(await matchiAt('AT+SFUN=5', 0));
+    log('slot 0 off: ' + (off || '(no output)'));
+    if (!/OK/.test(off)) { log('Radio-off step failed. Nothing was changed.'); toast('Radio restart failed, nothing changed', 'red'); return false; }
+    await pause(100);
+    let on = '';
+    for (let i = 0; i < 20; i++) {
+      on = tidy(await matchiAt('AT+SFUN=4', 0));
+      if (/OK/.test(on)) break;
+      if (i < 19) await pause(2000);
+    }
+    log('slot 0 on: ' + (on || '(no output)'));
+    if (/OK/.test(on)) { log('Radio is back on. Registration can take about 30 s, then check Live Status.'); toast('Radio restarted', 'green'); return true; }
+    log('WARNING: the radio may still be OFF. Run AT+SFUN=4 here now, or reboot the device.'); toast('Radio may still be off: run AT+SFUN=4', 'red'); return false;
+  }
+  async function radioCycle(ui) {
+    if (await matchiUserMode()) return radioCycleAt(ui);
+    const log = (ui && ui.log) || (() => {}), toast = (ui && ui.toast) || (() => {});
+    log('> Radio restart (AT+SFUN=5 radio off, then AT+SFUN=4 radio on, SIM slots 0 and 1; a slot the modem does not have is skipped; runs on the device)');
+    let text = '', lost = false;
+    try { text = await sh(ui && ui.quick ? CYCLE_QUICK_SH : CYCLE_SH, 110000); }
+    catch (e) { lost = true; log('The page lost the host while the radio was off (' + e.message + '). The restart keeps going on the device; waiting for the host to come back...'); }
+    const get = (k) => { const m = text.match(new RegExp('^' + k + ':(.*)$', 'm')); return m ? m[1].trim() : ''; };
+    if (!lost) {
+      if (/NOSENDAT/.test(text)) { log('The AT tool (sendat) was not found on the device. Nothing was changed.'); toast('Radio restart failed, nothing changed', 'red'); return false; }
+      if (/^NOAT:/m.test(text)) { log('Modem didn\'t answer AT. Radio unchanged. Run Full diagnose.'); toast('Modem does not answer AT, nothing changed', 'red'); return false; }
+      for (const sl of [0, 1]) { if (/NOSLOT/.test(get('OFF' + sl))) { log('slot ' + sl + ': not present on this device, skipped'); continue; } log('slot ' + sl + ' off: ' + (get('OFF' + sl) || '(no output)')); const o = get('ON' + sl); log('slot ' + sl + ' on: ' + (o ? o.replace(/^[01]:/, '') : '(no output)')); }
+      const dataMsg = { ok: 'Mobile data: the internet works (ping answered).', toggled: 'Mobile data: no internet after the restart, so mobile data was switched off and on (svc data). The internet works again.', none: 'Mobile data: no internet (ping failed) after switching mobile data off and on. Check Live Status; run "svc data disable; sleep 3; svc data enable" by hand if there is still no internet.', off: 'Mobile data is switched off in Android, so it was left alone.' }[get('DATA')];
+      if (dataMsg) log(dataMsg);
+      const off = [/OK/.test(get('OFF0')), /OK/.test(get('OFF1'))];
+      if (!off[0] && !off[1]) { log('Radio-off step failed on both slots. Nothing was changed.'); toast('Radio restart failed, nothing changed', 'red'); return false; }
+      const bad = [0, 1].filter((sl) => off[sl] && !/^1:/.test(get('ON' + sl)));
+      if (!bad.length) { log('Radio is back on. Registration can take about 30 s, then check Live Status.'); toast('Radio restarted', 'green'); return true; }
+      lost = true;
+      log('Slot ' + bad.join(', ') + ' did not confirm "on". Checking again...');
+    }
+    let up = false;
+    for (let i = 0; i < 30 && !up; i++) {
+      await sleep(3000);
+      try { await at('AT+CSQ', 0); up = true; } catch (_) { /* still away */ }
+    }
+    if (!up) { log('WARNING: the host or the modem did not answer for 90 s. The radio may still be OFF. When this window works again run AT+SFUN=4 (slot 0, then slot 1), or reboot the device.'); toast('Radio may still be off: run AT+SFUN=4', 'red'); return false; }
+    let ok0 = false;
+    for (const sl of [0, 1]) {
+      let last = '';
+      for (let i = 0; i < 3; i++) { try { last = tidy(await at('AT+SFUN=4', sl)); if (last.includes('OK')) break; } catch (e) { last = e.message; } await sleep(2000); }
+      log('slot ' + sl + ' on (again): ' + (last || '(no output)'));
+      if (sl === 0) ok0 = last.includes('OK');
+    }
+    if (ok0) { log('Radio is on. Registration can take about 30 s, then check Live Status.'); toast('Radio restarted', 'green'); return true; }
+    log('WARNING: the radio may still be OFF on slot 0. Run AT+SFUN=4 here now, or reboot the device.'); toast('Radio may still be off: run AT+SFUN=4', 'red'); return false;
+  }
+
+  const busyReasons = [], busyListeners = new Set();
+  const isBusy = () => busyReasons.length > 0;
+  const busyReason = () => (busyReasons.length ? busyReasons[busyReasons.length - 1] : '');
+  const notifyBusy = () => { for (const fn of [...busyListeners]) { try { fn(isBusy(), busyReason()); } catch (_) { /* a listener must not break a radio change */ } } };
+  function beginBusy(reason) {
+    const tag = { r: reason || 'Radio busy' }; busyReasons.push(tag.r); notifyBusy();
+    let done = false;
+    return () => { if (done) return; done = true; const i = busyReasons.lastIndexOf(tag.r); if (i >= 0) busyReasons.splice(i, 1); notifyBusy(); };
+  }
+  const onBusy = (fn) => { busyListeners.add(fn); return () => busyListeners.delete(fn); };
+  async function waitRegistered(slot, opt) {
+    const o = opt || {}, every = o.everyMs || 3000, limit = o.timeoutMs || 90000, t0 = Date.now();
+    for (;;) {
+      if (await isRegistered(slot)) return true;
+      const waited = Date.now() - t0; if (waited >= limit) return false;
+      if (o.onTick) { try { o.onTick(Math.round(waited / 1000)); } catch (_) { /* ignore */ } }
+      await sleep(Math.min(every, limit - waited));
+    }
+  }
+
+  return {
+    sleep, at, sh, fields, tidy, parseNrSupported, readNrSupported, isRegistered, waitRegistered,
+    rootGranted, matchiUserMode, recheckRoot, liveNetType, routerNetType, routerRegistered, readSimInfo, radioResend,
+    isBusy, busyReason, beginBusy, onBusy,
+    zte, setRouter, setConfirmed, setSettle, emptyHint, setNetMode, NET_MODES, netLabel, clean, readRadio,
+    LTE_BANDS, NR_BANDS, parseBands, bandText, bandsMsg, sameList, bandsCheck, readBands, sendBands, setBands,
+    toList, ratLabel, guessRat, cellOk, readCells, cellListed, cellLock, cellUnlock, cellAutoOn, setCellAuto, watchCell, servingCells,
+    CYCLE_SH, CYCLE_QUICK_SH, radioCycle,
+  };
+})();
