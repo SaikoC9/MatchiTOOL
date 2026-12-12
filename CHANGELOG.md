@@ -1,6 +1,4 @@
 # MatchiTOOL 1.5.1
-
-Hardening:
 - Fixed: a plugin upload is written to a temp file and renamed, so a crash cannot leave a half-written plugin. Stale `.tmp` files are removed at start.
 - Changed: the HTTPS certificate lists the hotspot IP (SAN), so a browser can trust it. The old certificate is replaced once; trust the new one again.
 - Fixed: the Samba share follows the guest setting of the global section and the stock share only; other shares are ignored.
@@ -11,14 +9,10 @@ Hardening:
 - Fixed: a plugin update that adds `matchi.root` now asks for confirmation. Only `runShellWithRoot` and the shell routes were detected before.
 - Fixed: a `samba.sh` created by the Hook switch is now mode 755 (was 777), so only root can change it. A file that already exists is left as it is.
 - Docs: SECURITY.md notes that the F50 was tested with SELinux Permissive only, and the 128 MB root reserve on `/data`.
-
-Screen control:
 - Changed: Screen control is video only (scrcpy over local ADB, H.264 in the browser). Needs HTTPS, WebCodecs and ADB on port 5555.
 - Removed: PNG screenshot stream, `/api/screen/frame`, the quality list. Fps list is Auto, 30, 60.
 - Changed: Full Check "Screen Control" reads `/api/screen/mode`.
 - Removed: the blue tap ring and its animation on the Screen control picture (it drifted to the right while it faded). Taps, swipes and long press work as before.
-
-Root denied (app user):
 - Added: Devices shows a dimmed Limit button; no limits read.
 - Added: plugin scan and stop sweep run as the app user. Plugins with stop commands or undo are kept.
 - Added: battery exemption is asked on the F50 screen, at most twice.
@@ -39,8 +33,6 @@ Root denied (app user):
 - Changed: manifest adds `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` and `REQUEST_INSTALL_PACKAGES`.
 - Added: Shares card (F50 storage as a network drive) and Hook switch (samba.sh runs fixed root jobs: mounts, APK install; a boot loop runs it every 30 s). Update installs through the hook when root is missing.
 - Added: socat 1.8.0.3 binary bundled (not used yet).
-
-Both modes:
 - Fixed: Root access line shows "Advanced" when the root shell comes through the bootstrap (checked by its parent process, since su can exist on PATH without being granted); otherwise the su manager name.
 - Added: `/api/matchi_shell` root shell route, with the same sign-in, HTTPS confirm and audit as `/api/shell`.
 - Added: `/api/user_shell` takes `timeout` (1000 to 120000 ms); plugin API `runShellAuto(cmd, timeout)`.
