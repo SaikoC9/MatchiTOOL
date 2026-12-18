@@ -34,7 +34,7 @@ object Thermal {
             try {
                 val t = parse(File(d, "temp").readText()) ?: continue
                 z[File(d, "type").readText().trim()] = t
-            } catch (_: Exception) { continue }   // one unreadable zone must not discard the others
+            } catch (_: Exception) { continue }
         }
         pick(z)
     } catch (_: Exception) { null }
