@@ -36,6 +36,7 @@ object LogCatcher {
     private const val MAX_PENDING_WRITES = 4096
     private const val MAX_SESSION_BYTES = 8L * 1024L * 1024L
     private const val MAX_SESSIONS = 30
+    private const val TAIL_READ_BYTES = 1024L * 1024L
 
     private val ids = AtomicLong()
     private val captureGen = AtomicInteger()
@@ -236,19 +237,39 @@ object LogCatcher {
         synchronized(lock) { if (sessionFile?.name == file.name) return false }
         val done = java.util.concurrent.CountDownLatch(1)
         val deleted = AtomicBoolean(false)
+        // 0 = queued, 1 = running, 2 = abandoned by the caller (the task then does nothing).
+        val state = AtomicInteger(0)
         val queued = enqueueWrite(critical = true) {
             try {
-                deleted.set(SessionFiles.deletePair(file))
+                if (!state.compareAndSet(0, 1)) return@enqueueWrite
+                // A base session takes its rotated "_part" files with it.
+                val parts = if (file.name.contains("_part")) emptyList() else
+                    file.parentFile?.listFiles()?.filter { it.isFile && it.extension == "log" && it.name.startsWith(file.nameWithoutExtension + "_part") } ?: emptyList()
+                deleted.set(parts.fold(SessionFiles.deletePair(file)) { ok, part -> SessionFiles.deletePair(part) && ok })
                 if (!deleted.get()) Log.w(TAG, "Could not delete ${file.name}")
             } finally { done.countDown() }
         }
         if (!queued) return false
-        val finished = try { done.await(3, java.util.concurrent.TimeUnit.SECONDS) } catch (_: InterruptedException) { false }
-        return if (finished) deleted.get() else true
+        var finished = try { done.await(3, java.util.concurrent.TimeUnit.SECONDS) } catch (_: InterruptedException) { false }
+        if (!finished) {
+            // Still queued: cancel it so a late delete cannot contradict the answer. Already running: give it a moment more.
+            if (state.compareAndSet(0, 2)) return false
+            finished = try { done.await(3, java.util.concurrent.TimeUnit.SECONDS) } catch (_: InterruptedException) { false }
+        }
+        return finished && deleted.get()
     }
 
     fun readSession(file: File): List<String> = try {
-        if (!file.isFile || file.length() > MAX_SESSION_BYTES * 2) emptyList() else file.readLines().takeLast(MAX_RECENT)
+        val size = file.length()
+        if (!file.isFile) emptyList()
+        else if (size <= MAX_SESSION_BYTES * 2) file.readLines().takeLast(MAX_RECENT)
+        else java.io.RandomAccessFile(file, "r").use { raf ->
+            // Oversized file: read only the tail and drop the first (possibly cut) line.
+            val tail = ByteArray(TAIL_READ_BYTES.toInt())
+            raf.seek(size - tail.size)
+            raf.readFully(tail)
+            String(tail, Charsets.UTF_8).lines().drop(1).takeLast(MAX_RECENT)
+        }
     } catch (_: Exception) { emptyList() }
 
     fun exportText(context: Context, onComplete: (File?) -> Unit): Boolean {
@@ -280,11 +301,11 @@ object LogCatcher {
                     .redirectErrorStream(true).start()
                 logcatProcess = process
                 if (captureGen.get() == gen) process.inputStream.bufferedReader().useLines { lines ->
-                    lines.forEach { line ->
-                        if (!active || captureGen.get() != gen) return@forEach
+                    for (line in lines) {
+                        if (!active || captureGen.get() != gen) break
                         SourceStats.app.seen()
                         val parsed = CaptureLines.parseApp(line, TAG)
-                        if (parsed == null) { SourceStats.app.dropped(); return@forEach }
+                        if (parsed == null) { SourceStats.app.dropped(); continue }
                         val level = parsed.level; val tag = parsed.tag; val message = parsed.message
                         if (gate.allow(level, tag, message)) log(level, tag, message)
                     }
@@ -332,9 +353,12 @@ object LogCatcher {
     }
 
     private fun pruneSessions(dir: File, current: File) {
-        val files = dir.listFiles()?.filter { it.isFile && it.extension == "log" }
-            ?.sortedByDescending { it.lastModified() } ?: return
-        files.filter { it.name != current.name }.drop(MAX_SESSIONS - 1).forEach { old ->
+        val files = dir.listFiles()?.filter { it.isFile && it.extension == "log" } ?: return
+        // Rotated "_part" files belong to their session and do not count toward MAX_SESSIONS.
+        val bases = files.filter { !it.name.contains("_part") }.sortedByDescending { it.lastModified() }
+        val keep = (bases.filter { it.name == current.name } + bases.filter { it.name != current.name }.take(MAX_SESSIONS - 1))
+            .map { it.nameWithoutExtension }.toSet()
+        files.filter { it.nameWithoutExtension.substringBefore("_part") !in keep }.forEach { old ->
             if (!old.delete()) Log.w(TAG, "Could not prune ${old.name}")
             val companion = File(dir, old.nameWithoutExtension + ".txt")
             if (companion.exists() && !companion.delete()) Log.w(TAG, "Could not prune ${companion.name}")
