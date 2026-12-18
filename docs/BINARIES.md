@@ -4,11 +4,11 @@ Files in `app/src/main/assets/bin/` are copied to the app's private folder at st
 
 | File | What | Source | SHA-256 |
 |---|---|---|---|
-| `sendat` | AT client for the modem (arm64, static Go 1.26.10, unpacked). | `tools/sendat/`, `build-sendat.yml` | `fa9fde00c94bdc561f07ce9e56fe98668bad9ebcc297bb28d96d8713dda23837` |
+| `sendat` | AT client for the modem (arm64, static Go 1.26.10, unpacked). | `tools/sendat/`, `build-sendat.yml` | `ebea4bf5bfc22378508725d9b87d933ea09b8ce0ea8e24ebd4fce453178d5e82` |
 | `curl` | curl 8.23.0, OpenSSL 3.5.9 static, arm64 Android (system libc/libdl/libz). Protocols: HTTP, HTTPS, FILE, WS, WSS only (FTP, SMTP, IMAP, POP3, TFTP, TELNET, DICT, GOPHER, MQTT, RTSP, SMB, IPFS, LDAP are not built in). Built with -Os. MIT-style license | `build-binaries.yml` (NDK clang, API 26) | `45fe3a3c778f0e783e16bac4568f6b385b25fa339e28e3f09d2f4d37b490d901` |
 | `jq` | jq 1.8.2, static arm64. MIT | `build-binaries.yml` | `a8dc0221d8a6e7d67feb16882768585e6f339dcf0fce1e828761c2c4f1ca3050` |
 | `iperf3` | iperf3 3.19.1, static, no OpenSSL. BSD-3-Clause. Client only (speed test) | `build-binaries.yml` | `4083aaf33932ad3fe353f74bbe575fb7e803feefe87428cb68f8ec3e91d08b4b` |
-| `zreq` | HTTP client for the router goform API (zreq 1.2, LD sign-in). No built-in password; `-pwd`, `-pwd-file` or `ZREQ_PWD`; `-ip` must be private, loopback or link-local IPv4 | `tools/zreq/`, `build-zreq.yml` | `e7ba6700d87e586c6ccd6649e99210aa2b65cd6ffa91ed87eb6762be2a28eaa4` |
+| `zreq` | HTTP client for the router goform API (zreq 1.2, LD sign-in). No built-in password; `-pwd`, `-pwd-file` or `ZREQ_PWD`; `-ip` must be private, loopback or link-local IPv4 | `tools/zreq/`, `build-zreq.yml` | `98e655ad4fe996ca75570026fec0a72dadca692b7f8fdfeb65d09018fb355b18` |
 | `matchi-guard` | Watches plugin processes (CPU per tag, stuck helpers, memory), writes JSON; `run` starts a command with limits; `size` is a bounded `du -skx`. Used only when the guard is on | `tools/guard/`, `build-guard.yml` | `d1da6209ec9206d2cb81cc3e8a17c240ff98d5d4c0f967214bc55e2d08f69d06` |
 | `matchi-sampler` | Reads `/proc` and `/sys` each second and prints the Live panel line (same as the shell loop in `LiveSampler.kt`). Used only when "Fast sampler" is on; app falls back to the shell loop if off, missing or refused | `tools/sampler/`, `build-sampler.yml` | `82bc92bc78e0afb55fc914a49d4885f2abddd02e9e2ad93b51f3ac40f1594cc6` |
 | `matchi-doctor` | One read-only command: root, SELinux, memory, /data, CA store, TLS, router, modem (`AT`), file hashes; prints JSON. Called by Full diagnose | `tools/doctor/`, `build-doctor.yml` | `5badac638d193d5cd96197b7d2f7ae813e2864fc6b1b27b45dd8a836c2030471` |
