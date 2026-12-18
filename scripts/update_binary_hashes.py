@@ -9,14 +9,16 @@ Nothing is written unless all nine binaries can be handled. A binary that is not
 the place of the text `<name>-hash-pending` in NOTICE.md (it must be there) and in docs/BINARIES.md (if it is there). Only hashes change: the version words in those two files
 (Go, curl, OpenSSL, jq) are for a person to update. When the repo has BinaryHashes.kt (the list the app checks its copies against),
 it is written again from the new files, with scripts/gen_binary_hashes.py
-(socat is not in that list: it is installed on demand and not checked by BinaryHashes).
+(socat is not in that list: it is installed on demand. Its hash is pinned by SOCAT_SHA256 in SaikoRoot.kt, which this script also rewrites).
 """
-import hashlib, shutil, sys
+import hashlib, re, shutil, sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gen_binary_hashes
 
+SAIKO = 'app/src/main/java/com/matchi/tool/SaikoRoot.kt'
+SOCAT_PIN = re.compile(r'(private const val SOCAT_SHA256 = ")([0-9a-f]{64})(")')
 NAMES = ('curl', 'jq', 'iperf3', 'sendat', 'zreq', 'matchi-guard', 'matchi-doctor', 'matchi-sampler', 'socat')
 
 
@@ -54,8 +56,20 @@ def main(argv):
             texts[path] = texts[path].replace(mark, new_h)
         copies.append((new_file, old_file))
         report.append(f'{name}: {mark[:12]} -> {new_h[:12]}')
+    saiko = root / SAIKO
+    saiko_text = None
+    if any(n.name == 'socat' for n, _ in copies):
+        # SaikoRoot.kt pins socat by its own constant (not in BinaryHashes.kt). If it is not moved too, the app refuses the new socat.
+        if not saiko.is_file() or not SOCAT_PIN.search(saiko.read_text(encoding='utf-8')):
+            print(f'error: SOCAT_SHA256 was not found in {SAIKO}, so the new socat cannot be pinned. Nothing was changed')
+            return 1
+        new_socat = sha(next(n for n, _ in copies if n.name == 'socat'))
+        saiko_text = SOCAT_PIN.sub(lambda m: m.group(1) + new_socat + m.group(3), saiko.read_text(encoding='utf-8'), count=1)
+        report.append('SaikoRoot.kt: SOCAT_SHA256 updated')
     for path, text in texts.items():
         path.write_text(text, encoding='utf-8')
+    if saiko_text is not None:
+        saiko.write_text(saiko_text, encoding='utf-8')
     for new_file, old_file in copies:
         shutil.copyfile(new_file, old_file)    # keeps the mode of the existing file
     kt = root / gen_binary_hashes.TARGET

@@ -18,7 +18,7 @@ Push a tag starting with `tools-v` (e.g. `tools-v2026.11.1`) or run "Release too
 1. Builds `curl`, `jq`, `iperf3`, `socat`, `sendat`, `zreq`, `matchi-guard`, `matchi-doctor` and `matchi-sampler` (calls the workflows above, same versions).
 2. Builds the Go tools (`sendat`, `zreq`, `matchi-guard`, `matchi-doctor`, `matchi-sampler`) twice and fails if not byte-identical. `curl`, `jq`, `iperf3` and `socat` are built twice only on a manual run with "check_native" ticked (about twice as long).
 3. Uploads `matchitool-tools-arm64` and tries to record build provenance (needs a public repo or GitHub Enterprise Cloud; on a private repo this step fails and the run continues).
-4. Runs `scripts/update_binary_hashes.py`: copies binaries into `assets/bin`, replaces old SHA-256 values in `NOTICE.md` and `docs/BINARIES.md`, rewrites `BinaryHashes.kt`.
+4. Runs `scripts/update_binary_hashes.py`: copies binaries into `assets/bin`, replaces old SHA-256 values in `NOTICE.md` and `docs/BINARIES.md`, rewrites `BinaryHashes.kt` and the `SOCAT_SHA256` pin in `SaikoRoot.kt` (without it the app refuses the new socat).
 5. Opens a pull request "Rebuilt bundled binaries".
 
 The script rewrites hashes only; update version words (Go, curl, OpenSSL, jq, socat) yourself. Repo settings > Actions > General: "Allow GitHub Actions to create and approve pull requests" must be on, or the pull request step fails. Such a PR does not start other workflows; run "Build APK" on its branch by hand.
