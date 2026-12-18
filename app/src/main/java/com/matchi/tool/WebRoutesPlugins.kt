@@ -142,7 +142,8 @@ internal suspend fun <T> WebServer.withUploadSlot(len: Long, block: suspend () -
     } finally { uploadSlot.release() }
 }
 
-internal fun WebServer.pluginPasswordCheck(s: Req, req: JSONObject, what: String): Reply? {
+internal fun WebServer.pluginPasswordCheck(s: Req, req: JSONObject, what: String, always: Boolean = false): Reply? {
+    if (!always && Prefs.pluginPwOff(ctx)) return null
     val pw = req.optString("password").take(200)
     if (pw.isEmpty()) return json(St.FORBIDDEN, JSONObject().put("code", "plugin-password").put("error", "Enter your sign-in password to $what"))
     return passwordGate(s, pw, "Password is wrong")
@@ -178,6 +179,15 @@ internal fun WebServer.routePlugins(s: Req, uri: String): Reply? = when {
             arr.put(o)
         }
         json(St.OK, arr)
+    }
+    uri == "/api/plugins/pwskip" && s.method == Method.GET ->
+        json(St.OK, JSONObject().put("off", Prefs.pluginPwOff(ctx)))
+    uri == "/api/plugins/pwskip" && s.method == Method.POST -> rootGate(s) ?: run {
+        val req = body(s)
+        passwordGate(s, req.optString("password").take(200), "Password is wrong")?.let { return@run it }
+        Prefs.setPluginPwOff(ctx, req.optBoolean("off", false))
+        auditShell(s.remoteIpAddress ?: "?", "plugin-password " + (if (Prefs.pluginPwOff(ctx)) "off" else "on"), "plugin-pw")
+        json(St.OK, JSONObject().put("ok", true).put("off", Prefs.pluginPwOff(ctx)))
     }
     uri == "/api/plugins" && s.method == Method.POST -> rootGate(s) ?: run {
         val req = body(s)
@@ -385,7 +395,7 @@ internal fun WebServer.routePlugins(s: Req, uri: String): Reply? = when {
         if (!f.isFile) throw IllegalArgumentException("no such plugin")
         if (pluginKind(name) != "js") throw IllegalArgumentException("only .js plugins can run sandboxed; .html blocks are not loaded")
         val sandboxed = mode == "sandbox"
-        pluginPasswordCheck(s, req, if (sandboxed) "run this plugin in the sandbox" else "make this plugin trusted")?.let { return@run it }
+        pluginPasswordCheck(s, req, if (sandboxed) "run this plugin in the sandbox" else "make this plugin trusted", true)?.let { return@run it }
         val bytes = f.readBytes()
         val src = String(bytes, Charsets.UTF_8)
         Prefs.setPluginSandboxed(ctx, name, sandboxed)
