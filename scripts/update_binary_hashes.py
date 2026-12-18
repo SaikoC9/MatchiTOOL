@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Put freshly built binaries into app/src/main/assets/bin and write their new SHA-256 into NOTICE.md and docs/BINARIES.md.
 
-Usage: update_binary_hashes.py <folder holding curl, jq, iperf3, sendat and zreq> [repo root]
+Usage: update_binary_hashes.py <folder holding curl, jq, iperf3, sendat, zreq, matchi-guard, matchi-doctor, matchi-sampler and socat> [repo root]
 
 For each binary: if its hash differs from the one in assets/bin, the old hash is replaced by the new one in NOTICE.md
 (it must be there) and in docs/BINARIES.md (if it is there), and the file is copied over.
-Nothing is written unless all five binaries can be handled. A binary that is not in assets/bin yet (iperf3, the first time) takes
+Nothing is written unless all nine binaries can be handled. A binary that is not in assets/bin yet (iperf3, the first time) takes
 the place of the text `<name>-hash-pending` in NOTICE.md (it must be there) and in docs/BINARIES.md (if it is there). Only hashes change: the version words in those two files
 (Go, curl, OpenSSL, jq) are for a person to update. When the repo has BinaryHashes.kt (the list the app checks its copies against),
-it is written again from the new files, with scripts/gen_binary_hashes.py.
+it is written again from the new files, with scripts/gen_binary_hashes.py
+(socat is not in that list: it is installed on demand and not checked by BinaryHashes).
 """
 import hashlib, shutil, sys
 from pathlib import Path
@@ -16,7 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gen_binary_hashes
 
-NAMES = ('curl', 'jq', 'iperf3', 'sendat', 'zreq')
+NAMES = ('curl', 'jq', 'iperf3', 'sendat', 'zreq', 'matchi-guard', 'matchi-doctor', 'matchi-sampler', 'socat')
 
 
 def sha(path):
