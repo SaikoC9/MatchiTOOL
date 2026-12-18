@@ -63,13 +63,25 @@ internal fun WebServer.inspectFirmware(req: JSONObject): Reply {
     }
     val labels = Regex("""(?im)^\s*(?:<partition[^>]*name=|partition_name\s*:\s*)(?:"([^"]+)"|'([^']+)'|([^\s>]+))""")
     val partitions = linkedSetOf<String>()
-    labels.findAll(content).forEach { m -> (1..3).firstNotNullOfOrNull { m.groups[it]?.value }?.let { partitions.add(it) } }
+    run {
+        val m = labels.toPattern().matcher(content)
+        var n = 0
+        while (n < 5000 && m.find()) {
+            n++
+            (1..3).firstNotNullOfOrNull { m.group(it) }?.let { partitions.add(it) }
+        }
+    }
     val sha = MessageDigest.getInstance("SHA-256").digest(content.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
     val device = JSONObject()
     val checks = JSONArray()
     val warnings = JSONArray()
-    val manifestModels = Regex("""(?im)(?:product|model|project|platform|target)[_\s:=<>\"']+([A-Za-z0-9._-]{2,80})""")
-        .findAll(content).map { it.groupValues[1] }.distinct().take(30).toList()
+    val manifestModels = run {
+        val hints = linkedSetOf<String>()
+        val m = Regex("""(?im)^\s*(?:-\s*)?(?:product|model|project|platform|target)\s*:\s*([A-Za-z0-9._-]{2,80})|<(?:product|model|project|platform|target)(?:\s[^>]*)?>\s*([A-Za-z0-9._-]{2,80})\s*<|\b(?:product|model|project|platform|target)\s*=\s*["']([A-Za-z0-9._-]{2,80})["']""").toPattern().matcher(content)
+        var n = 0
+        while (hints.size < 30 && n < 5000 && m.find()) { n++; (1..3).firstNotNullOfOrNull { m.group(it) }?.let { hints.add(it) } }
+        hints.toList()
+    }
     val manifestPartitions = partitions.toList()
     val risky = manifestPartitions.filter { it.lowercase() in setOf("preloader", "xbl", "abl", "boot", "vendor_boot", "vbmeta", "super", "modem", "persist", "userdata") }
     if (format == "text/unknown") warnings.put("Unrecognized manifest format; no compatibility conclusion can be made")
@@ -145,7 +157,7 @@ internal fun WebServer.usbEnableScript(fn: String, persist: Boolean = false): St
     return """
     has() { ls -l /config/usb_gadget/*/configs/*/ 2>/dev/null | grep -qi "§1"; }
     ADB="§(settings get global adb_enabled 2>/dev/null | tr -d '\r')"
-    # the stock USB debugging switch may be on while Android's own flag is not: an adb already in the live config counts as on
+    # adb already in the live config counts as on
     case ",§(getprop sys.usb.config)," in *,adb,*) ADB=1 ;; esac
     if [ "§ADB" = 1 ]; then CANDS="$fn,mtp,adb $fn,adb"; else CANDS="$fn,mtp $fn"; fi
     echo "Before: sys.usb.config=§(getprop sys.usb.config)"
@@ -158,7 +170,7 @@ internal fun WebServer.usbEnableScript(fn: String, persist: Boolean = false): St
     done
     if [ §OK = 0 ]; then
       echo "init did not apply it; trying svc (10 s limit)"
-      # svc accepts ONE function only (no ",adb", no "ecm"); anything else makes it crash with IllegalArgumentException
+      # svc takes ONE function only (no ",adb", no "ecm")
       case "$fn" in
         rndis) timeout 10 svc usb setFunctions rndis 2>&1; sleep 3; has $fn && OK=1 ;;
         *) echo "svc cannot set $fn (not an Android USB function), skipped" ;;

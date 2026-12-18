@@ -237,7 +237,7 @@ chk_chain() {
   W=; if "^IPT" -w 5 -t "^T" -S >/dev/null 2>&1; then W="-w 5"; fi   # wait for the xtables lock only where iptables knows -w (1.6.2+); "-w 5" is a fixed word, never plugin text
   all=^("^IPT" ^W -t "^T" -S 2>&1); rc=^?
   if [ ^rc -ne 0 ]; then
-    # the kernel has no such table (for example no IPv6 nat on this router): it cannot hold the chain, so it is "absent". Any other failure (lock, permission) stays "error".
+    # No such table in the kernel (e.g. no IPv6 nat): "absent". Other failures stay "error".
     case "^all" in
       *"Table does not exist"*|*"can't initialize"*) echo "MTCHK|chain|^T|^C|^IPT|absent"; return ;;
     esac

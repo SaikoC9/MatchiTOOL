@@ -1,4 +1,4 @@
-/* Log basket (step 2): one list of every log; tick rows, then View, Copy or Delete. No polling. */
+/* Log basket: one list of every log; tick rows, then View, Copy or Delete. No polling. */
 (()=>{
 const $=id=>document.getElementById(id);let rows=[];const TYPE={session:'Session',export:'Export',audit:'Audit (root commands)',boot:'Boot'};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));

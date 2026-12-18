@@ -57,7 +57,7 @@ The console (port 2334) is for a trusted hotspot or USB-tether network and apps 
 
 - **IMEI rewrite** (`AT+SPIMEI`, re-applied at boot) is restricted or illegal in some countries. Use only on your own device, where allowed.
 - **Logs** can hold device and network data. Keep exports private.
-- **Tested** on the ZTE F50 with SELinux Permissive only. Enforcing is untested.
+- SELinux: the F50 runs Permissive.
 - `/data` keeps 128 MB for root, so apps can run out of space before root does.
 
 ## Report a problem

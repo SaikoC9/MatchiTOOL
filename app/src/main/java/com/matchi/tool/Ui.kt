@@ -22,9 +22,9 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 object Ui {
-    val bg = Color.parseColor("#050911")
-    val card = Color.parseColor("#0C1424")
-    val cardStroke = Color.parseColor("#1B2A45")
+    val bg = Color.parseColor("#0A1226")
+    val card = 0x0FFFFFFF
+    val cardStroke = 0x1CFFFFFF
     val inner = Color.parseColor("#0A1120")
     val innerStroke = Color.parseColor("#1A2842")
     val divider = Color.parseColor("#16223A")
@@ -120,16 +120,7 @@ object Ui {
 }
 
 class GlowLayout(c: Context) : FrameLayout(c) {
-    private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
-    init { setWillNotDraw(false); setBackgroundColor(Ui.bg) }
-    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
-        super.onSizeChanged(w, h, ow, oh)
-        val r = maxOf(w, h) * 0.7f
-        glow.shader = RadialGradient(w * 0.95f, 0f, r, intArrayOf(0x55134A9C, 0x00134A9C), null, Shader.TileMode.CLAMP)
-    }
-    override fun onDraw(canvas: Canvas) {
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), glow)
-    }
+    init { setBackgroundColor(Ui.bg) }
 }
 
 class PillSwitch(c: Context) : View(c) {

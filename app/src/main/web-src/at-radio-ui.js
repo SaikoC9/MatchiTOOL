@@ -61,7 +61,8 @@
   async function applySaved() {
     const r = await api('/api/imei/apply', { method: 'POST', body: JSON.stringify({ force: true }) });
     if (r.error) throw new Error(r.error);
-    return String(r.result || '');
+    if (r.success !== true) throw new Error(String(r.message || r.result || 'IMEI apply failed'));
+    return String(r.message || r.result || '');
   }
   let imeiGen = 0;
   async function showImei(tries) {
@@ -299,9 +300,12 @@
 #matchi_at_modal .at-h{font-size:10.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:0 0 3px}
 #matchi_at_modal .at-voice{display:grid;grid-template-columns:1fr 1fr;gap:5px}
 #matchi_at_modal .at-voice .at-h{grid-column:1/-1;margin:0}
-#matchi_at_modal .at-sw{display:grid;grid-template-columns:1fr auto auto;gap:6px;align-items:center;padding:5px 9px;border-radius:10px;background:rgba(139,170,211,.10)}
-#matchi_at_modal .at-sw small{display:block;font-size:11px;color:var(--mut)}
-#matchi_at_modal .at-st{font-size:11px;color:var(--mut);text-align:right}
+#matchi_at_modal .at-sw{display:grid;grid-template-columns:auto 1fr auto;grid-template-areas:"name state sw" "note note sw";column-gap:6px;align-items:center;padding:5px 9px;border-radius:10px;background:rgba(139,170,211,.10)}
+#matchi_at_modal .at-sw>div{display:contents}
+#matchi_at_modal .at-sw b{grid-area:name}
+#matchi_at_modal .at-sw small{grid-area:note;font-size:11px;color:var(--mut)}
+#matchi_at_modal .at-sw input{grid-area:sw}
+#matchi_at_modal .at-st{grid-area:state;min-width:0;font-size:11px;color:var(--mut);text-align:right}
 #matchi_at_modal .at-sw input:checked{background-color:var(--acc)!important}
 #matchi_at_modal .at-chips{display:flex;flex-wrap:wrap;gap:4px}
 #matchi_at_modal .at-chips button,#matchi_at_modal .at-bar button{min-height:0!important;padding:4px 9px!important;font-size:12px!important;font-weight:500;line-height:1.2;border:0!important;border-radius:7px!important;background:rgba(139,170,211,.12)!important;color:var(--fg)!important;box-shadow:none!important;transform:none!important}

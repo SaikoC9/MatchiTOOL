@@ -120,7 +120,7 @@ jobs:
             echo
             echo "Before merging:"
             echo
-            echo "- [ ] Tested on the F50 (docs/BUILD_BINARIES.md, step 3)"
+            echo "- [ ] Run on the F50 (docs/BUILD_BINARIES.md)"
             echo "- [ ] The version words in NOTICE.md and docs/BINARIES.md (Go, curl, OpenSSL, jq) are right; only the hashes were rewritten"
             echo
             echo "A pull request opened with the default token does not start other workflows. Run \"Build APK\" on this branch by hand."

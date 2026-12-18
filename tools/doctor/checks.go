@@ -456,7 +456,7 @@ func finalOK(out string) bool {
 
 func (d *doctor) checkAT() Check {
 	c := Check{ID: "at", Title: "Modem AT, slot 0"}
-	c.Data = map[string]interface{}{"slot1": "not tested: the F50 has one SIM slot, and a write to slot 1 reaches the RIL"}
+	c.Data = map[string]interface{}{"slot1": "skipped: the F50 has one SIM slot, and a write to slot 1 reaches the RIL"}
 	if fi, err := os.Stat(d.cfg.sendat); d.cfg.sendat == "" || err != nil || fi.IsDir() || fi.Mode()&0o111 == 0 {
 		c.Status, c.Detail = statusFail, "sendat is missing or not executable ("+d.cfg.sendat+")"
 		c.Hint = "Restart the MatchiTOOL host so the app copies sendat again."

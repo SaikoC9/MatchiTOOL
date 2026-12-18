@@ -15,7 +15,9 @@ internal fun WebServer.routeRoot(s: Req, uri: String): Reply? = when {
             .put("manager", status.managerHint)
             .put("detail", status.detail)
             .put("sambaBootstrapActive", SaikoRoot.isActive(ctx))
-            .put("fotaDisabled", if (SaikoRoot.isActive(ctx)) FotaGuard.isDisabled(ctx) else false))
+            .put("fotaDisabled", if (SaikoRoot.isActive(ctx)) FotaGuard.isDisabled(ctx) else false)
+            .put("lastError", SaikoRoot.lastError()?.message ?: JSONObject.NULL)
+            .put("lastErrorAt", SaikoRoot.lastError()?.at ?: 0L))
     }
     uri == "/api/root/samba-bootstrap" && s.method == Method.POST -> rootGate(s) ?: run {
         val req = body(s)
@@ -69,7 +71,9 @@ internal fun WebServer.routeRoot(s: Req, uri: String): Reply? = when {
     uri == "/api/imei/apply" && s.method == Method.POST -> rootGate(s) ?: run {
         val req = body(s)
         auditShell(s.remoteIpAddress ?: "?", "imei-apply force=" + req.optBoolean("force", true), "imei-apply")
-        json(St.OK, JSONObject().put("result", ImeiGuard.apply(ctx, 0, req.optBoolean("force", true))))
+        val r = ImeiGuard.applyResult(ctx, 0, req.optBoolean("force", true))
+        val slots = JSONObject(); r.slots.forEach { (k, v) -> slots.put(k.toString(), v) }
+        json(St.OK, JSONObject().put("success", r.ok).put("message", r.message).put("slots", slots).put("skipped", r.skipped).put("result", r.message))
     }
     uri == "/api/at" && s.method == Method.POST -> run {
         val req = body(s)

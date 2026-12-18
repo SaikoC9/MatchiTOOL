@@ -21,5 +21,5 @@ Push a tag starting with `tools-v` (e.g. `tools-v2026.11.1`) or run "Release too
 4. Runs `scripts/update_binary_hashes.py`: copies binaries into `assets/bin`, replaces old SHA-256 values in `NOTICE.md` and `docs/BINARIES.md`, rewrites `BinaryHashes.kt`.
 5. Opens a pull request "Rebuilt bundled binaries".
 
-The script rewrites hashes only; update version words (Go, curl, OpenSSL, jq) yourself. Repo settings > Actions > General: "Allow GitHub Actions to create and approve pull requests" must be on, or step 5 fails. Such a PR does not start other workflows; run "Build APK" on its branch by hand.
+The script rewrites hashes only; update version words (Go, curl, OpenSSL, jq) yourself. Repo settings > Actions > General: "Allow GitHub Actions to create and approve pull requests" must be on, or the pull request step fails. Such a PR does not start other workflows; run "Build APK" on its branch by hand.
 

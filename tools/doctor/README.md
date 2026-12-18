@@ -35,7 +35,7 @@ Each check has `id`, `title`, `status` (`ok`, `warn`, `fail`, `skip`), `detail` 
 Odd but on purpose:
 
 - **Slot 1 is not checked.** The F50 has one SIM slot, and `sendat -n 1` used to write to `/dev/stty_nr1`, which the RIL (`urild`) reads. The page's "AT command, SIM slot 1" check is the one line the doctor does not repeat.
-- **A held port is reported, not probed.** Rules match `tools/sendat` (`/proc/<pid>/fd` shows the holder; a `sendat` does not count; `stty_nr0..5` are urild's; `nr28` and `nr31` are other root services). Copied here because the two programs stay separate until Phase 8.
+- **A held port is reported, not probed.** Rules match `tools/sendat` (`/proc/<pid>/fd` shows the holder; a `sendat` does not count; `stty_nr0..5` are urild's; `nr28` and `nr31` are other root services). Copied here because the two programs stay separate.
 - **The TLS check uses the device store only.** Go gets the certificates read from the folder and nothing else, matching curl with `CURL_CA_BUNDLE` set to that store. The old unknown-CA failure shows as `fail`; no network shows as `warn`, not a CA problem.
 - **`skip`** is reported for what it cannot do, e.g. `tls` when the CA store was unreadable, `binaries` without `-hash`.
 

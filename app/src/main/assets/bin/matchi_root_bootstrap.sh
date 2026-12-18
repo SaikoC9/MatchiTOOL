@@ -50,15 +50,33 @@ fi
 # Use the PID file: pgrep is unreliable here.
 OLDPID=$(cat "$PIDFILE" 2>/dev/null)
 case "$OLDPID" in ''|*[!0-9]*) OLDPID= ;; esac
+# The socket belongs to the app user and nobody else can open it.
+APP_UID=$(stat -c %u "$APP_DIR" 2>/dev/null)
+case "$APP_UID" in ''|*[!0-9]*) log "cannot read the app uid, no listener started"; exit 0 ;; esac
+chmod 700 "$APP_DIR" 2>/dev/null
+
+# Keep a running listener only if its socket is 600.
+# An older one (777) is replaced.
 if [ "$SAME_BOOT" = 1 ] && [ -n "$OLDPID" ] && [ -S "$SOCK" ] && kill -0 "$OLDPID" 2>/dev/null; then
-    exit 0
+    if [ "$(stat -c %a "$SOCK" 2>/dev/null)" = 600 ]; then
+        exit 0
+    fi
+    log "listener has an open socket mode, restarting it"
+    if [ "$(cat "/proc/$OLDPID/comm" 2>/dev/null)" = socat ]; then
+        kill "$OLDPID" 2>/dev/null
+        sleep 1
+        kill -9 "$OLDPID" 2>/dev/null
+    fi
 fi
 
 rm -f "$SOCK"
-log "starting root bootstrap listener at $SOCK"
+log "starting root bootstrap listener at $SOCK for uid $APP_UID"
 
-# mode=777 is required.
-"$SOCAT" -d -d UNIX-LISTEN:"$SOCK",fork,reuseaddr,unlink-early,mode=777 EXEC:/system/bin/sh >> "$LOG" 2>&1 &
+"$SOCAT" -d -d UNIX-LISTEN:"$SOCK",fork,reuseaddr,unlink-early,user="$APP_UID",group="$APP_UID",mode=600 EXEC:/system/bin/sh >> "$LOG" 2>&1 &
 echo $! > "$PIDFILE"
 [ -n "$CUR_BOOT" ] && echo "$CUR_BOOT" > "$BOOTFILE"
 sync
+
+# Report the result so a failed lock-down shows in the log.
+sleep 1
+log "socket now: $(stat -c '%a %u %g' "$SOCK" 2>&1)"

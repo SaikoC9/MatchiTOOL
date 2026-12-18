@@ -84,7 +84,7 @@ function closeModal(id,time,cb){
 function requestInterval(fn,ms){const h=setInterval(fn,ms);return()=>clearInterval(h)} // lint-ok: timer helper for plugins
 function createFixedToast(id,html,st={}){
   document.getElementById(id)?.remove();
-  const el=document.createElement('div');el.id=id;
+  const el=document.createElement('div');el.id=id;el.className='mt-layer';
   el.style.cssText='position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#02060eea;z-index:100001;padding:12px';
   const box=document.createElement('div');
   box.style.cssText='background:var(--panel);color:var(--fg);border:1px solid var(--bd);border-radius:14px;padding:14px;max-width:96vw;max-height:92vh;overflow:auto';

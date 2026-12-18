@@ -11,6 +11,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.UUID
@@ -140,9 +141,10 @@ object LogCatcher {
                 pruneSessions(dir, file)
             } catch (e: Exception) {
                 Log.e(TAG, "Unable to initialize log session ${file.name}", e)
-                try { file.delete() } catch (e: Exception) { Quiet.note("LogCatcher.start", e) }
+                SessionFiles.deletePair(file)
                 return
             }
+            enqueueWrite(critical = true) { SessionFiles.sweepOrphans(dir) }
             sessionId = id
             sessionFile = file
             active = true
@@ -175,9 +177,7 @@ object LogCatcher {
         enqueueWrite(critical = true) {
             try {
                 val ending = "${now()} [INFO] [LogCatcher] Logging session stopped ($id)\n# Stopped: ${now()}\n"
-                listOf(file, File(file.parentFile, file.nameWithoutExtension + ".txt")).forEach { target ->
-                    BufferedWriter(FileWriter(target, true)).use { it.append(ending) }
-                }
+                listOf(file, SessionFiles.textOf(file)).forEach { SessionFiles.appendIfPresent(it, ending) }
             } catch (e: Exception) { Log.e(TAG, "Unable to finalize log session ${file.name}", e) }
             finally {
                 app?.getSharedPreferences("matchi_log_catcher", Context.MODE_PRIVATE)?.edit()
@@ -208,23 +208,13 @@ object LogCatcher {
                 try {
                     if (target.length() >= MAX_SESSION_BYTES) {
                         val rotated = File(target.parentFile, target.nameWithoutExtension + "_part" + now().replace(Regex("[^0-9]"), "") + ".log")
-                        if (!target.renameTo(rotated)) Log.w(TAG, "Log rotation failed for ${target.name}; continuing current file")
-                        else {
-                            val textTarget = File(target.parentFile, target.nameWithoutExtension + ".txt")
-                            val rotatedText = File(rotated.parentFile, rotated.nameWithoutExtension + ".txt")
-                            if (textTarget.exists() && !textTarget.renameTo(rotatedText)) {
-                                Log.w(TAG, "Text log rotation failed for ${textTarget.name}; continuing current text file")
-                            }
-                            val header = "# MatchiTOOL Log Catcher (continued)\n# Session: ${entry.session}\n"
-                            target.writeText(header)
-                            if (!textTarget.exists()) textTarget.writeText(header)
-                            pruneSessions(target.parentFile ?: return@enqueueWrite, target)
-                        }
+                        val header = "# MatchiTOOL Log Catcher (continued)\n# Session: ${entry.session}\n"
+                        if (!SessionFiles.rotatePair(target, rotated, header)) Log.w(TAG, "Log rotation failed for ${target.name}; continuing current file")
+                        else pruneSessions(target.parentFile ?: return@enqueueWrite, target)
                     }
                     val line = entry.line() + "\n"
-                    BufferedWriter(FileWriter(target, true)).use { out -> out.append(line) }
-                    val textTarget = File(target.parentFile, target.nameWithoutExtension + ".txt")
-                    BufferedWriter(FileWriter(textTarget, true)).use { out -> out.append(line) }
+                    SessionFiles.appendIfPresent(target, line)
+                    SessionFiles.appendIfPresent(SessionFiles.textOf(target), line)
                 } catch (e: Exception) { Log.e(TAG, "Log write failed (${target.name})", e) }
             }
         }
@@ -245,16 +235,16 @@ object LogCatcher {
         val file = sessions(context).firstOrNull { it.name == name } ?: return false
         synchronized(lock) { if (sessionFile?.name == file.name) return false }
         val done = java.util.concurrent.CountDownLatch(1)
+        val deleted = AtomicBoolean(false)
         val queued = enqueueWrite(critical = true) {
             try {
-                val companion = File(file.parentFile, file.nameWithoutExtension + ".txt")
-                if (!file.delete()) Log.w(TAG, "Could not delete ${file.name}")
-                if (companion.exists() && !companion.delete()) Log.w(TAG, "Could not delete ${companion.name}")
+                deleted.set(SessionFiles.deletePair(file))
+                if (!deleted.get()) Log.w(TAG, "Could not delete ${file.name}")
             } finally { done.countDown() }
         }
         if (!queued) return false
         val finished = try { done.await(3, java.util.concurrent.TimeUnit.SECONDS) } catch (_: InterruptedException) { false }
-        return if (finished) !file.exists() else true
+        return if (finished) deleted.get() else true
     }
 
     fun readSession(file: File): List<String> = try {

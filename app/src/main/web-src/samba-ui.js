@@ -103,6 +103,8 @@
     line(ui.stat, p.tone, 'Shares', p.word, p.note);
     ui.rows.textContent = '';
     if (s.on) for (const r of mountRows(s)) { const d = el('div'); d.appendChild(el('span', '', r.name)); d.appendChild(el('span', '', r.text)); ui.rows.appendChild(d); }
+    ui.err.style.display = a.err ? '' : 'none';
+    if (a.err) line(ui.err, 'bad', 'Advanced error', a.err, a.errAt ? new Date(a.errAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '');
     if (a.on) { const d = el('div'); d.appendChild(el('span', '', 'FOTA')); d.appendChild(el('span', '', a.fota ? 'Disabled' : 'Still enabled')); ui.rows.appendChild(d); }
   }
   function draw(s) {
@@ -151,15 +153,16 @@
     const pills = { on: pill('Shares', (v) => send('on', v)), ro: pill('Read-only', (v) => send('ro', v)), hook: pill('Hook', (v) => send('hook', v)), adv: pill('Advanced', advToggle) };
     const row = el('div', 'ac-pills'); for (const k of ['on', 'ro', 'hook', 'adv']) row.appendChild(pills[k]);
     body.appendChild(row);
-    const stat = el('div', 'ac-line off'), rows = el('div', 'ac-rows');
-    body.appendChild(stat); body.appendChild(rows);
+    const stat = el('div', 'ac-line off'), rows = el('div', 'ac-rows'), err = el('div', 'ac-line bad');
+    err.style.display = 'none';
+    body.appendChild(stat); body.appendChild(rows); body.appendChild(err);
     const risk = el('div', 'ac-risk'), rh = el('div', 'rh'); rh.appendChild(el('span', '', 'Toggle')); rh.appendChild(el('span', '', 'Risk')); risk.appendChild(rh);
     for (const [n, d, lv, t] of RISKS) {
       const r = el('div', 'rr' + (lv === 'hi' ? ' hi' : '')), c = el('div', 'rt');
       c.appendChild(el('div', 'rn', n)); c.appendChild(el('div', 'rd', d)); r.appendChild(c); r.appendChild(el('span', 'rb ' + lv, t)); risk.appendChild(r);
     }
     body.appendChild(risk);
-    ui = { pills, stat, rows };
+    ui = { pills, stat, rows, err };
     showModal('#' + MODAL); paint(); load(true); arm();
   }
 

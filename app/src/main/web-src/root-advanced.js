@@ -1,9 +1,9 @@
 (function () {
   'use strict';
-  let st = { on: false, wait: false, granted: false, manager: '', fota: false }, subs = [], busy = false, pollTimer = 0;
+  let st = { on: false, wait: false, granted: false, manager: '', fota: false, err: '', errAt: 0 }, subs = [], busy = false, pollTimer = 0;
   const emit = () => { for (const f of subs) { try { f(st); } catch (e) { /* a bad listener must not stop the rest */ } } };
   function put(s, wait) {
-    st = { on: !!(s && s.sambaBootstrapActive), wait: !!wait, granted: !!(s && s.granted), manager: String((s && s.manager) || '').slice(0, 24), fota: !!(s && s.fotaDisabled) };
+    st = { on: !!(s && s.sambaBootstrapActive), wait: !!wait, granted: !!(s && s.granted), manager: String((s && s.manager) || '').slice(0, 24), fota: !!(s && s.fotaDisabled), err: String((s && s.lastError) || '').slice(0, 200), errAt: Number(s && s.lastErrorAt) || 0 };
     emit();
   }
   async function load(quiet) {
@@ -36,7 +36,7 @@
     try {
       const r = await api('/api/root/samba-bootstrap', { method: 'POST', body: JSON.stringify({ enable: value }) });
       if (value && r.ok && !r.active) { put({ sambaBootstrapActive: false }, true); pollUntilActive(); }
-      else { put({ sambaBootstrapActive: r.active }); clearTimeout(pollTimer); }
+      else { put({ sambaBootstrapActive: r.active }); clearTimeout(pollTimer); load(true); }
       createToast(String(r.message || '').slice(0, 160), r.ok ? 'green' : 'red');
     } catch (e) { createToast(String((e && e.message) || e).slice(0, 120), 'red'); load(true); }
     finally { busy = false; }

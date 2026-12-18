@@ -2,12 +2,8 @@ package com.matchi.tool
 
 import android.content.Context
 
-// Disables the F50's ZTE firmware-update (zdm/FOTA) packages while the
-// Advanced root bootstrap (SaikoRoot) is on, so an OTA cannot land while
-// MatchiTOOL depends on a root channel no manager can revoke.
-//
-// Every change is checked afterwards against `pm list packages` (exact names)
-// and retried, because pm gives no useful exit code and root can fail for a moment.
+// Disables the ZTE FOTA packages while Advanced root is on.
+// Each change is verified with `pm list packages` and retried.
 object FotaGuard {
     val PACKAGES = listOf("com.zte.zdm", "com.zte.zdmdaemon", "com.zte.zdmdaemon.install")
     private const val TRIES = 3

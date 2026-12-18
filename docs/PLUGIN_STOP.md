@@ -18,7 +18,7 @@ Own line, starting with `//`, in the **first 400 lines**.
 | --- | --- |
 | `// @matchi-uninstall COMMAND` | Root command run on delete, in file order. Max 10, 300 chars, no control chars, duplicates dropped |
 | `// @matchi-check COMMAND` | One command that must **exit 0 only when everything is gone**. Without a check or boot file the stop can never report success |
-| `// @matchi-boot /path` | Boot file the plugin creates (absolute path, letters/digits/`. _ - /`). Tested gone after the commands. Max 5 |
+| `// @matchi-boot /path` | Boot file the plugin creates (absolute path, letters/digits/`. _ - /`). Must be gone after the commands. Max 5 |
 
 ## What happens
 

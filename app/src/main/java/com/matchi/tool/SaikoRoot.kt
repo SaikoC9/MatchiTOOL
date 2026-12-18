@@ -25,6 +25,111 @@ object SaikoRoot {
 
     data class BootstrapResult(val ok: Boolean, val message: String)
 
+    data class LastError(val message: String, val at: Long)
+
+    @Volatile private var lastError: LastError? = null
+
+    fun lastError(): LastError? = lastError
+
+    private fun setError(message: String) { lastError = LastError(message, System.currentTimeMillis()) }
+
+    private fun clearError() { lastError = null }
+
+    private class PoolSession(val socket: LocalSocket) {
+        val out = OutputStreamWriter(socket.outputStream, Charsets.UTF_8)
+        val input = BufferedReader(InputStreamReader(socket.inputStream, Charsets.UTF_8))
+        @Volatile var busy = false
+        @Volatile var dead = false
+        @Volatile var lastUsed = System.currentTimeMillis()
+        fun kill() {
+            dead = true
+            try { socket.close() } catch (e: Exception) { Quiet.note("SaikoRoot.pool.kill", e) }
+        }
+    }
+
+    private const val POOL_MAX = 2
+    private const val POOL_IDLE_MS = 180_000L
+    private const val CONNECT_RETRY_AFTER_MS = 10_000L
+    private val pool = ArrayList<PoolSession>()
+
+    private fun poolAcquire(socketPath: String): PoolSession? {
+        synchronized(pool) {
+            val now = System.currentTimeMillis()
+            val iter = pool.iterator()
+            while (iter.hasNext()) {
+                val s = iter.next()
+                if (s.dead || (!s.busy && now - s.lastUsed > POOL_IDLE_MS)) { iter.remove(); s.kill() }
+            }
+            pool.firstOrNull { !it.busy }?.let { it.busy = true; return it }
+            if (pool.size >= POOL_MAX) return null
+        }
+        return try {
+            val socket = LocalSocket()
+            socket.connect(LocalSocketAddress(socketPath, LocalSocketAddress.Namespace.FILESYSTEM))
+            val s = PoolSession(socket)
+            s.busy = true
+            synchronized(pool) { pool.add(s) }
+            s
+        } catch (e: Exception) {
+            Quiet.note("SaikoRoot.poolAcquire", e)
+            null
+        }
+    }
+
+    private fun poolRelease(s: PoolSession, drop: Boolean) {
+        synchronized(pool) {
+            s.lastUsed = System.currentTimeMillis()
+            if (drop) pool.remove(s)
+            s.busy = false
+        }
+        if (drop) s.kill()
+    }
+
+    fun closePool() {
+        synchronized(pool) {
+            pool.toList().forEach { it.kill() }
+            pool.clear()
+        }
+    }
+
+    private fun execOnPooled(s: PoolSession, script: String, timeoutMs: Long): ShellResult? {
+        val tag = "__MATCHI_SOCK_END_${UUID.randomUUID()}__"
+        return try {
+            s.socket.soTimeout = timeoutMs.coerceIn(1_000L, Int.MAX_VALUE.toLong()).toInt()
+            s.out.write("(\n")
+            s.out.write(script)
+            if (!script.endsWith("\n")) s.out.write("\n")
+            s.out.write(")\n")
+            s.out.write("__MATCHI_RC=\$?\nprintf '%s%d\\n' '$tag' \"\$__MATCHI_RC\"\n")
+            s.out.flush()
+            val sb = StringBuilder()
+            var rc = 1
+            while (true) {
+                val line = s.input.readLine() ?: return null
+                val idx = line.indexOf(tag)
+                if (idx >= 0) {
+                    if (idx > 0) sb.append(line.substring(0, idx))
+                    rc = line.substring(idx + tag.length).trim().toIntOrNull() ?: 1
+                    break
+                }
+                sb.append(line).append('\n')
+            }
+            ShellResult(rc == 0, sb.toString().trim())
+        } catch (e: Exception) {
+            Quiet.note("SaikoRoot.execOnPooled", e)
+            null
+        }
+    }
+
+    // Reuses an open shell over the socket when possible; falls back to a one-shot connection.
+    fun runCommandPooled(socketPath: String, script: String, timeoutMs: Long): ShellResult {
+        val s = poolAcquire(socketPath) ?: return runCommand(socketPath, script, timeoutMs)
+        val r = execOnPooled(s, script, timeoutMs)
+        if (r == null) { poolRelease(s, drop = true); return runCommand(socketPath, script, timeoutMs) }
+        poolRelease(s, drop = false)
+        return r
+    }
+
     internal fun socketFile(ctx: Context): File = File(ctx.filesDir, SOCKET_NAME)
 
     private fun pidFilePath(ctx: Context): String = File(ctx.filesDir, PID_NAME).absolutePath
@@ -53,13 +158,25 @@ object SaikoRoot {
     fun shareName(): String = "MatchiBoot"
 
     private fun plainShell(cmd: String, timeoutMs: Long = 10_000): Pair<Boolean, String> {
+        var p: Process? = null
         return try {
-            val p = ProcessBuilder("sh", "-c", cmd).redirectErrorStream(true).start()
-            val out = p.inputStream.bufferedReader(Charsets.UTF_8).readText()
-            val exited = p.waitFor(timeoutMs, TimeUnit.MILLISECONDS)
-            if (!exited) { p.destroyForcibly(); return false to (out.trim() + "\n[timeout]") }
-            (p.exitValue() == 0) to out.trim()
+            p = ProcessBuilder("sh", "-c", cmd).redirectErrorStream(true).start()
+            val proc = p
+            val buf = java.io.ByteArrayOutputStream()
+            val reader = Thread {
+                try { proc.inputStream.use { it.copyTo(buf) } } catch (e: Exception) { Quiet.note("SaikoRoot.plainShell.read", e) }
+            }.also { it.isDaemon = true; it.start() }
+            val exited = proc.waitFor(timeoutMs, TimeUnit.MILLISECONDS)
+            if (!exited) {
+                proc.destroyForcibly()
+                try { proc.inputStream.close() } catch (e: Exception) { Quiet.note("SaikoRoot.plainShell.close", e) }
+            }
+            reader.join(1_000)
+            val out = synchronized(buf) { buf.toString("UTF-8") }.trim()
+            if (!exited) return false to (out + "\n[timeout]").trim()
+            (proc.exitValue() == 0) to out
         } catch (e: Exception) {
+            p?.destroyForcibly()
             false to (e.message ?: e.javaClass.simpleName)
         }
     }
@@ -138,6 +255,7 @@ object SaikoRoot {
 
     // Unlock before reboot: the lock survives, the socket does not.
     fun unlockBeforeShutdown(ctx: Context) {
+        closePool()
         val sock = socketFile(ctx)
         if (!sock.exists()) return
         try {
@@ -150,13 +268,19 @@ object SaikoRoot {
 
     fun enable(ctx: Context): BootstrapResult = SaikoCore.exclusive {
         val staged = stage(ctx)
-        if (!staged.ok) return@exclusive staged
+        if (!staged.ok) { setError(staged.message); return@exclusive staged }
+        clearError()
         Prefs.setSambaBootstrapWanted(ctx, true)
 
         if (isActive(ctx)) {
+            val check = runCommand(socketFile(ctx).absolutePath, "id -u", 5_000).let { SaikoCore.rootCheck(it.success, it.content) }
+            if (check != null) { setError(check); return@exclusive BootstrapResult(false, check) }
             // FOTA first: a lock that fails must not leave the update packages enabled.
             val fota = FotaGuard.disable(ctx)
-            if (!lock(ctx)) return@exclusive BootstrapResult(false, "Root bootstrap is active but not locked. Retrying.")
+            if (!lock(ctx)) {
+                setError("Samba config is not locked")
+                return@exclusive BootstrapResult(false, "Root bootstrap is active but not locked. Retrying.")
+            }
             return@exclusive BootstrapResult(
                 true,
                 "Root bootstrap is active. RootShell will use it automatically whenever su is unavailable. " +
@@ -190,24 +314,30 @@ object SaikoRoot {
     }
 
     // Cheap re-arm for boot and watchdog. Skips during enable/disable.
-    fun rearm(ctx: Context) {
-        SaikoCore.rearm(ops(ctx))
+    fun rearm(ctx: Context): SaikoCore.Rearm {
+        lockFilesDir(ctx)
+        val result = SaikoCore.rearm(ops(ctx))
         keepFotaOff(ctx, false)
+        return result
     }
 
-    // Boot only: rearm() just started self-connect async. Give it a window to finish
-    // before boot.sh/boot.d run, so plugins needing root at boot aren't skipped. No-op for su or once active.
+    // Boot only: wait for self-connect so plugins needing root are not skipped.
     fun waitUntilActiveIfWanted(ctx: Context, ms: Long) {
         if (!Prefs.sambaBootstrapWanted(ctx)) return
         var waited = 0L
+        var retried = false
         while (waited < ms && !isActive(ctx)) {
+            if (!retried && waited >= CONNECT_RETRY_AFTER_MS) {
+                retried = true
+                LogCatcher.log("INFO", "SaikoRoot", "Root still inactive after ${waited / 1000} s, retrying self-connect")
+                SaikoConnect.trigger(ctx, shareName())
+            }
             Thread.sleep(500)
             waited += 500
         }
     }
 
-    // While Advanced is wanted and the root channel is up, FOTA must be off. Checked under the same lock as
-    // enable/disable, so it cannot switch FOTA off again after a disable has switched it on.
+    // While Advanced is on, FOTA stays off. Same lock as enable/disable.
     private fun keepFotaOff(ctx: Context, wait: Boolean) {
         val job: () -> Unit = {
             if (Prefs.sambaBootstrapWanted(ctx) && isActive(ctx) && !FotaGuard.isDisabled(ctx)) FotaGuard.disable(ctx)
@@ -217,7 +347,36 @@ object SaikoRoot {
 
     fun disable(ctx: Context): BootstrapResult = SaikoCore.exclusive {
         if (isActive(ctx)) FotaGuard.enable(ctx)
-        SaikoCore.disable(ops(ctx)).let { BootstrapResult(it.ok, it.message) }
+        closePool()
+        SaikoCore.disable(ops(ctx)).let {
+            if (it.ok) clearError() else setError(it.message)
+            BootstrapResult(it.ok, it.message)
+        }
+    }
+
+    // Mode 600 only. Group or other access is an open root shell.
+    internal fun isSocketOpen(ctx: Context): Boolean = try {
+        (android.system.Os.stat(socketFile(ctx).absolutePath).st_mode and 0x3F) != 0
+    } catch (e: Exception) {
+        Quiet.note("SaikoRoot.isSocketOpen", e)
+        false
+    }
+
+    // Re-run the bootstrap to restart a listener whose socket is not 600.
+    private fun hardenSocket(ctx: Context) {
+        val script = bootScriptDest(ctx).absolutePath
+        val cmd = "nohup sh '" + script + "' >/dev/null 2>&1 &"
+        try { runCommand(socketFile(ctx).absolutePath, cmd, 5_000) } catch (e: Exception) { LogCatcher.log("WARNING", "SaikoRoot", "Socket hardening failed: ${e.message}") }
+        lockFilesDir(ctx)
+    }
+
+    // The app owns its folder, so it can drop group and other access itself.
+    internal fun lockFilesDir(ctx: Context) {
+        try {
+            val d = ctx.filesDir
+            d.setReadable(false, false); d.setWritable(false, false); d.setExecutable(false, false)
+            d.setReadable(true, true); d.setWritable(true, true); d.setExecutable(true, true)
+        } catch (e: Exception) { Quiet.note("SaikoRoot.lockFilesDir", e) }
     }
 
     private fun stopListener(ctx: Context): SaikoCore.Outcome {
@@ -237,12 +396,16 @@ object SaikoRoot {
         override fun lock(): Boolean = lock(ctx)
         override fun connect(): Unit = SaikoConnect.trigger(ctx, shareName())
         override fun lockSoon(): Unit = lockSoon(ctx)
+        override fun socketOpen(): Boolean = isSocketOpen(ctx)
+        override fun hardenSocket(): Unit = hardenSocket(ctx)
         override fun waitActive(ms: Long): Boolean {
             var waited = 0L
             while (waited < ms && !isActive(ctx)) { Thread.sleep(500); waited += 500 }
             return isActive(ctx)
         }
         override fun stopListener(): SaikoCore.Outcome = stopListener(ctx)
+        override fun onError(message: String): Unit = setError(message)
+        override fun onHealthy(): Unit = clearError()
         override fun log(level: String, message: String): Unit = LogCatcher.log(level, "SaikoRoot", message)
     }
 
@@ -290,8 +453,11 @@ object SaikoRoot {
             val input = BufferedReader(InputStreamReader(socket.inputStream, Charsets.UTF_8))
             val tag = "__MATCHI_SOCK_END_${UUID.randomUUID()}__"
 
+            // Subshell: "exit" in the script must not end this shell before the end marker.
+            out.write("(\n")
             out.write(script)
             if (!script.endsWith("\n")) out.write("\n")
+            out.write(")\n")
             out.write("__MATCHI_RC=\$?\nprintf '%s%d\\n' '$tag' \"\$__MATCHI_RC\"\n")
             out.flush()
 

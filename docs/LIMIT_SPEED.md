@@ -1,6 +1,6 @@
 # Limit speed
 
-Status: built (Network > Devices > **Limit**). Verified on a F50.
+Status: built (Network > Devices > **Limit**).
 
 Caps download and upload for one device on the hotspot or USB tether, on the phone with root, using `tc`. The F50 firmware has no per-device limit, so no router call exists.
 

@@ -5,7 +5,7 @@
 - cgroup v1 `cpu` (`/dev/cpuctl`), `memory` (`/dev/memcg`), `freezer` (`/dev/cpufreezer`). Root can create groups and write `cpu.shares`.
 - No `cpu.cfs_quota_us`: **no hard CPU percentage cap.** `cpu.uclamp.max` limits frequency, not CPU time; unused.
 - Reading `/proc/PID/cmdline` can fail to reach EOF on this kernel. The guard never reads cmdline and never reads to EOF.
-- SELinux permissive, full root capabilities, no seccomp: namespaces possible later (phase 6).
+- SELinux permissive, full root capabilities, no seccomp: namespaces possible later.
 
 ## Commands
 
@@ -48,4 +48,4 @@
 
 ## Not covered
 
-Processes started outside the launcher with their tag cleared; harmful low-CPU behaviour; confinement of what a root plugin may do (phase 6); short-lived processes that exit between two sweeps (only `run`'s group limits see those).
+Processes started outside the launcher with their tag cleared; harmful low-CPU behaviour; confinement of what a root plugin may do; short-lived processes that exit between two sweeps (only `run`'s group limits see those).

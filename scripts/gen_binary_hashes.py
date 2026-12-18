@@ -20,7 +20,7 @@ def render(root):
     return (
         'package com.matchi.tool\n'
         '\n'
-        '// Written by scripts/gen_binary_hashes.py from app/src/main/assets/bin. Do not edit by hand: change the binary, run the script.\n'
+        '// Written by scripts/gen_binary_hashes.py. Do not edit by hand.\n'
         'object BinaryHashes {\n'
         '    private val TABLE: Map<String, String> = mapOf(\n'
         + '\n'.join(lines) + '\n'

@@ -127,7 +127,7 @@ internal fun WebServer.routeLogs(s: Req, uri: String): Reply? = when {
     uri == "/api/logs/delete" && s.method == Method.POST -> {
         val ok = LogCatcher.deleteSession(ctx, body(s).optString("name", ""))
         json(if (ok) St.OK else St.BAD_REQUEST, JSONObject().put("ok", ok)
-            .put("error", if (ok) JSONObject.NULL else "Session not found, or it is still logging"))
+            .put("error", if (ok) JSONObject.NULL else "Not found, still logging, or could not be deleted"))
     }
     uri == "/api/logs/sessions" && s.method == Method.GET -> {
         val rows = JSONArray()

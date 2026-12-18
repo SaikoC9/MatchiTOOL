@@ -2,6 +2,7 @@
   var LANGS={en:'English',fil:'Filipino'};
   var KEY='matchi_lang';
   var DICT={fil:{
+    'Data':'Data','Month':'Buwan','CPU freq':'Frequency ng CPU','Mode':'Mode','Roaming':'Roaming','Fast: Off':'Mabilis: Naka-off','Fast: On':'Mabilis: Naka-on',
     'Sign out':'Mag-sign out','End this session':'Tapusin ang session na ito','Reboot':'I-reboot','Reboot device':'I-reboot ang device',
     'Sign in':'Mag-sign in','Admin password':'Admin password','Connect':'Kumonekta',
     'Diagnostics':'Diagnostics','Log Basket':'Basket ng log','Full diagnose':'Buong diagnosis','USB':'USB','Firmware':'Firmware','Update':'I-update',
@@ -25,7 +26,7 @@
     'Battery':'Baterya','System max':'Pinakamataas ng system','Devices':'Mga device','on Wi-Fi':'sa Wi-Fi','This month':'Ngayong buwan','Today':'Ngayon','Yesterday':'Kahapon','Daily usage':'Arawang gamit',
     'Core usage':'Gamit ng core','CPU frequency (MHz)':'Frequency ng CPU (MHz)','CPU frequency':'Frequency ng CPU',
     'Source: router API + modem · tap CPU for governor':'Pinagmulan: router API + modem · pindutin ang CPU para sa governor',
-    'Refresh':'I-refresh','Fast':'Mabilis','Pause below':'I-pause kapag mas mababa sa',
+    'Glass: On':'Salamin: Bukas','Glass: Off':'Salamin: Sarado','Glass: Off (saving power)':'Salamin: Sarado (tipid-kuryente)','Refresh':'I-refresh','Fast':'Mabilis','Pause below':'I-pause kapag mas mababa sa',
     '▸ Cell lock':'▸ Cell lock','▾ Cell lock':'▾ Cell lock','Unlock all cells':'I-unlock lahat ng cell',
     'Auto-unlock if not registered after 60 s':'Auto-unlock kung hindi rehistrado pagkatapos ng 60 s',
     'reading…':'binabasa…','Lock by hand':'I-lock nang mano-mano','Lock cell':'I-lock ang cell',

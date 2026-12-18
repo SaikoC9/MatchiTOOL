@@ -98,5 +98,5 @@
     if (!w) { w = el('span'); w.id = 'hdTools'; hd.insertBefore(w, hd.querySelector('#langsel') || hd.querySelector('#logoutbtn')); }
     w.insertBefore(btn, w.firstChild);
   }
-  window.addEventListener('load', () => setTimeout(mount, 1000));
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
 })();

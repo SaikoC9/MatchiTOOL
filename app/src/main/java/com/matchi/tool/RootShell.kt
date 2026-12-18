@@ -74,6 +74,10 @@ object RootShell {
     @Volatile private var suBlockedUntil = 0L
     @Volatile private var suBlockedMsg = ""
 
+    @Volatile private var bootstrapConfirmed = false
+    private val suProbeCounter = AtomicLong()
+    private const val SU_REPROBE_EVERY = 50L
+
     private fun blockedResult(): ShellResult? {
         val left = suBlockedUntil - System.currentTimeMillis()
         if (left <= 0L) return null
@@ -114,13 +118,15 @@ object RootShell {
 
     private fun runViaSambaBootstrap(ctx: Context, script: String, timeoutMs: Long): ShellResult? {
         val sock = SaikoRoot.socketFile(ctx)
-        if (!sock.exists()) return null
-        return try {
-            SaikoRoot.runCommand(sock.absolutePath, script, timeoutMs)
+        if (!sock.exists()) { bootstrapConfirmed = false; return null }
+        val r = try {
+            SaikoRoot.runCommandPooled(sock.absolutePath, script, timeoutMs)
         } catch (e: Exception) {
             Quiet.note("RootShell.runViaSambaBootstrap", e)
             null
-        }
+        } ?: run { bootstrapConfirmed = false; return null }
+        bootstrapConfirmed = !r.content.startsWith("Root socket error:")
+        return r
     }
 
     internal fun launcher(pf: String, delim: String, redirect: String): String =
@@ -276,6 +282,9 @@ object RootShell {
                 longHeld = true
             }
             blockedResult()?.let { return it }
+            if (bootstrapConfirmed && suProbeCounter.incrementAndGet() % SU_REPROBE_EVERY != 0L) {
+                runViaSambaBootstrap(ctx, full, timeout)?.let { return it }
+            }
             var sessionFailedToStart = false
             val s = try { acquire() } catch (_: Exception) { sessionFailedToStart = true; null }
             if (s != null) {
@@ -292,10 +301,11 @@ object RootShell {
                     }
                 } catch (_: Exception) {
                 } finally { release(s, broken) }
-                if (r != null) return r
+                if (r != null) { bootstrapConfirmed = false; return r }
                 sessionFailedToStart = true
             }
             val one = runOnce(full, timeout)
+            if (one.success) bootstrapConfirmed = false
             if (sessionFailedToStart && suChannelUnusable(one)) {
                 runViaSambaBootstrap(ctx, full, timeout)?.let { return it }
                 blockSu()
@@ -435,5 +445,6 @@ object RootShell {
             pool.toList().forEach { it.kill() }
             pool.clear()
         }
+        SaikoRoot.closePool()
     }
 }

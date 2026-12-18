@@ -29,7 +29,7 @@ Limits were read from the code (`PluginPaths.kt`, `PluginSandbox.kt`, `web-src/p
 | `// @matchi-localstorage PREFIX` | browser keys removed on delete | prefix starts with the plugin's name, min 4 chars; `matchi_` and `liv_` keys never match | [`PLUGINS.md`](PLUGINS.md) |
 | `// @matchi-uninstall COMMAND` | root command run on Delete and stop / Turn off and stop, in file order | max 10, 1-300 chars, no control chars, duplicates dropped, must pass the shell filter | [`PLUGIN_STOP.md`](PLUGIN_STOP.md) |
 | `// @matchi-check COMMAND` | must exit 0 **only when everything is gone** | one (first valid), same size rule | [`PLUGIN_STOP.md`](PLUGIN_STOP.md) |
-| `// @matchi-boot /path` | boot file the plugin creates; tested gone after the commands | max 5, absolute path, 200 chars | [`PLUGIN_STOP.md`](PLUGIN_STOP.md) |
+| `// @matchi-boot /path` | boot file the plugin creates; must be gone after the commands | max 5, absolute path, 200 chars | [`PLUGIN_STOP.md`](PLUGIN_STOP.md) |
 | `// @matchi-gate name=ID port=N [logout=/path] [idle=S] [tabclose=on\|off]` | local web page protected by MatchiTOOL's login gate | one line; `name` and `port` required; a broken line refuses the upload | [`PLUGIN_GATE.md`](PLUGIN_GATE.md) |
 
 ## Sandbox permissions (first 80 lines)

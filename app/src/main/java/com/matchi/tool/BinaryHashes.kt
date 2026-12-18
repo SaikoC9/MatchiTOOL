@@ -1,6 +1,6 @@
 package com.matchi.tool
 
-// Written by scripts/gen_binary_hashes.py from app/src/main/assets/bin. Do not edit by hand: change the binary, run the script.
+// Written by scripts/gen_binary_hashes.py. Do not edit by hand.
 object BinaryHashes {
     private val TABLE: Map<String, String> = mapOf(
         "curl" to "45fe3a3c778f0e783e16bac4568f6b385b25fa339e28e3f09d2f4d37b490d901",

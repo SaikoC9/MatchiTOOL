@@ -114,9 +114,15 @@ class HostService : Service() {
                     }
                 } catch (e: Exception) { LogCatcher.log("WARNING", "HostService", "LAN interface watch failed: ${e.message}") }
             }, 45, 45, TimeUnit.SECONDS)
-            workers.scheduleWithFixedDelay({
-                try { SaikoRoot.rearm(applicationContext) } catch (e: Exception) { LogCatcher.log("WARNING", "HostService", "Root bootstrap re-arm failed: ${e.message}") }
-            }, 20, 30, TimeUnit.SECONDS)
+            val rearmPacer = SaikoCore.RearmPacer()
+            fun rearmTick() {
+                var wait = 30L
+                try { wait = rearmPacer.next(SaikoRoot.rearm(applicationContext)) { LogCatcher.log("INFO", "HostService", it) } }
+                catch (e: Exception) { LogCatcher.log("WARNING", "HostService", "Root bootstrap re-arm failed: ${e.message}") }
+                try { workers.schedule(Runnable { rearmTick() }, wait, TimeUnit.SECONDS) }
+                catch (_: java.util.concurrent.RejectedExecutionException) { }
+            }
+            workers.schedule(Runnable { rearmTick() }, 20, TimeUnit.SECONDS)
             try { WifiAutoLoop.sync(applicationContext) } catch (e: Exception) { LogCatcher.log("WARNING", "HostService", "Wi-Fi auto switch start failed: ${e.message}") }
             try { SpeedLimitLoop.sync(applicationContext) } catch (e: Exception) { LogCatcher.log("WARNING", "HostService", "Speed limit loop start failed: ${e.message}") }
             workers.scheduleWithFixedDelay({
@@ -199,6 +205,7 @@ class HostService : Service() {
         }
         workers.execute {
             try {
+                SaikoRoot.waitUntilActiveIfWanted(this, 20_000L)
                 val imei = ImeiGuard.apply(this, 20, false)
                 LogCatcher.log("INFO", "HostService", "IMEI keeper: ${imei.take(600)}")
             } catch (e: Exception) { LogCatcher.log("ERROR", "HostService", "IMEI keeper failed: ${e.message}") }
@@ -316,14 +323,13 @@ T=25
 # One script, its own time limit: a slow or failing script is logged to events.log and the next one still runs.
 runone() {
   echo "§1" > §D/boot.current 2>/dev/null   # if the whole run is killed by the outer limit, the app reads this to log which script hung
-  # Everything this script starts carries MATCHI_PLUGIN=boot-NAME (NAME = the script's file name), so the Plugin guard can see programs that
-  # only start at boot (AdGuard Home, Bypass). Without a tag they were invisible to it until the plugin was switched off and on again.
+  # Tag with MATCHI_PLUGIN=boot-NAME so the Plugin guard sees boot-only programs.
   b=§(basename "§1" .sh | sed 's/[^A-Za-z0-9._-]/_/g' | cut -c1-34)
   if [ "§b" = boot ] || [ -z "§b" ]; then G=boot; else G="boot-§b"; fi
   export MATCHI_PLUGIN="§G"
   if command -v timeout >/dev/null 2>&1; then timeout §T /system/bin/sh "§1"; rc=§?
   else
-    # No timeout command on this ROM: a small watchdog stops the script after §T s, so one hanging script cannot block the rest.
+    # No timeout command on this ROM: a watchdog stops the script after §T s.
     /system/bin/sh "§1" & P=§!
     ( sleep §T; kill -9 §P 2>/dev/null ) >/dev/null 2>&1 & W=§!
     wait §P; rc=§?

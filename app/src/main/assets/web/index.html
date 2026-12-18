@@ -6,7 +6,11 @@
 <style>
 *{scrollbar-width:none;-ms-overflow-style:none}
 *::-webkit-scrollbar{display:none;width:0;height:0}
-:root{color-scheme:dark;--bg:#070b14;--panel:#0d1524;--panel2:#111e32;--fg:#eaf2ff;--mut:#91a5c2;--acc:#168cff;--acc2:#55b6ff;--bd:#1c3452;--good:#28d99a;--danger:#ff647c;--shadow:0 18px 48px rgba(0,0,0,.32)}
+:root{color-scheme:dark;--bg:#070b14;--panel:#0d1524;--panel2:#111e32;--fg:#eaf2ff;--mut:#91a5c2;--acc:#168cff;--acc2:#55b6ff;--bd:#1c3452;--good:#28d99a;--danger:#ff647c;--shadow:0 18px 48px rgba(0,0,0,.32);color-scheme:dark;
+  --bg:#080d18;--panel:#101a2b;--panel2:#142238;
+  --fg:#edf4ff;--mut:#9aabc2;--acc:#55a8ff;--acc2:#82c2ff;
+  --bd:rgba(139,170,211,.16);--good:#39d6a0;--danger:#ff7187;
+  --shadow:0 18px 54px rgba(0,0,0,.28);--shadow:0 8px 24px rgba(0,0,0,.20);--line:rgba(255,255,255,.09);--soft:rgba(255,255,255,.07);--soft-h:rgba(255,255,255,.13);--ring:0 0 0 3px rgba(80,160,255,.22)}
 html{scroll-behavior:smooth}*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 12% -15%,rgba(0,125,255,.20),transparent 42%),var(--bg);color:var(--fg);font:14px/1.6 Inter,ui-sans-serif,system-ui,sans-serif}
 header{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:20px;min-height:70px;padding:12px max(18px,calc((100vw - 1180px)/2));border-bottom:1px solid var(--bd);background:rgba(7,11,20,.95)}
 .brand{display:flex;align-items:center;gap:11px;font-weight:850;font-size:19px;white-space:nowrap}.brand-mark{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:linear-gradient(145deg,#168cff,#0751b5);box-shadow:0 0 24px #168cff55;color:white}
@@ -73,13 +77,7 @@ pre{padding:9px;font-size:11.5px;line-height:1.5;border-radius:9px}
 }
 
 /* MatchiTOOL 1.1.50 — calm, modern web UI polish */
-:root{
-  color-scheme:dark;
-  --bg:#080d18;--panel:#101a2b;--panel2:#142238;
-  --fg:#edf4ff;--mut:#9aabc2;--acc:#55a8ff;--acc2:#82c2ff;
-  --bd:rgba(139,170,211,.16);--good:#39d6a0;--danger:#ff7187;
-  --shadow:0 18px 54px rgba(0,0,0,.28);
-}
+
 html{scroll-behavior:smooth;scroll-padding-top:88px}
 body{
   min-height:100vh;
@@ -191,7 +189,7 @@ a{color:var(--acc2)}
 
 
 /* MatchiTOOL 1.1.51 — compact, calm, responsive UI */
-:root{--shadow:0 8px 24px rgba(0,0,0,.20)}
+
 html{scroll-behavior:smooth;scroll-padding-top:64px}
 body{font-size:13px;line-height:1.45;letter-spacing:0;background:var(--bg)}
 header{min-height:52px;padding:7px max(12px,calc((100vw - 1120px)/2));gap:10px}
@@ -531,7 +529,7 @@ header #hdTools{grid-column:1;grid-row:2;justify-self:start;margin:0!important}
 #home .liv-hero{padding:5px 9px!important;gap:8px!important;border-radius:10px!important}
 #home .liv-sig,#home .liv-bat{gap:7px!important}
 #home .liv-sig svg{width:30px!important;height:30px!important}
-#home .liv-bat svg{width:30px!important;height:auto!important;max-height:20px}
+#home .liv-bat svg{width:30px!important;height:30px!important}
 #home .liv-dbm{font-size:17px!important}#home .liv-bat .liv-dbm{font-size:16px!important}
 #home .liv-dbm small{font-size:10px!important}
 #home .liv-q{font-size:10px!important;margin-top:0!important}
@@ -586,7 +584,7 @@ header #hdTools{grid-column:1;grid-row:2;justify-self:start;margin:0!important}
 #home .liv-sw[aria-checked=true]::after{transform:translateX(15px)}
 </style>
 <style id="ui-polish">
-:root{--line:rgba(255,255,255,.09);--soft:rgba(255,255,255,.07);--soft-h:rgba(255,255,255,.13);--ring:0 0 0 3px rgba(80,160,255,.22)}
+
 body{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility}
 ::selection{background:rgba(22,140,255,.38);color:#fff}
 p,.mut{text-wrap:pretty}
@@ -741,6 +739,387 @@ html body #home .matchi-menu-box>button{min-height:32px!important;padding:4px 5p
 html body #home .matchi-menu-box>button::before{left:6px}
 }
 </style>
+<style id="sw-base">
+:root{--good:#2ee09a}
+#home button.g-sw{position:relative;flex:none;width:36px;min-height:32px;padding:0;border:0;background:none}
+.g-sw::before{content:"";position:absolute;left:7px;top:10px;width:22px;height:12px;border-radius:9px;background:#ffffff33}
+.g-sw::after{content:"";position:absolute;left:9px;top:12px;width:8px;height:8px;border-radius:50%;background:#fff;transition:left .15s}
+.g-sw[aria-checked=true]::before{background:var(--good)}
+.g-sw[aria-checked=true]::after{left:19px}
+</style>
+<style id="glass">
+:root{--bg:#0a1226;--panel:rgba(255,255,255,.06);--panel2:rgba(255,255,255,.06);--bd:rgba(255,255,255,.11);--fg:#eef4ff;--mut:#8fa3c2;--acc2:#5db0ff;--good:#2ee09a;--danger:#ff6b7a;--line:rgba(255,255,255,.08)}
+html,body{background:var(--bg)!important}
+header{background:rgba(10,18,38,.92)!important;border-bottom:1px solid var(--line)}
+.card:not(.pop),.liv-hero,.liv-box,#home .dr-card,#home .dc-card,#home .gd-card{background:var(--panel)!important;border:1px solid var(--bd)!important;border-top-color:rgba(255,255,255,.24)!important;border-radius:11px!important;box-shadow:none!important}
+.card.pop,.modal{background:rgba(10,18,38,.97)!important}
+#home button,header button{background:var(--panel);border:1px solid var(--bd);border-radius:999px;font-size:11px;font-weight:500;padding:3px 8px;min-height:32px}
+#home .actions-buttons{display:flex!important;flex-wrap:wrap;gap:5px;padding:8px;background:var(--panel);border:1px solid var(--bd);border-radius:11px}
+#home .actions-buttons button{flex:none;width:auto}
+.liv-hero{padding:8px 11px!important;gap:8px!important}
+.liv-hero .liv-dbm{font-size:18px!important;font-weight:500}
+.liv-tiles{gap:0!important;background:var(--panel);border:1px solid var(--bd);border-radius:11px;overflow:hidden}
+.liv-tiles>*{background:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;outline:1px solid var(--line)}
+.liv-tile .liv-ti,.liv-tile>.dot{display:none}
+.liv-tiles.g-row{display:flex!important}
+.g-row>*{flex:1;min-width:0}
+.g-c{display:flex;align-items:center;justify-content:space-between;padding-right:6px}
+.g-c .liv-tile{background:none;border:0}
+#home button.g-sw{position:relative;flex:none;width:36px;min-height:32px;padding:0;border:0;background:none}
+.g-sw::before{content:"";position:absolute;left:7px;top:10px;width:22px;height:12px;border-radius:9px;background:#ffffff33}
+.g-sw::after{content:"";position:absolute;left:9px;top:12px;width:8px;height:8px;border-radius:50%;background:#fff;transition:left .15s}
+.g-sw[aria-checked=true]::before{background:var(--good)}
+.g-sw[aria-checked=true]::after{left:19px}
+header{flex-wrap:wrap!important;column-gap:3px!important;row-gap:6px!important;padding-left:8px!important;padding-right:8px!important}
+header .brand{order:0}header #hoststatus{order:1;margin-left:auto!important}
+header::after{content:"";order:2;flex-basis:100%}
+header #hdTools{display:contents}
+header #hdTools>*,header #logoutbtn,header #rebootbtn,header .mt-pick{order:3;margin:0!important;padding:3px 6px!important;font-size:11px!important;min-height:36px!important;min-width:0!important;white-space:nowrap;border-radius:999px}
+header .mt-pick{order:4;width:auto!important}
+#home button{min-height:36px}
+#home .actions-buttons::before{content:"TOOLS";flex-basis:100%;font-size:11px;letter-spacing:.08em;color:var(--mut)}
+html #home .liv-tiles{gap:0!important;margin-top:5px!important}
+html #home .liv-tiles.liv-t3{--cols:3}
+html #home .liv-tiles.liv-t4:not(.g-row){--cols:4}
+html #home .liv-tile{border-radius:0!important;flex-direction:column!important;align-items:flex-start!important;gap:0!important;padding:4px 8px!important;font-weight:500}
+html #home .g-row .g-c{padding-right:4px}
+html #home .g-c .liv-tile{outline:0}
+.liv-opts{flex-wrap:nowrap!important;overflow-x:auto;gap:4px!important;scrollbar-width:none}
+.liv-opts>*,.liv-opts .liv-chips{flex:none;display:flex;gap:4px;align-items:center;white-space:nowrap;margin:0}
+.liv-opts>span:first-child{font-size:0}
+.liv-opts>span:first-child::before{content:"\21BB";font-size:16px}
+html body header #cmdBtn,html body header #reaperBtn,html body header #logoutbtn,html body header #rebootbtn,html body header .mt-pick.hd-reboot{font-size:11px!important;padding:3px 5px!important;letter-spacing:0!important;width:auto!important;flex:0 0 auto!important;margin:0!important}
+html body header .mt-pick *{font-size:11px!important}
+html body header{display:flex!important;justify-content:flex-start!important;align-items:center}
+html body header #hdTools{display:contents!important}
+html[lang=en] header .mt-pick .mt-pick-t{font-size:0!important}
+html[lang=en] header .mt-pick .mt-pick-t::before{content:"EN";font-size:11px}
+html body header{column-gap:3px!important}
+#home button:not(.g-sw):not(.liv-sw){min-height:32px!important;height:auto;padding:3px 8px!important;font-size:11px!important;font-weight:500!important}
+html body header button,html body header .mt-pick.hd-reboot{min-height:32px!important;height:32px!important}
+#home .actions-buttons{gap:8px 4px!important}
+html body .liv-opts{gap:3px!important;font-size:11px!important}
+html body .liv-opts button{padding:3px 6px!important}
+html body .liv-opts .liv-chips{gap:3px!important}
+html body .liv-opts label{display:flex;align-items:center;gap:3px;font-size:11px}
+html body .liv-opts .mt-pick{min-width:0!important;width:auto!important;min-height:32px!important;padding:3px 6px!important;font-size:11px!important;gap:3px}
+@media(max-width:374px){html body header{padding-left:4px!important;padding-right:4px!important;column-gap:2px!important}html body header button,html body header .mt-pick.hd-reboot{padding:3px!important}}
+.g-row>.g-c{flex:1.5}@media(max-width:374px){html #home .g-row .liv-tile{padding:4px 5px!important}.g-row>.g-c{flex:1.8}.g-c{padding-right:0!important}html #home .g-c .liv-tile *{font-size:11px!important}}.g-c>.liv-tile{flex:1;overflow:hidden}
+html body .card.pop:not(#_):not(#__):not(#___),html body .modal:not(#_):not(#__):not(#___),html body .modal .mfoot:not(#_):not(#__):not(#___),html body .card.pop .popfoot:not(#_):not(#__):not(#___),html body .mt-bg .mt-sheet:not(#_):not(#__):not(#___){background:#101a2b!important}
+/* plan phases 5 and 6 */
+html body :is(button,select,input,summary,[role=button],[role=switch]):focus-visible{outline:2px solid #5db0ff!important;outline-offset:2px}
+html body header button,html body header .mt-pick.hd-reboot{min-height:36px!important}
+html body #home :is(.liv-tl,.liv-ts,.liv-ml){font-size:11px!important;font-weight:400}
+html body #home :is(.liv-tv,.liv-dbm){font-weight:500!important}
+@media(prefers-reduced-motion:reduce){html body *,html body *::before,html body *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+/* density, tap areas, backdrop */
+html body #home button:not(.g-sw):not(.liv-sw){min-height:36px!important}
+html body #home .liv-tiles{margin-top:5px!important}
+html body #home .liv-tile{padding:3px 8px!important;min-height:0!important}
+html body #home .liv-tn{--cols:3}
+html body #home :is(.liv-tv){font-size:12px!important}
+html body .liv-spark{padding:4px 10px!important;margin-top:5px}
+html body .liv-spark svg{height:22px!important}
+html body #home .actions-buttons{gap:5px!important;padding:7px}
+html body .card:not(.pop),html body .liv-box{padding:8px 10px}
+html body #popbg.show:not(#_),html body .modal-bg.show:not(#_):not(#__):not(#___),html body .mt-bg.mt-bg,html body .mt-layer.mt-layer{background:rgba(2,7,16,.72)!important;-webkit-backdrop-filter:blur(5px)!important;backdrop-filter:blur(5px)!important}
+html body .mt-layer>div:not(#_):not(#__):not(#___){background:#101a2b!important}
+/* margins: no card inside a card, one 8px side gutter */
+html body main{padding:8px 8px 24px!important}
+html body #home.card:not(.pop){padding:0!important;background:none!important;border:0!important}
+html body header{padding-left:8px!important;padding-right:8px!important;row-gap:6px!important}
+html body #home .actions-buttons{margin:0!important;border-radius:11px!important}
+/* ===== glass v2: compact (plan v2). Last in this block so it wins. ===== */
+html body{--glass:rgba(255,255,255,.06);--glass-hi:rgba(255,255,255,.10);--glass-top:rgba(255,255,255,.24);--r-card:11px;--gap:5px}
+/* chips: small look, 32px hit area through ::after */
+html body :is(#home,header,.liv) :is(button,.mt-pick):not(.g-sw):not(.liv-sw):not(#_){position:relative;min-height:22px!important;height:22px!important;padding:0 8px!important;font-size:11px!important;font-weight:500!important;line-height:1;border-radius:999px;white-space:nowrap;width:auto}
+html body :is(#home,header,.liv) :is(button,.mt-pick):not(.g-sw):not(.liv-sw):not(.mt-tip-btn):not(#_)::after{content:"";position:absolute;inset:-5px -2px}
+html body header :is(button,.mt-pick):not(#_){padding:0 7px!important}
+html body header{padding-top:6px!important;padding-bottom:6px!important}
+html body header .brand{font-size:14px!important;font-weight:500!important;gap:6px}
+html body header .brand-mark{width:22px!important;height:22px!important;font-size:12px!important;border-radius:6px!important}
+html body header #hoststatus{font-size:11px!important;font-weight:500!important;padding:2px 8px!important;min-height:0!important;height:auto!important}
+/* section label */
+html body .liv{margin-top:8px!important;border-top:0!important;padding-top:0!important}
+html body .liv-head{margin:8px 3px 4px!important}
+html body .liv-title,html body #home .actions-buttons::before{font-size:11px!important;font-weight:500!important;letter-spacing:.08em!important;color:var(--mut)!important}
+html body .liv-live{display:none!important}
+html body .liv-autolbl{font-size:11px!important;font-weight:400;color:var(--good)}
+html body .liv-auto{display:flex;align-items:center;gap:4px}
+html body #home .liv-sw:not(#_){width:26px!important;min-width:26px!important;height:14px!important;min-height:0!important}
+html body #home .liv-sw:not(#_)::after{top:2px;left:2px;width:10px;height:10px}
+html body #home .liv-sw[aria-checked=true]:not(#_)::after{transform:translateX(12px)}
+html body #home .liv-sw:not(#_)::before{inset:-10px -5px}
+/* tools panel */
+html body #home .actions-buttons{padding:6px 8px!important;gap:5px!important;margin:0!important}
+html body #home .actions-buttons::before{margin-bottom:0}
+/* hero */
+html body .liv-hero{grid-template-columns:auto 1fr auto!important;gap:8px!important;padding:6px 10px!important}
+html body .liv-sig{gap:8px}
+html body .liv-hero .liv-dbm{font-size:18px!important;font-weight:500!important}
+html body .liv-hero .liv-dbm small{font-size:11px!important;font-weight:400}
+html body .liv-hero .liv-q{font-size:11px!important;font-weight:400!important;margin-top:1px}
+html body .liv-hero>div:nth-child(2){text-align:center}
+html body .liv-op{font-size:12px!important;font-weight:500!important}
+html body .liv-opb{display:flex;gap:4px;align-items:center;justify-content:center;margin-top:2px;flex-wrap:wrap}
+html body .liv-badge{font-size:11px!important;font-weight:500!important;padding:0 7px!important;line-height:16px}
+html body .liv-bat{text-align:right}
+html body .liv-bat .liv-dbm{font-size:17px!important}
+html body .liv-bat .liv-q{color:var(--mut)}
+/* merged stat panels */
+html body .liv-tiles{gap:0!important;margin-top:5px!important;padding:0!important;overflow:hidden;background:var(--glass)!important;border:1px solid var(--bd)!important;border-top-color:var(--glass-top)!important;border-radius:var(--r-card)!important}
+html body #home .liv-tiles>.liv-tile,html body #home .g-c{outline:0!important;border:0!important;border-right:1px solid var(--line)!important;border-bottom:1px solid var(--line)!important;margin:0 -1px -1px 0!important;border-radius:0!important;background:none!important;min-width:0;white-space:nowrap}
+html body #home .g-c .liv-tile{border:0!important;margin:0!important}
+html body #home .liv-tile{padding:3px 8px!important}
+html body .liv-tl{font-size:11px!important;font-weight:400!important;color:var(--mut)}
+html body .liv-tv{font-size:12px!important;font-weight:500!important;overflow:hidden;text-overflow:ellipsis}
+html body .liv-ts{font-size:11px!important}
+/* Data / Mode / Roaming: one row, label and value inline */
+html body #home .liv-tiles.liv-dd:not(#_){display:grid!important;grid-template-columns:minmax(0,1fr) auto auto}
+html body .liv-dd .liv-tile>div:last-child{display:flex;gap:6px;align-items:baseline}
+html body .liv-dd .liv-tile{justify-content:center}
+html body .liv-dd .g-c>.liv-tile{flex:1 1 auto;overflow:visible}
+html body .liv-dd .g-c{padding-right:0!important}
+/* traffic: label left, value right, 3 x 2 */
+html body .liv-tn{--cols:3!important}
+html body .liv-tn .liv-tile>div:last-child{display:flex;justify-content:space-between;align-items:baseline;gap:4px;width:100%}
+html body .liv-tn .liv-tile{flex-direction:row!important;align-items:center!important}
+html body #home .liv-tn .liv-tile:not(#_){padding:3px 6px!important}
+/* signal block */
+html body .liv-grid{margin-top:5px!important;gap:5px!important;display:grid}
+html body .liv-box{padding:5px 8px 6px!important}
+html body .liv-box h4{font-size:11px!important;font-weight:500!important;margin:0 0 4px!important;gap:5px}
+html body .liv-kv{font-size:11px!important;font-weight:400!important}
+html body .liv-ms{gap:10px!important}
+html body .liv-ml,html body .liv-m b{font-size:11px!important;font-weight:500!important}
+html body .liv-m b{font-size:12px!important}
+html body .liv-m b small,html body .liv small{font-size:11px!important;font-weight:400!important}
+html body .liv-mt{margin-bottom:2px!important}
+html body .liv-bar{height:3px!important}
+/* speed strip */
+html body .liv-spark{display:flex!important;align-items:center;gap:8px;padding:3px 10px!important;margin-top:5px!important;min-height:0}
+html body .liv-spark svg{flex:1;min-width:0;height:14px!important}
+html body .liv-spark .liv-ts{white-space:nowrap}
+/* cpu / memory / load / uptime + note */
+html body .liv-sysn{font-size:11px;color:var(--mut);margin:3px 3px 0}
+/* core usage + cpu freq side by side */
+html body #home .liv-tiles.liv-cards:not(#_){display:flex!important;flex-wrap:nowrap;gap:5px!important;background:none!important;border:0!important;box-shadow:none!important;overflow:visible;margin-top:5px!important}
+html body .liv-cc{flex:1 1 0!important;max-width:none!important;padding:5px 8px 6px!important;background:var(--glass)!important;border:1px solid var(--bd)!important;border-top-color:var(--glass-top)!important;border-radius:var(--r-card)!important}
+html body .liv-cu{flex:0 0 auto!important}
+html body .liv-cch{margin-bottom:3px!important;font-size:11px!important}
+html body .liv-cct{font-weight:500!important}html body .liv-cca{font-weight:500!important;font-size:11px}
+html body .liv-cbars{gap:4px!important;min-height:22px}
+html body .liv-cw,html body .liv-cb{width:7px}html body .liv-cb{height:22px}
+html body .liv-cf{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:2px 6px!important}
+html body .liv-cfi{font-size:11px!important;font-weight:400!important}
+html body .liv-foot{font-size:11px;margin:3px 3px 0}
+/* refresh row: one line */
+html body .liv-opts{flex-wrap:nowrap!important;overflow-x:auto;margin-top:6px!important;font-weight:400!important}
+html body .liv-opts label{display:inline-flex;align-items:center;gap:0;flex:none;white-space:nowrap;height:22px;padding:0 3px 0 8px;border:1px solid var(--bd);border-radius:999px;background:var(--glass);color:var(--fg);font-size:11px}
+html body .liv-opts label .mt-pick:not(#_){margin-left:-4px!important;background:none!important;border:0!important;padding:0 4px 0 0!important}
+html body .liv-opts label .mt-pick-t::before{content:": "}
+html body .liv-chip[aria-pressed=true]{background:rgba(93,176,255,.16)!important;border-color:rgba(93,176,255,.45)!important;color:var(--acc2)!important}
+/* radio settings, cell lock, plugin guard */
+html body :is(#dash_radio,#dash_cell,#guardCard){margin-top:5px!important;padding:6px 8px!important;font-size:11px!important}
+html body :is(#dash_radio .dr-t,#dash_cell .dc-t,#guardCard .gd-title){font-size:12px!important;font-weight:500!important}
+html body :is(#dash_radio,#dash_cell,#guardCard) :is(.dr-note,.dr-l,.dc-l,.dc-note,.dc-warn,.dc-s,.dr-s,.gd-note,.gd-note1,.gd-iv span,.gd-state,.gd-log,label){font-size:11px!important;font-weight:400!important}
+html body :is(#dash_radio,#dash_cell,#guardCard) :is(button,select,input[type=text],.mt-pick):not(#_){min-height:22px!important;height:22px!important;padding:0 8px!important;font-size:11px!important;font-weight:500!important;border-radius:999px;position:relative}
+html body :is(#dash_radio,#dash_cell,#guardCard) :is(button,.mt-pick):not(.mt-tip-btn):not(#_)::after{content:"";position:absolute;inset:-5px -2px}
+html body #dash_radio .dr-c{gap:3px!important;margin:3px 0 5px!important}
+html body #dash_radio .dr-row,html body #dash_cell .dc-row{gap:4px!important;margin-bottom:5px!important}
+html body #dash_radio .dr-b{opacity:1;color:var(--mut);padding:0 7px!important}
+html body #dash_radio .dr-b.on{background:rgba(46,224,154,.16)!important;border-color:rgba(46,224,154,.35)!important;color:#9af0cc!important}
+html body #dash_radio .dr-b.add{background:rgba(245,184,75,.16)!important;color:var(--warn,#f5b84b)!important;outline:1px dashed #f5b84b}
+html body #dash_radio button:disabled,html body #dash_cell button:disabled{opacity:.55}
+/* radio settings: same sizes as the Band test in the Speed test (chips 25.5px / 12.5px, buttons 27.5px / 13px) */
+html body #dash_radio .dr-c:not(#_){gap:4.5px!important;margin:4.5px 0 7px!important}
+html body #dash_radio .dr-row:not(#_){gap:7px!important;margin-bottom:7px!important}
+html body #dash_radio :is(button,select,.mt-pick):not(.dr-b):not(.mt-tip-btn):not(#_){min-height:27.5px!important;height:auto!important;padding:2px 9px!important;font-size:13px!important}
+html body #dash_radio .dr-b:not(#_){min-height:25.5px!important;height:auto!important;padding:1px 9px!important;font-size:12.5px!important;border-radius:8px!important}
+html body #dash_radio :is(.dr-note,.dr-l,.dr-s,label):not(#_){font-size:11.5px!important}
+html body #dash_cell .dc-cell{padding:3px 0}
+html body #guardCard .gd-pill{font-size:11px!important;padding:0 7px!important}
+html body #guardCard table{font-size:11px!important}
+html body #guardCard td{padding:3px 6px 3px 0!important;border-top:1px solid var(--line)!important}
+/* footer + safety floor: nothing under 11px, weights 400/500 */
+html body .liv *{font-weight:inherit}
+html body main{padding-top:0!important}
+@media(max-width:374px){html body .liv-tn .liv-tile{flex-direction:column!important;align-items:flex-start!important}html body .liv-tn .liv-tile>div:last-child{flex-direction:column;gap:0;align-items:flex-start}}
+/* mockup parity */
+html body #home .actions-buttons:not(#_){position:relative;margin-top:22px!important}
+html body #home .actions-buttons:not(#_)::before{position:absolute;top:-19px;left:3px;flex-basis:auto}
+html body .liv-mt{justify-content:flex-start!important;gap:5px!important}
+html body .liv-cw,html body .liv-cb{width:14px}html body .liv-cb{height:16px;border-radius:3px;background:rgba(255,255,255,.07)}
+html body .liv-cb i{border-radius:3px;min-height:3px}
+html body .liv-cbars{gap:3px!important;min-height:16px}
+html body #guardCard .gd-state{height:22px;padding:0 8px;border:1px solid var(--bd);border-radius:999px;background:var(--glass);font-weight:500}
+html body #guardCard .gd-state.ok{border-color:rgba(46,224,154,.35);background:rgba(46,224,154,.16)}
+html body .liv-dd .g-c>.g-sw{margin-right:2px}
+/* @include web-src/glass.css */
+/* glass surfaces - step A: tokens, backdrop, cards. Lives inside <style id="glass"> so "Use classic look" switches it off too. */
+html body{--g-bg:linear-gradient(180deg,rgba(255,255,255,.085),rgba(255,255,255,.035));--g-bd:rgba(255,255,255,.12);--g-top:rgba(255,255,255,.28);--g-blur:blur(14px) saturate(1.35);--g-shadow:0 8px 24px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.06);--mut:#a3b6d2}
+/* backdrop: color behind the glass so the blur has something to show */
+html:not(#_){background:#0a1226!important}
+html body:not(#_){background:transparent!important}
+html body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(60% 45% at 8% 4%,rgba(22,140,255,.34),transparent 70%),radial-gradient(55% 45% at 95% 55%,rgba(30,214,170,.20),transparent 70%),radial-gradient(60% 50% at 40% 100%,rgba(140,100,255,.22),transparent 70%)}
+/* cards: one blur layer per card, never nested */
+html body :is(.card:not(.pop):not(#home),.liv-hero,.liv-box,.liv-cc,.liv-spark,#home .actions-buttons,.liv-tiles:not(.liv-cards),#dash_radio,#dash_cell,#guardCard):not(#_):not(#__){background:var(--g-bg)!important;-webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur);border:1px solid var(--g-bd)!important;border-top-color:var(--g-top)!important;box-shadow:var(--g-shadow)!important}
+/* a box inside a card must not blur again */
+html body :is(.card,.liv-tiles,#dash_radio,#dash_cell,#guardCard) :is(.liv-box,.liv-cc,.liv-spark):not(#_):not(#__){-webkit-backdrop-filter:none;backdrop-filter:none}
+/* no blur support: solid look */
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){html body{--g-bg:#101a2b}}
+/* ===== step B: chips/buttons + joined tile strips (no blur on chips or cells) ===== */
+html body{--g-bg-hi:rgba(255,255,255,.11);--g-div:rgba(255,255,255,.08);--g-on:rgba(22,140,255,.28);--g-chip-top:rgba(255,255,255,.2)}
+/* chip/button base: glass fill, thin border, soft top edge. Variants (danger, reboot, band states, switches, section heads) are left out and styled below. */
+html body :is(#home,header,.liv,#dash_radio,#dash_cell,#guardCard) :is(button,.mt-pick):not(.g-sw):not(.liv-sw):not(.hd-reboot):not(.danger):not(.lc-go):not(.mm-head):not(.dr-b):not(.mt-tip-btn):not([role=switch]):not(#_):not(#__){background:var(--g-bg)!important;border:1px solid var(--g-bd)!important;border-top-color:var(--g-chip-top)!important;box-shadow:none!important;color:var(--fg)}
+/* band chips: same pill, tight wrap; on = green tint, add = amber, rm = red dashed (colors kept) */
+html body #dash_radio .dr-b:not(.on):not(.add):not(.rm):not(#_):not(#__){background:var(--g-bg)!important;border:1px solid var(--g-bd)!important;border-top-color:var(--g-chip-top)!important;box-shadow:none!important}
+html body #dash_radio .dr-b.rm:not(#_):not(#__){background:rgba(255,100,124,.12)!important;border-color:rgba(255,100,124,.35)!important;color:#ffb3bf!important}
+html body #dash_radio .dr-c:not(#_){gap:4px!important}
+/* picker inside the refresh label stays flat (the label is the chip) */
+html body .liv-opts label .mt-pick:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______){background:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;margin-left:0!important;min-height:0!important;height:20px!important;padding:0 4px 0 2px!important}
+/* danger and reboot: red glass tint */
+html body :is(button.danger,button[class*=danger],.hd-reboot):not(#_):not(#__){background:rgba(255,100,124,.10)!important;border:1px solid rgba(255,100,124,.35)!important;color:#ffb3bf!important;box-shadow:none!important}
+html body .hd-reboot:not(#_):not(#__){color:#ff7a8c!important}
+/* hover + press */
+@media(hover:hover){html body :is(#home,header,.liv,#dash_radio,#dash_cell,#guardCard) :is(button,.mt-pick):not(.g-sw):not(.liv-sw):not(.hd-reboot):not(.danger):not(.mm-head):not(.dr-b):not(.mt-tip-btn):not([role=switch]):not(:disabled):hover:not(#_):not(#__){background:var(--g-bg-hi)!important;border-color:rgba(255,255,255,.2)!important}
+html body :is(button.danger,button[class*=danger],.hd-reboot):not(:disabled):hover:not(#_):not(#__){background:rgba(255,100,124,.18)!important;border-color:rgba(255,100,124,.5)!important}}
+html body :is(#home,header,.liv,#dash_radio,#dash_cell,#guardCard) :is(button,.mt-pick):not(.g-sw):not(.liv-sw):not(.mm-head):not(.mt-tip-btn):not([role=switch]):not(:disabled):active:not(#_):not(#__){transform:scale(.97)}
+/* selected chip: blue tint + inset accent ring. Repeated :not(#_) so it outranks the #1d395c rules (.liv-chip, .btnrow, .sp-sg, .pm-seg, .sx-segb, .at-seg, #usbtools, network tabs). */
+html body :is(.liv-chip[aria-pressed=true],.btnrow>button.on,.sp-sg>button.on,.pm-seg>button.on,.sx-segb.on,#matchi_at_modal .at-seg button[aria-pressed=true],#usbtools .actions-buttons button.on,#matchi_net_modal button[role=tab].on:not(.mt-tip-btn):not([role=switch])):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){background:var(--g-on)!important;border-color:var(--acc)!important;box-shadow:inset 0 0 0 1px var(--acc)!important;color:var(--fg)!important}
+/* joined tile strips: blur lives on the container only; cells are transparent with thin dividers */
+html body #home .liv-tiles:not(.liv-cards)>:is(.liv-tile,.g-c):not(#_):not(#__){background:transparent!important;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none!important;border-right-color:var(--g-div)!important;border-bottom-color:var(--g-div)!important}
+html body #home .liv-tiles:not(.liv-cards) .liv-tile:not(#_):not(#__){background:transparent!important}
+html body #home .liv-tiles:not(.liv-cards):not(#_) .liv-tl{color:var(--mut)}
+/* disabled chips stay readable */
+html body :is(#home,header,.liv,#dash_radio,#dash_cell,#guardCard) button:disabled:not(#_):not(#__){opacity:.5}
+/* ===== step C: modals / popups / windows ===== */
+html body{--g-pop:rgba(14,24,44,.55);--g-pop-bar:rgba(14,24,44,.78);--g-dim:rgba(2,7,16,.55);--g-blur-pop:blur(22px) saturate(1.35);--g-blur-dim:blur(8px) saturate(1.2)}
+/* the dim layers blur the page behind the popup (this is the visible background blur). The panel keeps its own blur too. */
+html body :is(#popbg.show,.modal-bg,.mt-bg,.mt-layer):not(#_):not(#__):not(#___):not(#____):not(#_____){background:var(--g-dim)!important;-webkit-backdrop-filter:var(--g-blur-dim)!important;backdrop-filter:var(--g-blur-dim)!important}
+html body .mt-bg.mt-near:not(#_):not(#__):not(#___):not(#____):not(#_____){background:rgba(2,7,16,.2)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+/* panels: Plugins, Terminal, Network, SMS, AT & Radio, Samba, AdGuard, install dialog, pickers, plugin windows */
+html body :is(.card.pop.open,.modal,.mt-sheet,.mt-layer>div):not(#_):not(#__):not(#___):not(#____):not(#_____){background:var(--g-pop)!important;-webkit-backdrop-filter:var(--g-blur-pop);backdrop-filter:var(--g-blur-pop);border:1px solid var(--g-bd)!important;border-top-color:var(--g-top)!important;box-shadow:var(--g-shadow)!important}
+html body .mt-bg.mt-near:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______){background:rgba(2,7,16,.2)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html body .mt-bg.mt-near .mt-sheet:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______){background:rgba(14,24,44,.97)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+/* sticky titles and footers: translucent bar (not fully transparent, or scrolling text would run under the buttons); no blur of their own */
+html body :is(.popfoot,.modal .mfoot,.modal .st-foot,.modal .mt-foot,.mt-foot,.modal #st_pager,#logbasket.card.pop.open>.row:first-child,#pluginmgr.card.pop.open>.pm-head:first-child,.card.pop.open>.mut:first-child):not(#_):not(#__):not(#___):not(#____):not(#_____){background:var(--g-pop-bar)!important;-webkit-backdrop-filter:none;backdrop-filter:none;border-top:0!important;box-shadow:none!important}
+/* popup footer buttons: glass, same as chips */
+html body :is(.popx,.card.pop .popfoot button,.modal .mfoot button,.modal .st-foot button):not(.danger):not(#_):not(#__):not(#___){background:rgba(255,255,255,.08)!important;border:1px solid var(--g-bd)!important;border-top-color:var(--g-chip-top)!important}
+/* no blur support: solid panels, darker dim */
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){html body{--g-pop:#101a2b;--g-pop-bar:#101a2b;--g-dim:rgba(2,7,16,.72)}}
+/* ===== step D: header + toasts ===== */
+html body{--g-head:rgba(10,18,38,.45);--g-toast:rgba(14,24,44,.62)}
+/* header: one blur layer (it sticks over scrolling cards, so the blur is what keeps the chips readable) */
+html body header:not(#_):not(#__):not(#___){background:var(--g-head)!important;-webkit-backdrop-filter:blur(18px) saturate(1.35);backdrop-filter:blur(18px) saturate(1.35);border-bottom:1px solid var(--g-bd)!important;box-shadow:0 6px 20px rgba(0,0,0,.18)!important}
+/* toasts: color stays on the border (--tc per kind), body becomes glass with a faint tint of that color */
+html body .toast:not(#_):not(#__){background:linear-gradient(rgba(var(--tc),.12),rgba(var(--tc),.12)),var(--g-toast)!important;-webkit-backdrop-filter:blur(14px) saturate(1.35);backdrop-filter:blur(14px) saturate(1.35);border:1px solid rgba(var(--tc),.5)!important;border-top-color:rgba(var(--tc),.75)!important;box-shadow:0 6px 18px rgba(0,0,0,.3)!important}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){html body{--g-head:rgba(10,18,38,.94);--g-toast:#101b2e}}
+/* ===== step E: glass off = solid colors, same compact layout, no blur anywhere ===== */
+html[data-glass=off] body{--g-bg:#111b2e;--g-bg-hi:#1a2740;--g-pop:#101a2b;--g-pop-bar:#101a2b;--g-dim:rgba(2,7,16,.72);--g-head:rgba(10,18,38,.96);--g-toast:#101b2e;--g-shadow:none}
+html[data-glass=off] body::before{display:none}
+html[data-glass=off] *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+/* ===== step F: contrast. Darker glass under the white sheen, lighter muted and status text ===== */
+html[data-glass=on] body{--g-bg:linear-gradient(180deg,rgba(255,255,255,.085),rgba(255,255,255,.045)),linear-gradient(rgba(10,18,38,.4),rgba(10,18,38,.4))}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){html[data-glass=on] body{--g-bg:#101a2b}}
+html body{--mut:#b4c4dd;--acc2:#8ac8ff;--good:#4ceba9;--danger:#ff9daa}
+html body::before{background:radial-gradient(60% 45% at 8% 4%,rgba(22,140,255,.26),transparent 70%),radial-gradient(55% 45% at 95% 55%,rgba(30,214,170,.16),transparent 70%),radial-gradient(60% 50% at 40% 100%,rgba(140,100,255,.2),transparent 70%)}
+html body :is(button.danger,button[class*=danger],.hd-reboot,.hd-reboot.hd-reboot):not(#_):not(#__):not(#___){color:#ffb3bf!important}
+/* hardcoded greys in the CPU panel and Reaper popup */
+html body :is(.lcpu-core span,.lcpu-note,.lcpu-h):not(#_){color:var(--mut)}
+html body #reaperpop :is(.rp-p,.rp-ic,.rp-sd,.rp-lbl,.rp-gi,.rp-gd,.rp-g ul,.rp-more){color:var(--mut)}
+
+/* popup password fields: gap between stacked inputs */
+html body .card.pop.open input[type=password]:not(#_):not(#__){display:block;margin:0 0 5px!important}
+
+/* F3: dashboard buttons use the popup button look (rounded 8px, semibold, same glass fill) */
+html body :is(#home,header,.liv,#dash_radio,#dash_cell,#guardCard) :is(button,.mt-pick):not(.g-sw):not(.liv-sw):not(.hd-reboot):not(.danger):not(.lc-go):not(.mm-head):not(.mt-tip-btn):not([role=switch]):not(.dr-b):not(.liv-sw):not(.mt-pick):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){border-radius:8px!important;font-weight:600!important;background:rgba(255,255,255,.08)!important;border:1px solid var(--g-bd)!important;border-top-color:var(--g-chip-top)!important}
+html body #home .actions-buttons>button:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){min-height:28px!important;padding:3px 10px!important;font-size:11.5px!important}
+html body #dash_radio .dr-b:not(.on):not(.add):not(.rm):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){border-radius:8px!important}
+html body :is(header,.liv) .mt-pick:not(.liv-opts .mt-pick):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){border-radius:8px!important;font-weight:600!important}
+
+/* F4: every button and picker everywhere (all windows, plugins, terminal, SMS, etc.) gets the 8px rounded semibold look; colors of primary/selected/danger buttons stay */
+html body :is(button,.mt-pick,.popx):not(.g-sw):not(.liv-sw):not([role=switch]):not(.mt-tip-btn):not(.mm-head):not(.dr-b):not(.mt-opt):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){border-radius:8px!important;font-weight:600!important}
+html body :is(button,.mt-pick,.popx):not(.on):not(.danger):not(.hd-reboot):not([aria-pressed=true]):not([aria-selected=true]):not(.primary):not(.pri):not(.btn-primary):not(.acc):not(:disabled):not(.g-sw):not(.liv-sw):not([role=switch]):not(.mt-tip-btn):not(.mm-head):not(.dr-b):not(.mt-opt):not([class*=danger]):not([class*=primary]):not([class*=send]):not([class*=new]):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){background-color:rgba(255,255,255,.08);border:1px solid var(--g-bd);border-top-color:var(--g-chip-top)}
+
+/* F5: popup buttons have the same size as dashboard buttons (28px, 11.5px, 3px 10px); footers wrap with an 8px gap */
+html body :is(.card.pop.open,.modal,.mt-sheet,.mt-layer>div) button:not(.g-sw):not(.liv-sw):not([role=switch]):not(.mt-tip-btn):not(.mt-opt):not(.mm-head):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){box-sizing:border-box!important;height:auto!important;min-height:28px!important;min-width:0!important;padding:3px 10px!important;font-size:11.5px!important;line-height:1.2!important;border-radius:8px!important;font-weight:600!important;width:auto}
+html body :is(.popfoot,.mfoot,.mt-foot,.st-foot):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){display:flex!important;flex-wrap:wrap!important;align-items:center!important;justify-content:flex-end!important;gap:8px!important}
+html body :is(.popfoot,.mfoot,.mt-foot,.st-foot) button:not(.g-sw):not(.liv-sw):not([role=switch]):not(.mt-tip-btn):not(.mt-opt):not(.mm-head):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){flex:0 0 auto!important;width:auto!important;margin-top:0!important;margin-bottom:0!important}
+/* primary confirm button of createModal windows (Stop selected, Apply...) keeps the accent look */
+html body .modal button[id$=_confirm]:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){background:var(--acc)!important;color:#04101f!important;border:0!important}
+html body .modal button[id$=_confirm]:disabled:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){opacity:.45!important}
+html body #plugin_refresh:not(#_):not(#__):not(#___){display:inline-flex!important;align-items:center;justify-content:center;padding:0!important}
+html body header #glassbtn{order:9;flex:0 0 auto;margin:0!important;font-size:11px!important;white-space:nowrap}
+html body header :is(#cmdBtn,#reaperBtn,#logoutbtn,#rebootbtn,#glassbtn,.mt-pick.hd-reboot):not(#_):not(#__){padding:3px!important}
+html body #matchi_sms_modal button.sx-row:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){width:100%!important;max-width:100%!important;flex:0 0 auto!important;box-sizing:border-box!important;justify-content:flex-start!important;text-align:left!important;overflow:hidden}
+#matchi_sms_modal .sx-list.inbox{overflow-x:hidden}
+#matchi_sms_modal .sx-rb{flex:1 1 0;min-width:0;overflow:hidden}
+#matchi_sms_modal .sx-rt time{white-space:nowrap}
+html body #matchi_screen_modal button.sk:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){height:22px!important;min-height:22px!important;padding:0!important;justify-content:center!important;text-align:center!important;font-size:10.5px!important}
+html body #matchi_screen_modal :is(.mt-pick,#matchi_scr_q,#matchi_scr_kbtn,#matchi_scr_toggle):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){box-sizing:border-box!important;height:22px!important;min-height:22px!important;padding-top:0!important;padding-bottom:0!important;font-size:11px!important}
+html body :is(.card.pop.open,.modal,.mt-sheet,.mt-layer>div) :is(button,.mt-pick):not(.g-sw):not(.liv-sw):not([role=switch]):not(.mt-tip-btn):not(.mt-opt):not(.mm-head):not(.sx-row):not(.sx-del):not(.sk):not(.pm-add):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){box-sizing:border-box!important;height:auto!important;min-height:22px!important;padding:2px 9px!important;font-size:11px!important;line-height:1.2!important}
+html body :is(#home,#dash_radio,#dash_cell,#guardCard) button.mt-tip-btn:not(#_):not(#_):not(#_){height:16px!important;min-height:16px!important;padding:0 2px!important;border:0!important;background:none!important;box-shadow:none!important}
+html body :is(.card.pop.open,.modal,.mt-sheet,.mt-layer>div,.popfoot,.mfoot,.st-foot,.mt-foot,#st_pager,#logbasket.card.pop.open>.row:first-child,#pluginmgr.card.pop.open>.pm-head:first-child,.card.pop.open>.mut:first-child):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){background:#101a2b!important}
+html body :is(.popfoot,.mfoot,.st-foot,.mt-foot,#st_pager):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){border-top-color:transparent!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html body #home .liv-cq:not(#_):not(#__){flex:0 1 auto!important;width:auto!important;max-width:236px!important}
+html body #home .liv-cq .liv-cf:not(#_):not(#__){grid-template-columns:repeat(4,40px)!important;gap:3px 8px!important;justify-content:start!important}
+html body main:not(#_):not(#__){padding-bottom:calc(64px + env(safe-area-inset-bottom,0px))!important}
+html body .sx-del:not(#_):not(#__):not(#___):not(#____){position:relative;box-sizing:border-box!important;width:auto!important;height:auto!important;min-height:0!important;min-width:0!important;margin:0!important;padding:0 2px!important;border:0!important;border-radius:4px!important;background:none!important;box-shadow:none!important;font-size:10.5px!important;font-weight:400!important;line-height:1.2!important;color:var(--mut)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html body .sx-del:not(#_):not(#__):not(#___):not(#____)::after{content:"";position:absolute;inset:-8px -6px}
+html body .sx-del:not(#_):not(#__):not(#___):not(#____):hover{color:var(--danger)!important}
+html body .sx-mt:not(#_):not(#__){align-items:center;gap:8px;min-height:0}
+html body .liv-opts:not(#_):not(#__){flex-wrap:wrap!important;overflow:visible!important;row-gap:4px!important}
+html body .mt-near .mt-sheet:not(#_):not(#__):not(#___){width:max-content!important;min-width:96px!important;max-width:min(220px,calc(100vw - 16px))!important}
+html body .mt-near .mt-body:not(#_):not(#__){display:flex!important;flex-direction:column!important;gap:3px!important;padding:4px!important}
+html body .mt-near .mt-opt:not(#_):not(#__){box-sizing:border-box!important;min-height:26px!important;height:auto!important;margin:0!important;padding:3px 10px!important;gap:8px!important;font-size:12px!important;line-height:1.25!important;font-weight:400!important;border:1px solid rgba(255,255,255,.07)!important;border-radius:7px!important;background:rgba(255,255,255,.03)!important}
+html body .mt-near .mt-opt.on:not(#_):not(#__){background:rgba(93,176,255,.16)!important;border-color:rgba(93,176,255,.4)!important}
+html body .mt-near .mt-opt:not(.off):hover:not(#_):not(#__){background:rgba(255,255,255,.07)!important}
+html body .card.pop.open:not(#_):not(#__):not(#___){inset:0!important;margin:auto!important;transform:none!important;height:fit-content!important}
+html body:has(#home[style*="none"]) header:not(#_)::after{display:none!important}
+html body:has(#home[style*="none"]) header #glassbtn:not(#_):not(#__){display:none!important}
+html body .liv-hero:not(#_){display:grid!important;grid-template-columns:1fr auto 1fr!important;gap:0!important;padding:0!important;overflow:hidden}
+html body .liv-hero>*:not(#_){min-width:0;padding:6px 10px}
+html body .liv-hero>.liv-sig:not(#_){border-right:1px solid var(--g-div)}
+html body .liv-hero>.liv-bat:not(#_){border-left:1px solid var(--g-div);justify-content:flex-end;text-align:right}
+html body .liv-hero>div:nth-child(2):not(#_){display:flex;align-items:center;justify-content:center;gap:8px;padding:6px 14px}
+html body .liv-hero .liv-opb:not(#_){margin-top:0!important;flex-wrap:nowrap}
+html body .liv-hero .liv-op:not(#_){white-space:nowrap}
+@media(max-width:480px){html body .liv-hero>*:not(#_){padding:5px 7px}html body .liv-hero>div:nth-child(2):not(#_){padding:5px 8px;gap:5px}html body .liv-sig:not(#_),html body .liv-bat:not(#_){gap:5px!important}}
+html body #matchi_sms_modal .sx-list.inbox:not(#_){display:flex;flex-direction:column;gap:3px}
+html body .mt-body:not(#_){display:flex;flex-direction:column;gap:3px}
+html body .pm-list:not(#_){gap:3px}
+html body #liv_cpu_modal .lcpu-pop:not(#_){display:flex;flex-direction:column;gap:3px}
+html body #liv_cpu_modal .lcpu-dd:not(#_){width:max-content;min-width:84px}
+html body #liv_cpu_modal .modal .lcpu-dd-b:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){height:22px!important;min-height:22px!important;padding:0 7px!important;font-size:11px!important;border-radius:7px!important;gap:5px!important}
+html body #liv_cpu_modal .lcpu-pop:not(#_){padding:3px;border-radius:9px;min-width:0}
+html body #liv_cpu_modal .lcpu-pop .lcpu-opt:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){height:20px!important;min-height:20px!important;padding:0 8px!important;font-size:11px!important;border-radius:6px!important;gap:6px!important}
+html body #liv_cpu_modal .lcpu-pop .lcpu-opt svg:not(#_){width:10px;height:10px}
+/* one size for every action button: same as the Plugin guard buttons */
+html body :is(#home,#dash_radio,#dash_cell,#guardCard,#mtTerms,.liv-opts) :is(button,select,.mt-pick):not(.dr-b):not(.mt-tip-btn):not(.g-sw):not(.liv-sw):not([role=switch]):not(.mm-head):not(.matchi-menu-box>button):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){box-sizing:border-box!important;min-height:22px!important;height:22px!important;padding:0 8px!important;font-size:11px!important;line-height:1!important}
+html body #home .matchi-menu-box>button:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){min-height:22px!important;height:auto!important;padding-top:2px!important;padding-bottom:2px!important;font-size:11px!important}
+html body :is(#home,#dash_radio,#dash_cell,#guardCard,#mtTerms,.liv-opts) :is(button,.mt-pick):not(.dr-b):not(.mt-tip-btn):not(.g-sw):not(.liv-sw):not([role=switch]):not(.mm-head):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){position:relative}
+html body :is(#home,#dash_radio,#dash_cell,#guardCard,#mtTerms,.liv-opts) :is(button,.mt-pick):not(.dr-b):not(.mt-tip-btn):not(.g-sw):not(.liv-sw):not([role=switch]):not(.mm-head):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_)::after{content:"";position:absolute;inset:-5px -2px}
+html body #pluginmgr .pm-acts button:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){padding:0!important;display:grid!important;place-items:center!important}
+
+/* @end-include web-src/glass.css */
+</style>
+<script>
+/* Glass switch. Saved value: '' = auto, 'glass' = always on, 'off' = solid colors (layout kept), 'classic' = old look (#classic). */
+(function(){var st=document.getElementById('glass'),root=document.documentElement,k='matchi_theme',v='',btn=null,paused=false,eco=false;
+function get(n){try{return localStorage.getItem(n)||''}catch(_){return''}}
+var hs=location.hash;if(hs==='#classic'||hs==='#glass')v=hs.slice(1);
+if(v){try{localStorage.setItem(k,v)}catch(_){}}else v=get(k);
+eco=get('liv_mode')==='eco';/* only when picked: Eco is also the unsaved default */
+function on(){return v==='glass'||(v===''&&!eco&&!paused)}
+function apply(){st.media=v==='classic'?'not all':'all';root.setAttribute('data-glass',v!=='classic'&&on()?'on':'off');
+if(btn){var t=v!=='classic'&&on()?'Glass: On':'Glass: Off';if(btn.textContent!==t)btn.textContent=t;btn.title=v===''&&(eco||paused)?'Saving power':''}}
+window.MatchiGlass={sync:function(p){paused=!!p;eco=get('liv_mode')==='eco';apply()}};
+apply();
+document.addEventListener('DOMContentLoaded',function(){btn=document.createElement('button');btn.type='button';btn.id='glassbtn';btn.className='hd-tool';
+btn.onclick=function(){v=v!=='classic'&&on()?'off':'glass';try{localStorage.setItem(k,v)}catch(_){}apply()};
+(document.querySelector('header')||document.body).appendChild(btn);apply()})})();
+</script>
 </head>
 <body>
 <header><div class="brand"><span class="brand-mark">M</span>MatchiTOOL</div>
@@ -1098,7 +1477,8 @@ html body #home .matchi-menu-box>button::before{left:6px}
   async function applySaved() {
     const r = await api('/api/imei/apply', { method: 'POST', body: JSON.stringify({ force: true }) });
     if (r.error) throw new Error(r.error);
-    return String(r.result || '');
+    if (r.success !== true) throw new Error(String(r.message || r.result || 'IMEI apply failed'));
+    return String(r.message || r.result || '');
   }
   let imeiGen = 0;
   async function showImei(tries) {
@@ -1336,9 +1716,12 @@ html body #home .matchi-menu-box>button::before{left:6px}
 #matchi_at_modal .at-h{font-size:10.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:0 0 3px}
 #matchi_at_modal .at-voice{display:grid;grid-template-columns:1fr 1fr;gap:5px}
 #matchi_at_modal .at-voice .at-h{grid-column:1/-1;margin:0}
-#matchi_at_modal .at-sw{display:grid;grid-template-columns:1fr auto auto;gap:6px;align-items:center;padding:5px 9px;border-radius:10px;background:rgba(139,170,211,.10)}
-#matchi_at_modal .at-sw small{display:block;font-size:11px;color:var(--mut)}
-#matchi_at_modal .at-st{font-size:11px;color:var(--mut);text-align:right}
+#matchi_at_modal .at-sw{display:grid;grid-template-columns:auto 1fr auto;grid-template-areas:"name state sw" "note note sw";column-gap:6px;align-items:center;padding:5px 9px;border-radius:10px;background:rgba(139,170,211,.10)}
+#matchi_at_modal .at-sw>div{display:contents}
+#matchi_at_modal .at-sw b{grid-area:name}
+#matchi_at_modal .at-sw small{grid-area:note;font-size:11px;color:var(--mut)}
+#matchi_at_modal .at-sw input{grid-area:sw}
+#matchi_at_modal .at-st{grid-area:state;min-width:0;font-size:11px;color:var(--mut);text-align:right}
 #matchi_at_modal .at-sw input:checked{background-color:var(--acc)!important}
 #matchi_at_modal .at-chips{display:flex;flex-wrap:wrap;gap:4px}
 #matchi_at_modal .at-chips button,#matchi_at_modal .at-bar button{min-height:0!important;padding:4px 9px!important;font-size:12px!important;font-weight:500;line-height:1.2;border:0!important;border-radius:7px!important;background:rgba(139,170,211,.12)!important;color:var(--fg)!important;box-shadow:none!important;transform:none!important}
@@ -1846,7 +2229,7 @@ rm -f $P.g $P.4 $P.4b $P.4c $P.6 $P.6b $P.d $P.h
   const dot = (c) => `<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="5" fill="${c}"/></svg>`;
   const fmtUp = (s) => { if (s === undefined) return '—'; const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60); return (d ? d + 'd ' : '') + h + 'h ' + m + 'm'; };
   const tcol = (t, warn, hot) => (t === undefined ? '#6f829e' : t >= hot ? '#ff647c' : t >= warn ? '#ffb020' : '#28d99a');
-  let dataBusy = null;
+  let dataBusy = null, roamBusy = null;
   let dayUsage = null, dayUsageAt = 0, dayUsageBusy = false;
   function usageToday() { if (!dayUsage) return null; const t = dayUsage.days.find((x) => x.d === dayUsage.today); return t ? { down: t.down, up: t.up } : { down: 0, up: 0 }; }
   function dataRow(M) {
@@ -1854,26 +2237,34 @@ rm -f $P.g $P.4 $P.4b $P.4c $P.6 $P.6b $P.d $P.h
     const N = window.MatchiNetCore, state = N ? N.connState(M.ppp) : (/disconnected/i.test(M.ppp) ? 'disconnected' : /connected/i.test(M.ppp) ? 'connected' : 'changing');
     const word = state === 'connected' ? 'Connected' : state === 'disconnected' ? 'Disconnected' : 'Changing';
     const col = state === 'connected' ? '#28d99a' : state === 'disconnected' ? '#ff647c' : '#ffb020';
-    const mode = M.dial === undefined ? null : M.dial === 'auto_dial' ? 'Automatic' : M.dial === 'manual_dial' || M.dial === 'manual' ? 'Manual' : M.dial;
+    const mode = M.dial === undefined ? null : M.dial === 'auto_dial' ? 'Auto' : M.dial === 'manual_dial' || M.dial === 'manual' ? 'Manual' : M.dial;
     const roam = M.roam === undefined ? null : M.roam === '1' || /^(on|true)$/i.test(M.roam) ? 'On' : M.roam === '0' || /^(off|false)$/i.test(M.roam) ? 'Off' : M.roam;
     const next = state === 'connected' ? 'off' : state === 'disconnected' ? 'on' : null;
     const label = dataBusy ? (dataBusy === 'off' ? 'Turning off…' : 'Turning on…') : next === 'off' ? 'Turn off' : next === 'on' ? 'Turn on' : 'Wait…';
-    const btn = `<button type="button" class="liv-dbtn" data-liv-data="${next || ''}"${dataBusy || !next ? ' disabled' : ''} title="${next === 'off' ? 'Turn mobile data off' : next === 'on' ? 'Turn mobile data on' : 'The router is changing state'}">${label}</button>`;
-    return `<div class="liv-tiles liv-t4 liv-dd">
-      ${tile(dot(col), 'Mobile data', word)}
+    const sw = `<button type="button" role="switch" class="g-sw" aria-checked="${state === 'connected'}" aria-label="Mobile data" data-liv-data="${next || ''}"${dataBusy || !next ? ' disabled' : ''} title="${label}"></button>`;
+    return `<div class="liv-tiles liv-dd g-row">
+      <div class="g-c">${tile(dot(col), 'Data', word)}${sw}</div>
       ${mode ? tile(dot('#55b6ff'), 'Mode', esc(mode)) : ''}
-      ${roam ? tile(dot('#55b6ff'), 'Roaming', esc(roam)) : ''}
-      ${btn}</div>`;
+      ${roam ? `<div class="g-c">${tile(dot('#55b6ff'), 'Roaming', esc(roam))}${roam === 'On' || roam === 'Off' ? `<button type="button" role="switch" class="g-sw" aria-checked="${roam === 'On'}" aria-label="Data roaming" data-liv-roam="${roam === 'On' ? 'off' : 'on'}"${roamBusy || dataBusy ? ' disabled' : ''} title="${roamBusy ? 'Working…' : roam === 'On' ? 'Turn roaming off' : 'Turn roaming on'}"></button>` : ''}</div>` : ''}</div>`;
   }
+  const ringIcon = (bars) => {
+    const c = BARCOL[bars ?? 0], n = ((bars ?? 0) / 5) * 94.25;
+    return `<svg viewBox="0 0 38 38" width="38" height="38" role="img" aria-label="Signal strength, ${BARTXT[bars ?? 0]}"><circle cx="19" cy="19" r="15" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="5"/>${n ? `<circle cx="19" cy="19" r="15" fill="none" stroke="${c}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${n} 94.25" transform="rotate(-90 19 19)"/>` : ''}</svg>`;
+  };
+  const batRing = (pct, charging) => {
+    if (pct === undefined) return '';
+    const c = charging ? '#facc15' : pct < 20 ? '#ff647c' : pct < 40 ? '#ffb020' : '#28d99a', n = (Math.min(100, Math.max(0, pct)) / 100) * 94.25;
+    return `<svg viewBox="0 0 38 38" width="38" height="38" role="img" aria-label="Battery ${pct}%"><circle cx="19" cy="19" r="15" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="5"/>${n ? `<circle cx="19" cy="19" r="15" fill="none" stroke="${c}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${n} 94.25" transform="rotate(-90 19 19)"/>` : ''}</svg>`;
+  };
   function render(M) {
     if (!M) return '<div class="empty-state">Reading modem…</div>';
     const noData = M.bars === undefined && M.prim === undefined && M.net === '—';
     const col = BARCOL[M.bars ?? 0];
     const hero = `<div class="liv-hero">
-      <div class="liv-sig">${sigIcon(M.bars, 52)}<div><div class="liv-dbm" style="color:${col}">${M.prim !== undefined ? fmt(M.prim) + '<small> dBm</small>' : '—'}</div>
+      <div class="liv-sig">${ringIcon(M.bars)}<div><div class="liv-dbm" style="color:${col}">${M.prim !== undefined ? fmt(M.prim) + '<small> dBm</small>' : '—'}</div>
         <div class="liv-q" style="color:${col}">${M.bars === undefined ? 'No data' : BARTXT[M.bars]}${M.prim !== undefined ? ' · ' + M.primLabel : ''}</div></div></div>
-      <div><div class="liv-op">${esc(M.op)}</div><div style="margin-top:6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="liv-badge">${esc(M.net)}</span><span class="mut" style="font-size:12px">${esc(M.reg)}</span>${M.ppp && M.ppp !== 'ppp_connected' ? `<span class="liv-badge" style="background:#ffb02022;border-color:#ffb02066;color:#ffb020">${esc(M.ppp === 'ppp_disconnected' ? 'Data off' : M.ppp.replace(/^ppp_/, 'Data ' ))}</span>` : ''}</div></div>
-      <div class="liv-bat">${battIcon(M.bat, M.charging)}<div><div class="liv-dbm" style="font-size:22px">${M.bat !== undefined ? M.bat + '%' : '—'}</div><div class="mut" style="font-size:12px">${esc(M.chargeTxt || 'Battery')}</div></div></div></div>`;
+      <div><div class="liv-op">${esc(M.op)}</div><div class="liv-opb"><span class="liv-badge">${esc(M.net.replace(/^5G (NSA|SA)$/, '5G'))}</span>${M.ppp && (!/connected/i.test(M.ppp) || /disconnected/i.test(M.ppp)) ? `<span class="liv-badge" style="background:#ffb02022;border-color:#ffb02066;color:#ffb020">${esc(M.ppp === 'ppp_disconnected' ? 'Data off' : M.ppp.replace(/^ppp_/, 'Data ' ))}</span>` : ''}</div></div>
+      <div class="liv-bat"><div><div class="liv-dbm">${M.bat !== undefined ? M.bat + '%' : '—'}</div><div class="mut liv-q">${esc(M.chargeTxt || 'Battery')}</div></div>${batRing(M.bat, M.charging)}</div></div>`;
     const boxes = [];
     if (M.hasNr) boxes.push(radioBox('5G NR', M.nr));
     if (M.hasLte || !M.hasNr) boxes.push(radioBox('4G LTE', M.lte));
@@ -1881,25 +2272,31 @@ rm -f $P.g $P.4 $P.4b $P.4c $P.6 $P.6b $P.d $P.h
       ${tile(thermIcon(tcol(M.batTemp, 38, 45)), 'Battery', M.batTemp !== undefined ? fmt(M.batTemp, 1) + ' °C' : '—')}
       ${tile(thermIcon(tcol(M.sysMax, 55, 70)), 'System max', M.sysMax !== undefined ? fmt(M.sysMax, 1) + ' °C' : '—')}
       ${tile(thermIcon(tcol(M.modemTemp, 60, 80)), 'Modem', M.modemTemp !== undefined ? fmt(M.modemTemp, 1) + ' °C' : '—')}</div>`;
+    const cv0 = (c, t) => `<span style="color:${c}">${esc(t)}</span>`;
     const nt = [];
-    if (M.rx !== undefined) nt.push(tile(dot('#28d99a'), 'Download', fmtSpeed(M.rx)));
-    if (M.tx !== undefined) nt.push(tile(dot('#ffb020'), 'Upload', fmtSpeed(M.tx)));
-    if (M.devs !== undefined) nt.push(tile(dot('#55b6ff'), 'Devices', String(M.devs), 'on Wi-Fi', ' data-liv-dev="1" role="button" tabindex="0" style="cursor:pointer" title="Show connected devices"'));
+    if (M.rx !== undefined) nt.push(tile(dot('#28d99a'), 'Download', cv0('#28d99a', fmtSpeed(M.rx))));
+    if (M.tx !== undefined) nt.push(tile(dot('#ffb020'), 'Upload', cv0('#ffb020', fmtSpeed(M.tx))));
+    if (M.devs !== undefined) nt.push(tile(dot('#55b6ff'), 'Devices', M.devs + ' Wi-Fi', '', ' data-liv-dev="1" role="button" tabindex="0" style="cursor:pointer" title="Show connected devices"'));
     const td = usageToday();
-    if (td) nt.push(tile(dot('#28d99a'), 'Today', fmtBytes(td.down + td.up), '↓ ' + fmtBytes(td.down) + ' · ↑ ' + fmtBytes(td.up), ' data-liv-usage="1" role="button" tabindex="0" style="cursor:pointer" title="Show daily usage"'));
-    if (M.monthRx !== undefined && M.monthTx !== undefined) nt.push(tile(dot('#55b6ff'), 'This month', fmtBytes(M.monthRx + M.monthTx), '↓ ' + fmtBytes(M.monthRx) + ' · ↑ ' + fmtBytes(M.monthTx)));
+    if (td) nt.push(tile(dot('#28d99a'), 'Today', fmtBytes(td.down + td.up), '', ' data-liv-usage="1" role="button" tabindex="0" style="cursor:pointer" title="Show daily usage"'));
+    if (M.monthRx !== undefined && M.monthTx !== undefined) {
+      nt.push(tile(dot('#55b6ff'), 'Month', fmtBytes(M.monthRx + M.monthTx), ''));
+      const a = fmtBytes(M.monthRx).split(' '), b = fmtBytes(M.monthTx).split(' ');
+      nt.push(tile(dot('#55b6ff'), '↓ / ↑', a[1] === b[1] ? a[0] + ' / ' + b[0] : fmtBytes(M.monthRx) + ' / ' + fmtBytes(M.monthTx), ''));
+    }
     const spark = () => {
       const n = hist.length; if (n < 2) return '';
       const mx = Math.max(1024, ...hist.map((h) => h.rx), ...hist.map((h) => h.tx)), X = (i) => (300 - (n - 1 - i) * (300 / 59)).toFixed(1), Y = (v) => (42 - (v / mx) * 38).toFixed(1);
       const line = (k, c) => `<polyline fill="none" stroke="${c}" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke" points="${hist.map((h, i) => X(i) + ',' + Y(h[k])).join(' ')}"/>`;
-      return `<div class="liv-spark"><div class="liv-ts" style="display:flex;justify-content:space-between"><span>Speed · last ${n} reads</span><span>peak ${esc(fmtSpeed(mx))}</span></div><svg viewBox="0 0 300 44" preserveAspectRatio="none" width="100%" height="44" role="img" aria-label="Download and upload speed, recent readings">${line('rx', '#28d99a')}${line('tx', '#ffb020')}</svg></div>`;
+      return `<div class="liv-spark"><span class="liv-ts">Speed · last ${n} reads</span><svg viewBox="0 0 300 44" preserveAspectRatio="none" width="100%" height="14" role="img" aria-label="Download and upload speed, recent readings">${line('rx', '#28d99a')}${line('tx', '#ffb020')}</svg><span class="liv-ts">peak ${esc(fmtSpeed(mx))}</span></div>`;
     };
     const netRow = (nt.length ? `<div class="liv-tiles liv-t${nt.length >= 5 ? 5 : 4} liv-tn">${nt.join('')}</div>` : '') + (nt.length ? spark() : '');
-    const sys = `<div class="liv-tiles liv-t4">
-      ${tile(dot(tcol(M.cpu, 60, 85)), 'CPU', M.cpu !== undefined ? M.cpu.toFixed(1) + ' %' : '—', M.cores && M.cores.some((c) => c.pct !== undefined) ? M.cores.map((c) => c.pct === undefined ? '-' : Math.round(c.pct)).join(' ') : '')}
-      ${tile(dot(tcol(M.mem && M.mem.pct, 75, 90)), 'Memory', M.mem ? M.mem.pct + ' %' : '—', M.mem ? M.mem.used + ' / ' + M.mem.total + ' MB' : '')}
-      ${tile(dot('#55b6ff'), 'Load', esc(M.load ? M.load.split(' ')[0] : '—'), M.load ? '1 / 5 / 15 m: ' + M.load.split(' ').join(' / ') : '')}
-      ${tile(dot('#55b6ff'), 'Uptime', fmtUp(M.upSec))}</div>`;
+    const cv = (c, t) => `<span style="color:${c}">${t}</span>`;
+    const sys = `<div class="liv-tiles liv-t4 liv-sys">
+      ${tile(dot(tcol(M.cpu, 60, 85)), 'CPU', M.cpu !== undefined ? cv(tcol(M.cpu, 60, 85), M.cpu.toFixed(1) + ' %') : '—')}
+      ${tile(dot(tcol(M.mem && M.mem.pct, 75, 90)), 'Memory', M.mem ? cv(tcol(M.mem.pct, 75, 90), M.mem.pct + ' %') : '—')}
+      ${tile(dot('#55b6ff'), 'Load', esc(M.load ? M.load.split(' ')[0] : '—'))}
+      ${tile(dot('#55b6ff'), 'Uptime', fmtUp(M.upSec))}</div>` + (M.mem || M.load ? `<div class="liv-sysn">${[M.mem ? M.mem.used + ' / ' + M.mem.total + ' MB' : '', M.load ? 'Load 1/5/15 m: ' + M.load.split(' ').join(' / ') : ''].filter(Boolean).join(' · ')}</div>` : '');
     const coreCards = (() => {
       const fr = M.freqs || [], have = new Map((M.cores || []).map((c) => [c.id, c]));
       for (const f of fr) if (!have.has(f.id)) have.set(f.id, { id: f.id, pct: undefined });
@@ -1916,7 +2313,7 @@ rm -f $P.g $P.4 $P.4b $P.4c $P.6 $P.6b $P.d $P.h
         const on = isOn(c.id), has = on && num(c.pct), p = has ? Math.max(0, Math.min(100, c.pct)) : 0;
         return `<div class="liv-cw${on ? '' : ' off'}" title="${coreTxt(c)}"><div class="liv-cb">${has && p > 0 ? `<i class="${p >= 85 ? 'h' : p >= 60 ? 'w' : ''}" style="height:${Math.min(100, 100 * p / zoom)}%;min-height:2px"></i>` : ''}</div></div>`;
       }).join('')}</div></div>` : '';
-      const freq = fr.length ? `<div class="liv-cc liv-cq" data-liv-cpu="1" role="button" tabindex="0" style="cursor:pointer" title="Open CPU Governor"><div class="liv-cch"><span class="liv-cct">CPU frequency</span><b class="liv-cca">MHz</b></div><div class="liv-cf">${fr.map((f) => {
+      const freq = fr.length ? `<div class="liv-cc liv-cq" data-liv-cpu="1" role="button" tabindex="0" style="cursor:pointer" title="Open CPU Governor"><div class="liv-cch"><span class="liv-cct">CPU freq</span><b class="liv-cca">MHz</b></div><div class="liv-cf">${fr.map((f) => {
         const mhz = f.on && num(f.cur) ? Math.round(f.cur / 1000) : 0, mx = num(f.max) ? Math.round(f.max / 1000) : 0, ok = f.on && mhz > 0;
         const w = ok && mx > 0 ? Math.max(0, Math.min(100, 100 * mhz / mx)) : 0;
         return `<div class="liv-cfi${f.on ? '' : ' off'}" title="Core ${f.id}: ${!f.on ? 'offline' : ok ? mhz + (mx > 0 ? ' of ' + mx : '') + ' MHz' : 'no reading'}">${!f.on ? 'off' : ok ? mhz : '–'}<span class="liv-cfm"><i style="width:${w}%"></i></span></div>`;
@@ -2029,6 +2426,7 @@ rm -f $P.g $P.4 $P.4b $P.4c $P.6 $P.6b $P.d $P.h
     const s = lastOk ? Math.max(0, Math.round((Date.now() - lastOk) / 1000)) : -1;
     const cs = !lastOk && cacheAt ? Math.max(0, Math.round((Date.now() - cacheAt) / 1000)) : -1;
     const paused = batLow();
+    if (window.MatchiGlass) window.MatchiGlass.sync(paused);
     const rb = window.MatchiRadio ? window.MatchiRadio.busyReason() : '';
     const t = rb ? rb + ' · showing the last reading' : paused ? 'Paused · battery ' + last.bat + '% (below ' + batPause + '%)' : cs >= 0 ? 'Last reading · ' + cs + ' s ago' : (busyF || busyS) && !lastOk ? 'Connecting…' : s < 0 ? (lastErr || 'Waiting for data') : s < 3 ? 'Live · just now' : 'Live · updated ' + s + ' s ago';
     const stale = !rb && (paused || s < 0 || s > (zteOk() ? fastDelay() : slowDelay()) / 1000 + 45 || (failF > 0 && s >= STALE_MARK_S));
@@ -2229,6 +2627,7 @@ rm -f $P.g $P.4 $P.4b $P.4c $P.6 $P.6b $P.d $P.h
       const b = e.target.closest('.liv-chip'); if (!b || !MODES[b.dataset.mode]) return;
       mode = b.dataset.mode; try { localStorage.setItem('liv_mode', mode); } catch (_) {  }
       syncOpts(); armF(auto ? fastDelay() : 60000); armS(auto ? slowDelay() : 60000); armC(auto ? cpuDelay() : 60000);
+      if (window.MatchiGlass) window.MatchiGlass.sync(batLow());
       createToast('Refresh: ' + mode, 'blue');
     };
     bp.onchange = () => {
@@ -2237,7 +2636,7 @@ rm -f $P.g $P.4 $P.4b $P.4c $P.6 $P.6b $P.d $P.h
       if (auto && !batLow()) { tickFast(); } paint();
     };
     const eng = inl.querySelector('.liv-eng');
-    const syncEng = (j) => { const on = !!(j && j.fast); eng.hidden = !(j && j.available); eng.setAttribute('aria-pressed', String(on)); eng.textContent = 'Fast sampler: ' + (on ? 'On' : 'Off'); };
+    const syncEng = (j) => { const on = !!(j && j.fast); eng.hidden = !(j && j.available); eng.setAttribute('aria-pressed', String(on)); eng.textContent = 'Fast: ' + (on ? 'On' : 'Off'); };
     if (eng) {
       api('/api/live/engine', { quiet: true }).then(syncEng).catch(() => {  });
       eng.onclick = async () => {
@@ -2753,6 +3152,7 @@ rm -f $P.g $P.4 $P.4b $P.4c $P.6 $P.6b $P.d $P.h
   async function dataSwitch(action) {
     const R = window.MatchiRadio, N = window.MatchiNetCore;
     if (dataBusy || !R || !N || (action !== 'off' && action !== 'on')) return;
+    if (action === 'off' && !(await askConfirm('Turn mobile data off?\n\nInternet stops for all devices. Router stays reachable. Restore: Turn mobile data on.', 'Turn off', true))) return;
     dataBusy = action; paint();
     createToast(action === 'off' ? 'Disconnecting…' : 'Connecting…', 'blue');
     try {
@@ -2770,6 +3170,30 @@ rm -f $P.g $P.4 $P.4b $P.4c $P.6 $P.6b $P.d $P.h
       else createToast('The router did not reach the wanted state within 30 seconds. It reports: ' + (ppp || 'no answer') + '.', 'red', 6000);
     } finally { dataBusy = null; paint(); }
   }
+  async function roamSwitch(want) {
+    const R = window.MatchiRadio;
+    if (roamBusy || dataBusy || !R || (want !== 'on' && want !== 'off')) return;
+    if (want === 'on' && !(await askConfirm('Turn data roaming on?\n\nRoaming data can cost extra. Restore: turn it off here.', 'Turn on', true))) return;
+    roamBusy = want; paint();
+    createToast(want === 'on' ? 'Turning roaming on…' : 'Turning roaming off…', 'blue');
+    try {
+      const mode = (last && last.dial) || 'auto_dial';
+      try { await R.setRouter({ goformId: 'SET_CONNECTION_MODE', ConnectionMode: mode, roam_setting_option: want }, true); }
+      catch (e) { createToast('Not sent: ' + e.message, 'red', 6000); return; }
+      const ok = (v) => (want === 'on' ? /^(1|on|true)$/i.test(v) : /^(0|off|false)$/i.test(v));
+      const t0 = Date.now(); let seen = null, reached = false;
+      while (Date.now() - t0 < 12000) {
+        await new Promise((r) => setTimeout(r, 1500));
+        try {
+          const r = await api('/api/zte', { method: 'POST', body: JSON.stringify({ op: 'get', params: { multi_data: '1', cmd: 'roam_setting_option' } }) });
+          if (r.data && typeof r.data === 'object' && has(r.data.roam_setting_option)) { seen = String(r.data.roam_setting_option).trim(); zteData = { ...zteData, roam_setting_option: seen }; last = build(); paint(); if (ok(seen)) { reached = true; break; } }
+        } catch (_) { /* keep waiting */ }
+      }
+      if (reached) createToast('Success. Roaming is ' + want + '.', 'green');
+      else createToast('The router did not change roaming. It reports: ' + (seen || 'no answer') + '.', 'red', 6000);
+    } finally { roamBusy = null; paint(); }
+  }
+  document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-liv-roam]'); if (b && !b.disabled) roamSwitch(b.getAttribute('data-liv-roam')); });
   document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-liv-data]'); if (b && !b.disabled) dataSwitch(b.getAttribute('data-liv-data')); });
   document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest && e.target.closest('[data-liv-cpu]')) { e.preventDefault(); CPU.open(); } });
   const openDevices = () => { if (typeof window.MatchiDevicesOpen === 'function') window.MatchiDevicesOpen(); else if (typeof window.MatchiNetOpen === 'function') window.MatchiNetOpen('devices'); };
@@ -3580,7 +4004,8 @@ rm -f $P.g $P.4 $P.4b $P.4c $P.6 $P.6b $P.d $P.h
 § .sx-day{align-self:center;font-size:10.5px;color:var(--mut);background:var(--bg);border-radius:20px;padding:1px 9px;margin:6px 0 4px}
 § .sx-b{max-width:86%;padding:6px 10px;font-size:12.5px;line-height:1.4;border-radius:14px;border-bottom-left-radius:4px;background:#1a2a42;white-space:pre-wrap;word-break:break-word;align-self:flex-start}
 § .sx-b.out{align-self:flex-end;background:#2b6fd1;color:#fff;border-radius:14px;border-bottom-right-radius:4px}
-§ .sx-mt{font-size:10px;color:var(--mut);margin:1px 6px 5px;display:flex;gap:8px;align-items:center;align-self:flex-start}
+§ .sx-mt{font-size:10px;color:var(--mut);margin:4px 8px 10px;min-height:16px;line-height:16px;display:flex;gap:10px;align-items:center;align-self:flex-start;flex:none;position:relative}
+§ .sx-list.thread>*{flex:none}
 § .sx-mt.out{align-self:flex-end}
 § .sx-del{border:0;background:none;box-shadow:none;min-height:0;padding:0;font-size:10.5px;font-weight:400;color:var(--mut);opacity:0;transition:opacity .15s}
 § .sx-del:hover{color:var(--danger)}
@@ -3971,11 +4396,11 @@ html body #matchi_sms_modal .sx-cbox textarea:focus:not(#n0):not(#n1):not(#n2):n
     if (btnEl) {
       if (unread > 0 && !badgeEl) {
         badgeEl = document.createElement('span');
-        badgeEl.style.cssText = 'position:absolute;top:0;bottom:0;right:0;box-sizing:border-box;min-width:30px;padding:0 10px;display:flex;align-items:center;justify-content:center;background:rgba(85,168,255,.22);color:#9fd0ff;font-size:12px;font-weight:700;pointer-events:none';
-        btnEl.style.position = 'relative'; btnEl.style.overflow = 'hidden';
+        badgeEl.style.cssText = 'position:absolute;top:-5px;right:-5px;z-index:1;box-sizing:border-box;min-width:16px;height:16px;padding:0 4px;display:grid;place-items:center;border-radius:8px;background:#4da3ff;color:#06121f;font-size:10.5px;font-weight:700;line-height:1;pointer-events:none';
+        btnEl.style.position = 'relative';
         btnEl.appendChild(badgeEl);
       }
-      if (badgeEl) { badgeEl.style.display = unread > 0 ? 'flex' : 'none'; badgeEl.textContent = label(); btnEl.style.paddingRight = unread > 0 ? '38px' : ''; }
+      if (badgeEl) { badgeEl.style.display = unread > 0 ? 'grid' : 'none'; badgeEl.textContent = label(); }
       btnEl.title = paused ? 'New-message check paused: sign in again to resume' : '';
       btnEl.setAttribute('aria-label', unread > 0 ? 'SMS, ' + unread + ' new message' + (unread === 1 ? '' : 's') : 'SMS');
     }
@@ -7411,9 +7836,9 @@ function mountNetTools() {
 #matchi_net_modal .net-top{display:flex;gap:6px;align-items:center;justify-content:space-between;flex-wrap:nowrap;margin:0 0 6px}
 #matchi_net_tabs{display:flex;gap:4px;flex:1 1 auto;min-width:0;flex-wrap:wrap}
 #matchi_net_tabs>button{flex:1 1 auto;min-width:0}
-html body #matchi_net_modal:not(#a):not(#b):not(#c) button:not(.mt-tip-btn):not([role=switch]){box-sizing:border-box!important;height:28px!important;min-height:28px!important;max-height:28px!important;min-width:72px!important;padding:0 10px!important;margin:0!important;font-size:12px!important;font-weight:600!important;line-height:1!important;border-radius:7px!important;white-space:nowrap;display:inline-flex!important;align-items:center;justify-content:center;border:1px solid rgba(119,166,225,.28)!important;box-shadow:none!important;background:linear-gradient(180deg,#1b3454,#172b46)!important;color:var(--fg)!important}
-html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not(#f):not(#g) button:not(.mt-tip-btn):not([role=switch]){box-sizing:border-box!important;width:auto!important;min-width:72px!important;max-width:none!important;height:28px!important;min-height:28px!important;max-height:28px!important;flex:0 0 auto!important;padding:0 10px!important;margin:0!important;font-size:12px!important;font-weight:600!important;border:1px solid rgba(119,166,225,.28)!important;border-radius:7px!important;background:linear-gradient(180deg,#1b3454,#172b46)!important;color:var(--fg)!important;box-shadow:none!important}
-html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not(#f):not(#g) #matchi_net_tabs>button{flex:1 1 auto!important;width:auto!important;min-width:0!important;height:26px!important;min-height:26px!important;max-height:26px!important;padding:0 9px!important;font-size:11.5px!important;letter-spacing:0!important;white-space:nowrap!important;overflow:hidden;text-overflow:clip}
+html body #matchi_net_modal:not(#a):not(#b):not(#c) button:not(.mt-tip-btn):not([role=switch]){box-sizing:border-box!important;height:22px!important;min-height:22px!important;max-height:22px!important;min-width:0!important;padding:0 9px!important;margin:0!important;font-size:11px!important;font-weight:600!important;line-height:1!important;border-radius:7px!important;white-space:nowrap;display:inline-flex!important;align-items:center;justify-content:center;border:1px solid rgba(119,166,225,.28)!important;box-shadow:none!important;background:linear-gradient(180deg,#1b3454,#172b46)!important;color:var(--fg)!important}
+html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not(#f):not(#g) button:not(.mt-tip-btn):not([role=switch]){box-sizing:border-box!important;width:auto!important;min-width:0!important;max-width:none!important;height:22px!important;min-height:22px!important;max-height:22px!important;flex:0 0 auto!important;padding:0 9px!important;margin:0!important;font-size:11px!important;font-weight:600!important;border:1px solid rgba(119,166,225,.28)!important;border-radius:7px!important;background:linear-gradient(180deg,#1b3454,#172b46)!important;color:var(--fg)!important;box-shadow:none!important}
+html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not(#f):not(#g) #matchi_net_tabs>button{flex:1 1 auto!important;width:auto!important;min-width:0!important;height:22px!important;min-height:22px!important;max-height:22px!important;padding:0 9px!important;font-size:11px!important;letter-spacing:0!important;white-space:nowrap!important;overflow:hidden;text-overflow:clip}
 html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not(#f):not(#g) button.net-act{min-width:0!important;padding:0 8px!important}
 html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not(#f):not(#g) td.net-rowact>button:not(.mt-tip-btn):not([role=switch]){width:64px!important;min-width:64px!important;padding:0 4px!important}
 html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not(#f):not(#g) :is(button.net-danger,button.danger,button[class*=danger]){border:1px solid rgba(119,166,225,.28)!important;box-shadow:none!important}
@@ -7487,7 +7912,7 @@ html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not
 #matchi_net_modal .net-form{display:flex;flex-wrap:wrap;align-items:center;column-gap:4px}
 #matchi_net_modal .net-form>:not(.net-actions){flex:0 0 100%;min-width:0}
 #matchi_net_modal .net-form>.net-actions{display:contents}
-html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not(#f):not(#g) .net-form>.net-actions>button:not(.mt-tip-btn){min-width:0!important;padding:0 6px!important;margin:5px 0!important;font-size:11.5px!important}
+html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not(#f):not(#g) .net-form>.net-actions>button:not(.mt-tip-btn){min-width:0!important;padding:0 6px!important;margin:5px 0!important;font-size:11px!important}
 }
 @media (max-width:400px){
 html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not(#f):not(#g) .net-form>.net-actions>button:not(.mt-tip-btn){padding:0 4px!important;font-size:10.5px!important}
@@ -8349,7 +8774,7 @@ function closeModal(id,time,cb){
 function requestInterval(fn,ms){const h=setInterval(fn,ms);return()=>clearInterval(h)} // lint-ok: timer helper for plugins
 function createFixedToast(id,html,st={}){
   document.getElementById(id)?.remove();
-  const el=document.createElement('div');el.id=id;
+  const el=document.createElement('div');el.id=id;el.className='mt-layer';
   el.style.cssText='position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#02060eea;z-index:100001;padding:12px';
   const box=document.createElement('div');
   box.style.cssText='background:var(--panel);color:var(--fg);border:1px solid var(--bd);border-radius:14px;padding:14px;max-width:96vw;max-height:92vh;overflow:auto';
@@ -9260,7 +9685,7 @@ function renderPlugins(list){
           const r2=willStop&&un.items&&un.items.length?'Undo '+plural(un.items.length,'change'):'Undo changes: none';
           const r3='Delete the plugin'+(present.length||ups.length?' and its data'+(kb?' ('+fmtKb(kb)+')':''):'');
           const warn=matchiUserMode2?'Root is not available, so nothing can be erased until root works.':mode==='shared'?shared.join(', ')+' uses the same stop command or boot file, so the stop is skipped.':mode==='cannot'?'Its stop cannot run, so nothing it started will be stopped.':mode==='toomany'?'Too many running processes to end automatically, so nothing will be stopped.':'';
-          ui={heading:'Delete '+p.name+'?',lead:'Cannot be undone. Back up first.',warn,rows:[['Step 1',r1],['Step 2',r2],['Step 3',r3]],detail:msg};
+          ui={heading:'Delete '+p.name+'?',lead:'Cannot be undone. Back up first.',warn,rows:[['Stop',r1],['Undo',r2],['Delete',r3]],detail:msg};
         }
         const choice=await askDialog(Object.assign({title,message:msg,okText,danger:!failure,extra},ui,{compact:true,maxWidth:'400px'}));
         if(!choice)return;
@@ -9552,7 +9977,7 @@ async function termExec(mode,script){
     createToast('Output copied');
   };
 })();
-const PAGE_VERSION='1.5.2';
+const PAGE_VERSION='1.5.6';
 const ST_TOOLS=[
   {file:'AT_Radio.js',btn:'matchi_at_btn'},
   {file:'SMS.js',btn:'matchi_sms_btn'},
@@ -10094,7 +10519,7 @@ function buildSelfTestReport(run,final){
   run.results.forEach(r=>{if(r.sec!==sec){sec=r.sec;L.push('','== '+sec+' ==')}L.push(fmt(r))});
   if(final){
     run.raw.forEach(x=>{L.push('','--- '+x.title+' ---',x.text)});
-    L.push('','Not tested (they change device state): USB/ADB switching, reboot, SMS send/delete, VoLTE/VoNR, router writes.');
+    L.push('','Skipped (they change device state): USB/ADB switching, reboot, SMS send/delete, VoLTE/VoNR, router writes.');
   }
   return stRedact(L.join('\n'));
 }
@@ -10868,6 +11293,8 @@ setInterval(function(){if(!document.hidden)hostPing()},30000);
     line(ui.stat, p.tone, 'Shares', p.word, p.note);
     ui.rows.textContent = '';
     if (s.on) for (const r of mountRows(s)) { const d = el('div'); d.appendChild(el('span', '', r.name)); d.appendChild(el('span', '', r.text)); ui.rows.appendChild(d); }
+    ui.err.style.display = a.err ? '' : 'none';
+    if (a.err) line(ui.err, 'bad', 'Advanced error', a.err, a.errAt ? new Date(a.errAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '');
     if (a.on) { const d = el('div'); d.appendChild(el('span', '', 'FOTA')); d.appendChild(el('span', '', a.fota ? 'Disabled' : 'Still enabled')); ui.rows.appendChild(d); }
   }
   function draw(s) {
@@ -10916,15 +11343,16 @@ setInterval(function(){if(!document.hidden)hostPing()},30000);
     const pills = { on: pill('Shares', (v) => send('on', v)), ro: pill('Read-only', (v) => send('ro', v)), hook: pill('Hook', (v) => send('hook', v)), adv: pill('Advanced', advToggle) };
     const row = el('div', 'ac-pills'); for (const k of ['on', 'ro', 'hook', 'adv']) row.appendChild(pills[k]);
     body.appendChild(row);
-    const stat = el('div', 'ac-line off'), rows = el('div', 'ac-rows');
-    body.appendChild(stat); body.appendChild(rows);
+    const stat = el('div', 'ac-line off'), rows = el('div', 'ac-rows'), err = el('div', 'ac-line bad');
+    err.style.display = 'none';
+    body.appendChild(stat); body.appendChild(rows); body.appendChild(err);
     const risk = el('div', 'ac-risk'), rh = el('div', 'rh'); rh.appendChild(el('span', '', 'Toggle')); rh.appendChild(el('span', '', 'Risk')); risk.appendChild(rh);
     for (const [n, d, lv, t] of RISKS) {
       const r = el('div', 'rr' + (lv === 'hi' ? ' hi' : '')), c = el('div', 'rt');
       c.appendChild(el('div', 'rn', n)); c.appendChild(el('div', 'rd', d)); r.appendChild(c); r.appendChild(el('span', 'rb ' + lv, t)); risk.appendChild(r);
     }
     body.appendChild(risk);
-    ui = { pills, stat, rows };
+    ui = { pills, stat, rows, err };
     showModal('#' + MODAL); paint(); load(true); arm();
   }
 
@@ -10945,10 +11373,10 @@ setInterval(function(){if(!document.hidden)hostPing()},30000);
 /* @include web-src/root-advanced.js */
 (function () {
   'use strict';
-  let st = { on: false, wait: false, granted: false, manager: '', fota: false }, subs = [], busy = false, pollTimer = 0;
+  let st = { on: false, wait: false, granted: false, manager: '', fota: false, err: '', errAt: 0 }, subs = [], busy = false, pollTimer = 0;
   const emit = () => { for (const f of subs) { try { f(st); } catch (e) { /* a bad listener must not stop the rest */ } } };
   function put(s, wait) {
-    st = { on: !!(s && s.sambaBootstrapActive), wait: !!wait, granted: !!(s && s.granted), manager: String((s && s.manager) || '').slice(0, 24), fota: !!(s && s.fotaDisabled) };
+    st = { on: !!(s && s.sambaBootstrapActive), wait: !!wait, granted: !!(s && s.granted), manager: String((s && s.manager) || '').slice(0, 24), fota: !!(s && s.fotaDisabled), err: String((s && s.lastError) || '').slice(0, 200), errAt: Number(s && s.lastErrorAt) || 0 };
     emit();
   }
   async function load(quiet) {
@@ -10981,7 +11409,7 @@ setInterval(function(){if(!document.hidden)hostPing()},30000);
     try {
       const r = await api('/api/root/samba-bootstrap', { method: 'POST', body: JSON.stringify({ enable: value }) });
       if (value && r.ok && !r.active) { put({ sambaBootstrapActive: false }, true); pollUntilActive(); }
-      else { put({ sambaBootstrapActive: r.active }); clearTimeout(pollTimer); }
+      else { put({ sambaBootstrapActive: r.active }); clearTimeout(pollTimer); load(true); }
       createToast(String(r.message || '').slice(0, 160), r.ok ? 'green' : 'red');
     } catch (e) { createToast(String((e && e.message) || e).slice(0, 120), 'red'); load(true); }
     finally { busy = false; }
@@ -11092,7 +11520,7 @@ setInterval(function(){if(!document.hidden)hostPing()},30000);
     if (!w) { w = el('span'); w.id = 'hdTools'; hd.insertBefore(w, hd.querySelector('#langsel') || hd.querySelector('#logoutbtn')); }
     w.insertBefore(btn, w.firstChild);
   }
-  window.addEventListener('load', () => setTimeout(mount, 1000));
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
 })();
 
 /* @end-include web-src/cmd-card.js */
@@ -11259,7 +11687,7 @@ setInterval(function(){if(!document.hidden)hostPing()},30000);
     if (!w) { w = el('span'); w.id = 'hdTools'; hd.insertBefore(w, hd.querySelector('#langsel') || hd.querySelector('#logoutbtn')); }
     w.appendChild(btn);
   }
-  window.addEventListener('load', () => setTimeout(mount, 1000));
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
 })();
 
 /* @end-include web-src/reaper-ui.js */
@@ -11592,7 +12020,7 @@ function maybeRedact(text){const box=$('lcredact');if(!box||!box.checked)return{
 
 <script>
 /* @include web-src/log-basket.js */
-/* Log basket (step 2): one list of every log; tick rows, then View, Copy or Delete. No polling. */
+/* Log basket: one list of every log; tick rows, then View, Copy or Delete. No polling. */
 (()=>{
 const $=id=>document.getElementById(id);let rows=[];const TYPE={session:'Session',export:'Export',audit:'Audit (root commands)',boot:'Boot'};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -11677,6 +12105,7 @@ window.lbOpen=load;
 if(window.MT_pick)return;
 const doc=document,pad=n=>String(n).padStart(2,'0');
 const el=(tag,cls,text)=>{const e=doc.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
+const mtCheck=on=>{const k=el('span','mt-ck');if(on)k.innerHTML='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';return k};
 const css=`
 .mt-pick{display:inline-flex;align-items:center;justify-content:space-between;gap:6px;box-sizing:border-box;min-width:7em;max-width:100%;height:26px;padding:0 8px;border-radius:6px;border:1px solid var(--bd,#24466e);background:#080f1c;color:var(--fg,#e8f0ff);font-size:11.5px;line-height:1;cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none}
 .mt-pick:focus-visible{outline:2px solid var(--acc2,#7fb2ff);outline-offset:1px}
@@ -11696,7 +12125,7 @@ const css=`
 .mt-opt.on{background:rgba(77,163,255,.16)}
 .mt-opt.off{opacity:.45;cursor:default}
 .mt-opt-t{flex:1;min-width:0;overflow-wrap:anywhere}
-.mt-ck{width:1em;text-align:center;font-weight:800;color:#4da3ff}
+.mt-ck{display:inline-flex;align-items:center;justify-content:center;width:10px;height:10px;flex:none;color:#4aa3ff}.mt-ck svg{width:10px;height:10px}
 .mt-foot{display:flex;justify-content:flex-end;gap:8px;padding:8px 12px 12px;border-top:1px solid rgba(255,255,255,.08)}
 .mt-foot .mt-left{margin-right:auto}
 .mt-foot button{min-height:34px;height:34px;padding:0 16px;font-size:13px}
@@ -11806,7 +12235,7 @@ function enhanceSelect(s){
    let on=null;
    const add=o=>{
     const r=el('div','mt-opt'+(o.selected?' on':'')+(o.disabled?' off':''));
-    r.setAttribute('role','option');if(!o.disabled){r.tabIndex=0;r.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();r.click()}})}r.append(el('span','mt-opt-t',o.text.replace(/\s+/g,' ').trim()),el('span','mt-ck',o.selected?'✓':''));
+    r.setAttribute('role','option');if(!o.disabled){r.tabIndex=0;r.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();r.click()}})}r.append(el('span','mt-opt-t',o.text.replace(/\s+/g,' ').trim()),mtCheck(o.selected));
     if(!o.disabled)r.addEventListener('click',()=>{const was=s.selectedIndex;close();if(o.index!==was){s.selectedIndex=o.index;fire(s)}});
     body.appendChild(r);if(o.selected)on=r;
    };
@@ -11995,6 +12424,7 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',init);else
   var LANGS={en:'English',fil:'Filipino'};
   var KEY='matchi_lang';
   var DICT={fil:{
+    'Data':'Data','Month':'Buwan','CPU freq':'Frequency ng CPU','Mode':'Mode','Roaming':'Roaming','Fast: Off':'Mabilis: Naka-off','Fast: On':'Mabilis: Naka-on',
     'Sign out':'Mag-sign out','End this session':'Tapusin ang session na ito','Reboot':'I-reboot','Reboot device':'I-reboot ang device',
     'Sign in':'Mag-sign in','Admin password':'Admin password','Connect':'Kumonekta',
     'Diagnostics':'Diagnostics','Log Basket':'Basket ng log','Full diagnose':'Buong diagnosis','USB':'USB','Firmware':'Firmware','Update':'I-update',
@@ -12018,7 +12448,7 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',init);else
     'Battery':'Baterya','System max':'Pinakamataas ng system','Devices':'Mga device','on Wi-Fi':'sa Wi-Fi','This month':'Ngayong buwan','Today':'Ngayon','Yesterday':'Kahapon','Daily usage':'Arawang gamit',
     'Core usage':'Gamit ng core','CPU frequency (MHz)':'Frequency ng CPU (MHz)','CPU frequency':'Frequency ng CPU',
     'Source: router API + modem · tap CPU for governor':'Pinagmulan: router API + modem · pindutin ang CPU para sa governor',
-    'Refresh':'I-refresh','Fast':'Mabilis','Pause below':'I-pause kapag mas mababa sa',
+    'Glass: On':'Salamin: Bukas','Glass: Off':'Salamin: Sarado','Glass: Off (saving power)':'Salamin: Sarado (tipid-kuryente)','Refresh':'I-refresh','Fast':'Mabilis','Pause below':'I-pause kapag mas mababa sa',
     '▸ Cell lock':'▸ Cell lock','▾ Cell lock':'▾ Cell lock','Unlock all cells':'I-unlock lahat ng cell',
     'Auto-unlock if not registered after 60 s':'Auto-unlock kung hindi rehistrado pagkatapos ng 60 s',
     'reading…':'binabasa…','Lock by hand':'I-lock nang mano-mano','Lock cell':'I-lock ang cell',

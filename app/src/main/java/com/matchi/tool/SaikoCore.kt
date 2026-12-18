@@ -19,6 +19,12 @@ object SaikoCore {
         fun stopListener(): Outcome
         fun log(level: String, message: String)
         fun lockSoon() {}
+        fun onError(message: String) {}
+        fun onHealthy() {}
+        // True if the socket is not locked down (mode 777).
+        fun socketOpen(): Boolean = false
+        // Replace an open listener with a locked one.
+        fun hardenSocket() {}
     }
 
     private const val STALE_WAIT_MS = 10_000L
@@ -38,26 +44,75 @@ object SaikoCore {
         return true
     }
 
-    fun rearm(o: Ops) {
-        if (!tryExclusive { rearmLocked(o) }) o.log("INFO", "Re-arm skipped: enable or disable is running")
+    enum class Rearm { IDLE, HEALTHY, WAITING, BLOCKED }
+
+    fun rearm(o: Ops): Rearm {
+        var result = Rearm.IDLE
+        if (!tryExclusive { result = rearmLocked(o) }) o.log("INFO", "Re-arm skipped: enable or disable is running")
+        return result
     }
 
-    private fun rearmLocked(o: Ops) {
-        if (!o.wanted()) return
+    private fun rearmLocked(o: Ops): Rearm {
+        if (!o.wanted()) { o.onHealthy(); return Rearm.IDLE }
         if (o.active()) {
-            if (!o.lock()) o.log("WARNING", "Samba config is not locked, will retry")
-            return
+            var healthy = true
+            if (o.socketOpen()) {
+                o.log("WARNING", "Root socket is not locked down, replacing the listener")
+                val fresh = o.stage()
+                if (fresh.ok) { o.hardenSocket(); o.lockSoon(); o.onHealthy(); return Rearm.HEALTHY }
+                o.log("WARNING", "Could not re-stage the bootstrap: ${fresh.message}")
+                o.onError("Could not restart the root listener: ${fresh.message}")
+                healthy = false
+            }
+            if (!o.lock()) {
+                o.log("WARNING", "Samba config is not locked, will retry")
+                o.onError("Samba config is not locked")
+            } else if (healthy) o.onHealthy()
+            return Rearm.HEALTHY
         }
         val staged = o.stage()
         if (!staged.ok) {
             o.log("WARNING", "Re-arm stopped, no connection started: ${staged.message}")
-            return
+            o.onError("Re-arm could not stage the bootstrap: ${staged.message}")
+            return Rearm.BLOCKED
         }
         o.connect()
         o.lockSoon()
+        return Rearm.WAITING
+    }
+
+    class RearmPacer(private val slowS: Long = 30, private val fastS: Long = 5, private val maxFast: Int = 6) {
+        private var fast = 0
+
+        fun next(r: Rearm, log: (String) -> Unit): Long {
+            when (r) {
+                Rearm.WAITING -> {
+                    if (fast >= maxFast) {
+                        if (fast == maxFast) { fast++; log("Root still not active after $maxFast quick retries, re-arm back to every $slowS s") }
+                        return slowS
+                    }
+                    if (fast == 0) log("Root not active yet, re-arm retries every $fastS s")
+                    fast++
+                    return fastS
+                }
+                Rearm.HEALTHY -> {
+                    if (fast > 0) log("Root active again, re-arm back to every $slowS s")
+                    fast = 0
+                }
+                Rearm.IDLE -> fast = 0
+                Rearm.BLOCKED -> {}
+            }
+            return slowS
+        }
     }
 
     // Lock the config once the socket is up. A disable always wins.
+    fun rootCheck(success: Boolean, out: String): String? {
+        val last = out.lineSequence().map { it.trim() }.lastOrNull { it.isNotEmpty() }
+        if (success && last == "0") return null
+        return "Root shell check failed: uid ${last ?: "unknown"}, expected 0"
+    }
+
     fun followLock(o: Ops, waitMs: Long = LOCK_FOLLOW_MS, pollMs: Long = LOCK_POLL_MS): Boolean {
         val deadline = System.currentTimeMillis() + waitMs
         while (true) {

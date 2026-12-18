@@ -1,0 +1,145 @@
+/* glass surfaces - step A: tokens, backdrop, cards. Lives inside <style id="glass"> so "Use classic look" switches it off too. */
+html body{--g-bg:linear-gradient(180deg,rgba(255,255,255,.085),rgba(255,255,255,.035));--g-bd:rgba(255,255,255,.12);--g-top:rgba(255,255,255,.28);--g-blur:blur(14px) saturate(1.35);--g-shadow:0 8px 24px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.06);--mut:#a3b6d2}
+/* backdrop: color behind the glass so the blur has something to show */
+html:not(#_){background:#0a1226!important}
+html body:not(#_){background:transparent!important}
+html body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(60% 45% at 8% 4%,rgba(22,140,255,.34),transparent 70%),radial-gradient(55% 45% at 95% 55%,rgba(30,214,170,.20),transparent 70%),radial-gradient(60% 50% at 40% 100%,rgba(140,100,255,.22),transparent 70%)}
+/* cards: one blur layer per card, never nested */
+html body :is(.card:not(.pop):not(#home),.liv-hero,.liv-box,.liv-cc,.liv-spark,#home .actions-buttons,.liv-tiles:not(.liv-cards),#dash_radio,#dash_cell,#guardCard):not(#_):not(#__){background:var(--g-bg)!important;-webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur);border:1px solid var(--g-bd)!important;border-top-color:var(--g-top)!important;box-shadow:var(--g-shadow)!important}
+/* a box inside a card must not blur again */
+html body :is(.card,.liv-tiles,#dash_radio,#dash_cell,#guardCard) :is(.liv-box,.liv-cc,.liv-spark):not(#_):not(#__){-webkit-backdrop-filter:none;backdrop-filter:none}
+/* no blur support: solid look */
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){html body{--g-bg:#101a2b}}
+/* ===== step B: chips/buttons + joined tile strips (no blur on chips or cells) ===== */
+html body{--g-bg-hi:rgba(255,255,255,.11);--g-div:rgba(255,255,255,.08);--g-on:rgba(22,140,255,.28);--g-chip-top:rgba(255,255,255,.2)}
+/* chip/button base: glass fill, thin border, soft top edge. Variants (danger, reboot, band states, switches, section heads) are left out and styled below. */
+html body :is(#home,header,.liv,#dash_radio,#dash_cell,#guardCard) :is(button,.mt-pick):not(.g-sw):not(.liv-sw):not(.hd-reboot):not(.danger):not(.lc-go):not(.mm-head):not(.dr-b):not(.mt-tip-btn):not([role=switch]):not(#_):not(#__){background:var(--g-bg)!important;border:1px solid var(--g-bd)!important;border-top-color:var(--g-chip-top)!important;box-shadow:none!important;color:var(--fg)}
+/* band chips: same pill, tight wrap; on = green tint, add = amber, rm = red dashed (colors kept) */
+html body #dash_radio .dr-b:not(.on):not(.add):not(.rm):not(#_):not(#__){background:var(--g-bg)!important;border:1px solid var(--g-bd)!important;border-top-color:var(--g-chip-top)!important;box-shadow:none!important}
+html body #dash_radio .dr-b.rm:not(#_):not(#__){background:rgba(255,100,124,.12)!important;border-color:rgba(255,100,124,.35)!important;color:#ffb3bf!important}
+html body #dash_radio .dr-c:not(#_){gap:4px!important}
+/* picker inside the refresh label stays flat (the label is the chip) */
+html body .liv-opts label .mt-pick:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______){background:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;margin-left:0!important;min-height:0!important;height:20px!important;padding:0 4px 0 2px!important}
+/* danger and reboot: red glass tint */
+html body :is(button.danger,button[class*=danger],.hd-reboot):not(#_):not(#__){background:rgba(255,100,124,.10)!important;border:1px solid rgba(255,100,124,.35)!important;color:#ffb3bf!important;box-shadow:none!important}
+html body .hd-reboot:not(#_):not(#__){color:#ff7a8c!important}
+/* hover + press */
+@media(hover:hover){html body :is(#home,header,.liv,#dash_radio,#dash_cell,#guardCard) :is(button,.mt-pick):not(.g-sw):not(.liv-sw):not(.hd-reboot):not(.danger):not(.mm-head):not(.dr-b):not(.mt-tip-btn):not([role=switch]):not(:disabled):hover:not(#_):not(#__){background:var(--g-bg-hi)!important;border-color:rgba(255,255,255,.2)!important}
+html body :is(button.danger,button[class*=danger],.hd-reboot):not(:disabled):hover:not(#_):not(#__){background:rgba(255,100,124,.18)!important;border-color:rgba(255,100,124,.5)!important}}
+html body :is(#home,header,.liv,#dash_radio,#dash_cell,#guardCard) :is(button,.mt-pick):not(.g-sw):not(.liv-sw):not(.mm-head):not(.mt-tip-btn):not([role=switch]):not(:disabled):active:not(#_):not(#__){transform:scale(.97)}
+/* selected chip: blue tint + inset accent ring. Repeated :not(#_) so it outranks the #1d395c rules (.liv-chip, .btnrow, .sp-sg, .pm-seg, .sx-segb, .at-seg, #usbtools, network tabs). */
+html body :is(.liv-chip[aria-pressed=true],.btnrow>button.on,.sp-sg>button.on,.pm-seg>button.on,.sx-segb.on,#matchi_at_modal .at-seg button[aria-pressed=true],#usbtools .actions-buttons button.on,#matchi_net_modal button[role=tab].on:not(.mt-tip-btn):not([role=switch])):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){background:var(--g-on)!important;border-color:var(--acc)!important;box-shadow:inset 0 0 0 1px var(--acc)!important;color:var(--fg)!important}
+/* joined tile strips: blur lives on the container only; cells are transparent with thin dividers */
+html body #home .liv-tiles:not(.liv-cards)>:is(.liv-tile,.g-c):not(#_):not(#__){background:transparent!important;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none!important;border-right-color:var(--g-div)!important;border-bottom-color:var(--g-div)!important}
+html body #home .liv-tiles:not(.liv-cards) .liv-tile:not(#_):not(#__){background:transparent!important}
+html body #home .liv-tiles:not(.liv-cards):not(#_) .liv-tl{color:var(--mut)}
+/* disabled chips stay readable */
+html body :is(#home,header,.liv,#dash_radio,#dash_cell,#guardCard) button:disabled:not(#_):not(#__){opacity:.5}
+/* ===== step C: modals / popups / windows ===== */
+html body{--g-pop:rgba(14,24,44,.55);--g-pop-bar:rgba(14,24,44,.78);--g-dim:rgba(2,7,16,.55);--g-blur-pop:blur(22px) saturate(1.35);--g-blur-dim:blur(8px) saturate(1.2)}
+/* the dim layers blur the page behind the popup (this is the visible background blur). The panel keeps its own blur too. */
+html body :is(#popbg.show,.modal-bg,.mt-bg,.mt-layer):not(#_):not(#__):not(#___):not(#____):not(#_____){background:var(--g-dim)!important;-webkit-backdrop-filter:var(--g-blur-dim)!important;backdrop-filter:var(--g-blur-dim)!important}
+html body .mt-bg.mt-near:not(#_):not(#__):not(#___):not(#____):not(#_____){background:rgba(2,7,16,.2)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+/* panels: Plugins, Terminal, Network, SMS, AT & Radio, Samba, AdGuard, install dialog, pickers, plugin windows */
+html body :is(.card.pop.open,.modal,.mt-sheet,.mt-layer>div):not(#_):not(#__):not(#___):not(#____):not(#_____){background:var(--g-pop)!important;-webkit-backdrop-filter:var(--g-blur-pop);backdrop-filter:var(--g-blur-pop);border:1px solid var(--g-bd)!important;border-top-color:var(--g-top)!important;box-shadow:var(--g-shadow)!important}
+html body .mt-bg.mt-near:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______){background:rgba(2,7,16,.2)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html body .mt-bg.mt-near .mt-sheet:not(#_):not(#__):not(#___):not(#____):not(#_____):not(#______){background:rgba(14,24,44,.97)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+/* sticky titles and footers: translucent bar (not fully transparent, or scrolling text would run under the buttons); no blur of their own */
+html body :is(.popfoot,.modal .mfoot,.modal .st-foot,.modal .mt-foot,.mt-foot,.modal #st_pager,#logbasket.card.pop.open>.row:first-child,#pluginmgr.card.pop.open>.pm-head:first-child,.card.pop.open>.mut:first-child):not(#_):not(#__):not(#___):not(#____):not(#_____){background:var(--g-pop-bar)!important;-webkit-backdrop-filter:none;backdrop-filter:none;border-top:0!important;box-shadow:none!important}
+/* popup footer buttons: glass, same as chips */
+html body :is(.popx,.card.pop .popfoot button,.modal .mfoot button,.modal .st-foot button):not(.danger):not(#_):not(#__):not(#___){background:rgba(255,255,255,.08)!important;border:1px solid var(--g-bd)!important;border-top-color:var(--g-chip-top)!important}
+/* no blur support: solid panels, darker dim */
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){html body{--g-pop:#101a2b;--g-pop-bar:#101a2b;--g-dim:rgba(2,7,16,.72)}}
+/* ===== step D: header + toasts ===== */
+html body{--g-head:rgba(10,18,38,.45);--g-toast:rgba(14,24,44,.62)}
+/* header: one blur layer (it sticks over scrolling cards, so the blur is what keeps the chips readable) */
+html body header:not(#_):not(#__):not(#___){background:var(--g-head)!important;-webkit-backdrop-filter:blur(18px) saturate(1.35);backdrop-filter:blur(18px) saturate(1.35);border-bottom:1px solid var(--g-bd)!important;box-shadow:0 6px 20px rgba(0,0,0,.18)!important}
+/* toasts: color stays on the border (--tc per kind), body becomes glass with a faint tint of that color */
+html body .toast:not(#_):not(#__){background:linear-gradient(rgba(var(--tc),.12),rgba(var(--tc),.12)),var(--g-toast)!important;-webkit-backdrop-filter:blur(14px) saturate(1.35);backdrop-filter:blur(14px) saturate(1.35);border:1px solid rgba(var(--tc),.5)!important;border-top-color:rgba(var(--tc),.75)!important;box-shadow:0 6px 18px rgba(0,0,0,.3)!important}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){html body{--g-head:rgba(10,18,38,.94);--g-toast:#101b2e}}
+/* ===== step E: glass off = solid colors, same compact layout, no blur anywhere ===== */
+html[data-glass=off] body{--g-bg:#111b2e;--g-bg-hi:#1a2740;--g-pop:#101a2b;--g-pop-bar:#101a2b;--g-dim:rgba(2,7,16,.72);--g-head:rgba(10,18,38,.96);--g-toast:#101b2e;--g-shadow:none}
+html[data-glass=off] body::before{display:none}
+html[data-glass=off] *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+/* ===== step F: contrast. Darker glass under the white sheen, lighter muted and status text ===== */
+html[data-glass=on] body{--g-bg:linear-gradient(180deg,rgba(255,255,255,.085),rgba(255,255,255,.045)),linear-gradient(rgba(10,18,38,.4),rgba(10,18,38,.4))}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){html[data-glass=on] body{--g-bg:#101a2b}}
+html body{--mut:#b4c4dd;--acc2:#8ac8ff;--good:#4ceba9;--danger:#ff9daa}
+html body::before{background:radial-gradient(60% 45% at 8% 4%,rgba(22,140,255,.26),transparent 70%),radial-gradient(55% 45% at 95% 55%,rgba(30,214,170,.16),transparent 70%),radial-gradient(60% 50% at 40% 100%,rgba(140,100,255,.2),transparent 70%)}
+html body :is(button.danger,button[class*=danger],.hd-reboot,.hd-reboot.hd-reboot):not(#_):not(#__):not(#___){color:#ffb3bf!important}
+/* hardcoded greys in the CPU panel and Reaper popup */
+html body :is(.lcpu-core span,.lcpu-note,.lcpu-h):not(#_){color:var(--mut)}
+html body #reaperpop :is(.rp-p,.rp-ic,.rp-sd,.rp-lbl,.rp-gi,.rp-gd,.rp-g ul,.rp-more){color:var(--mut)}
+
+/* popup password fields: gap between stacked inputs */
+html body .card.pop.open input[type=password]:not(#_):not(#__){display:block;margin:0 0 5px!important}
+
+/* F3: dashboard buttons use the popup button look (rounded 8px, semibold, same glass fill) */
+html body :is(#home,header,.liv,#dash_radio,#dash_cell,#guardCard) :is(button,.mt-pick):not(.g-sw):not(.liv-sw):not(.hd-reboot):not(.danger):not(.lc-go):not(.mm-head):not(.mt-tip-btn):not([role=switch]):not(.dr-b):not(.liv-sw):not(.mt-pick):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){border-radius:8px!important;font-weight:600!important;background:rgba(255,255,255,.08)!important;border:1px solid var(--g-bd)!important;border-top-color:var(--g-chip-top)!important}
+html body #home .actions-buttons>button:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){min-height:28px!important;padding:3px 10px!important;font-size:11.5px!important}
+html body #dash_radio .dr-b:not(.on):not(.add):not(.rm):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){border-radius:8px!important}
+html body :is(header,.liv) .mt-pick:not(.liv-opts .mt-pick):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){border-radius:8px!important;font-weight:600!important}
+
+/* F4: every button and picker everywhere (all windows, plugins, terminal, SMS, etc.) gets the 8px rounded semibold look; colors of primary/selected/danger buttons stay */
+html body :is(button,.mt-pick,.popx):not(.g-sw):not(.liv-sw):not([role=switch]):not(.mt-tip-btn):not(.mm-head):not(.dr-b):not(.mt-opt):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){border-radius:8px!important;font-weight:600!important}
+html body :is(button,.mt-pick,.popx):not(.on):not(.danger):not(.hd-reboot):not([aria-pressed=true]):not([aria-selected=true]):not(.primary):not(.pri):not(.btn-primary):not(.acc):not(:disabled):not(.g-sw):not(.liv-sw):not([role=switch]):not(.mt-tip-btn):not(.mm-head):not(.dr-b):not(.mt-opt):not([class*=danger]):not([class*=primary]):not([class*=send]):not([class*=new]):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){background-color:rgba(255,255,255,.08);border:1px solid var(--g-bd);border-top-color:var(--g-chip-top)}
+
+/* F5: popup buttons have the same size as dashboard buttons (28px, 11.5px, 3px 10px); footers wrap with an 8px gap */
+html body :is(.card.pop.open,.modal,.mt-sheet,.mt-layer>div) button:not(.g-sw):not(.liv-sw):not([role=switch]):not(.mt-tip-btn):not(.mt-opt):not(.mm-head):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){box-sizing:border-box!important;height:auto!important;min-height:28px!important;min-width:0!important;padding:3px 10px!important;font-size:11.5px!important;line-height:1.2!important;border-radius:8px!important;font-weight:600!important;width:auto}
+html body :is(.popfoot,.mfoot,.mt-foot,.st-foot):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){display:flex!important;flex-wrap:wrap!important;align-items:center!important;justify-content:flex-end!important;gap:8px!important}
+html body :is(.popfoot,.mfoot,.mt-foot,.st-foot) button:not(.g-sw):not(.liv-sw):not([role=switch]):not(.mt-tip-btn):not(.mt-opt):not(.mm-head):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){flex:0 0 auto!important;width:auto!important;margin-top:0!important;margin-bottom:0!important}
+/* primary confirm button of createModal windows (Stop selected, Apply...) keeps the accent look */
+html body .modal button[id$=_confirm]:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){background:var(--acc)!important;color:#04101f!important;border:0!important}
+html body .modal button[id$=_confirm]:disabled:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){opacity:.45!important}
+html body #plugin_refresh:not(#_):not(#__):not(#___){display:inline-flex!important;align-items:center;justify-content:center;padding:0!important}
+html body header #glassbtn{order:9;flex:0 0 auto;margin:0!important;font-size:11px!important;white-space:nowrap}
+html body header :is(#cmdBtn,#reaperBtn,#logoutbtn,#rebootbtn,#glassbtn,.mt-pick.hd-reboot):not(#_):not(#__){padding:3px!important}
+html body #matchi_sms_modal button.sx-row:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){width:100%!important;max-width:100%!important;flex:0 0 auto!important;box-sizing:border-box!important;justify-content:flex-start!important;text-align:left!important;overflow:hidden}
+#matchi_sms_modal .sx-list.inbox{overflow-x:hidden}
+#matchi_sms_modal .sx-rb{flex:1 1 0;min-width:0;overflow:hidden}
+#matchi_sms_modal .sx-rt time{white-space:nowrap}
+html body #matchi_screen_modal button.sk:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){height:22px!important;min-height:22px!important;padding:0!important;justify-content:center!important;text-align:center!important;font-size:10.5px!important}
+html body #matchi_screen_modal :is(.mt-pick,#matchi_scr_q,#matchi_scr_kbtn,#matchi_scr_toggle):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){box-sizing:border-box!important;height:22px!important;min-height:22px!important;padding-top:0!important;padding-bottom:0!important;font-size:11px!important}
+html body :is(.card.pop.open,.modal,.mt-sheet,.mt-layer>div) :is(button,.mt-pick):not(.g-sw):not(.liv-sw):not([role=switch]):not(.mt-tip-btn):not(.mt-opt):not(.mm-head):not(.sx-row):not(.sx-del):not(.sk):not(.pm-add):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){box-sizing:border-box!important;height:auto!important;min-height:22px!important;padding:2px 9px!important;font-size:11px!important;line-height:1.2!important}
+html body :is(#home,#dash_radio,#dash_cell,#guardCard) button.mt-tip-btn:not(#_):not(#_):not(#_){height:16px!important;min-height:16px!important;padding:0 2px!important;border:0!important;background:none!important;box-shadow:none!important}
+html body :is(.card.pop.open,.modal,.mt-sheet,.mt-layer>div,.popfoot,.mfoot,.st-foot,.mt-foot,#st_pager,#logbasket.card.pop.open>.row:first-child,#pluginmgr.card.pop.open>.pm-head:first-child,.card.pop.open>.mut:first-child):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){background:#101a2b!important}
+html body :is(.popfoot,.mfoot,.st-foot,.mt-foot,#st_pager):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){border-top-color:transparent!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html body #home .liv-cq:not(#_):not(#__){flex:0 1 auto!important;width:auto!important;max-width:236px!important}
+html body #home .liv-cq .liv-cf:not(#_):not(#__){grid-template-columns:repeat(4,40px)!important;gap:3px 8px!important;justify-content:start!important}
+html body main:not(#_):not(#__){padding-bottom:calc(64px + env(safe-area-inset-bottom,0px))!important}
+html body .sx-del:not(#_):not(#__):not(#___):not(#____){position:relative;box-sizing:border-box!important;width:auto!important;height:auto!important;min-height:0!important;min-width:0!important;margin:0!important;padding:0 2px!important;border:0!important;border-radius:4px!important;background:none!important;box-shadow:none!important;font-size:10.5px!important;font-weight:400!important;line-height:1.2!important;color:var(--mut)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html body .sx-del:not(#_):not(#__):not(#___):not(#____)::after{content:"";position:absolute;inset:-8px -6px}
+html body .sx-del:not(#_):not(#__):not(#___):not(#____):hover{color:var(--danger)!important}
+html body .sx-mt:not(#_):not(#__){align-items:center;gap:8px;min-height:0}
+html body .liv-opts:not(#_):not(#__){flex-wrap:wrap!important;overflow:visible!important;row-gap:4px!important}
+html body .mt-near .mt-sheet:not(#_):not(#__):not(#___){width:max-content!important;min-width:96px!important;max-width:min(220px,calc(100vw - 16px))!important}
+html body .mt-near .mt-body:not(#_):not(#__){display:flex!important;flex-direction:column!important;gap:3px!important;padding:4px!important}
+html body .mt-near .mt-opt:not(#_):not(#__){box-sizing:border-box!important;min-height:26px!important;height:auto!important;margin:0!important;padding:3px 10px!important;gap:8px!important;font-size:12px!important;line-height:1.25!important;font-weight:400!important;border:1px solid rgba(255,255,255,.07)!important;border-radius:7px!important;background:rgba(255,255,255,.03)!important}
+html body .mt-near .mt-opt.on:not(#_):not(#__){background:rgba(93,176,255,.16)!important;border-color:rgba(93,176,255,.4)!important}
+html body .mt-near .mt-opt:not(.off):hover:not(#_):not(#__){background:rgba(255,255,255,.07)!important}
+html body .card.pop.open:not(#_):not(#__):not(#___){inset:0!important;margin:auto!important;transform:none!important;height:fit-content!important}
+html body:has(#home[style*="none"]) header:not(#_)::after{display:none!important}
+html body:has(#home[style*="none"]) header #glassbtn:not(#_):not(#__){display:none!important}
+html body .liv-hero:not(#_){display:grid!important;grid-template-columns:1fr auto 1fr!important;gap:0!important;padding:0!important;overflow:hidden}
+html body .liv-hero>*:not(#_){min-width:0;padding:6px 10px}
+html body .liv-hero>.liv-sig:not(#_){border-right:1px solid var(--g-div)}
+html body .liv-hero>.liv-bat:not(#_){border-left:1px solid var(--g-div);justify-content:flex-end;text-align:right}
+html body .liv-hero>div:nth-child(2):not(#_){display:flex;align-items:center;justify-content:center;gap:8px;padding:6px 14px}
+html body .liv-hero .liv-opb:not(#_){margin-top:0!important;flex-wrap:nowrap}
+html body .liv-hero .liv-op:not(#_){white-space:nowrap}
+@media(max-width:480px){html body .liv-hero>*:not(#_){padding:5px 7px}html body .liv-hero>div:nth-child(2):not(#_){padding:5px 8px;gap:5px}html body .liv-sig:not(#_),html body .liv-bat:not(#_){gap:5px!important}}
+html body #matchi_sms_modal .sx-list.inbox:not(#_){display:flex;flex-direction:column;gap:3px}
+html body .mt-body:not(#_){display:flex;flex-direction:column;gap:3px}
+html body .pm-list:not(#_){gap:3px}
+html body #liv_cpu_modal .lcpu-pop:not(#_){display:flex;flex-direction:column;gap:3px}
+html body #liv_cpu_modal .lcpu-dd:not(#_){width:max-content;min-width:84px}
+html body #liv_cpu_modal .modal .lcpu-dd-b:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){height:22px!important;min-height:22px!important;padding:0 7px!important;font-size:11px!important;border-radius:7px!important;gap:5px!important}
+html body #liv_cpu_modal .lcpu-pop:not(#_){padding:3px;border-radius:9px;min-width:0}
+html body #liv_cpu_modal .lcpu-pop .lcpu-opt:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){height:20px!important;min-height:20px!important;padding:0 8px!important;font-size:11px!important;border-radius:6px!important;gap:6px!important}
+html body #liv_cpu_modal .lcpu-pop .lcpu-opt svg:not(#_){width:10px;height:10px}
+/* one size for every action button: same as the Plugin guard buttons */
+html body :is(#home,#dash_radio,#dash_cell,#guardCard,#mtTerms,.liv-opts) :is(button,select,.mt-pick):not(.dr-b):not(.mt-tip-btn):not(.g-sw):not(.liv-sw):not([role=switch]):not(.mm-head):not(.matchi-menu-box>button):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){box-sizing:border-box!important;min-height:22px!important;height:22px!important;padding:0 8px!important;font-size:11px!important;line-height:1!important}
+html body #home .matchi-menu-box>button:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){min-height:22px!important;height:auto!important;padding-top:2px!important;padding-bottom:2px!important;font-size:11px!important}
+html body :is(#home,#dash_radio,#dash_cell,#guardCard,#mtTerms,.liv-opts) :is(button,.mt-pick):not(.dr-b):not(.mt-tip-btn):not(.g-sw):not(.liv-sw):not([role=switch]):not(.mm-head):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){position:relative}
+html body :is(#home,#dash_radio,#dash_cell,#guardCard,#mtTerms,.liv-opts) :is(button,.mt-pick):not(.dr-b):not(.mt-tip-btn):not(.g-sw):not(.liv-sw):not([role=switch]):not(.mm-head):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_)::after{content:"";position:absolute;inset:-5px -2px}
+html body #pluginmgr .pm-acts button:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_){padding:0!important;display:grid!important;place-items:center!important}
