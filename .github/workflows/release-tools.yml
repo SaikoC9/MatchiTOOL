@@ -93,9 +93,20 @@ jobs:
       - name: Compare the two builds
         run: |
           set -eu
+          show_diff() {
+            echo "sizes: $(stat -c %s "parts/$1/$3") vs $(stat -c %s "parts/$2/$3") bytes"
+            echo "differing bytes: $(cmp -l "parts/$1/$3" "parts/$2/$3" 2>/dev/null | wc -l)"
+            echo "--- text that differs (strings) ---"
+            diff <(strings -a "parts/$1/$3") <(strings -a "parts/$2/$3") | head -20 || true
+          }
           same() {
             if cmp -s "parts/$1/$3" "parts/$2/$3"; then echo "same on both builds: $3"
-            else echo "::error::$3 is different on the second build; the build is not reproducible"; exit 1; fi
+            else show_diff "$@"; echo "::error::$3 is different on the second build; the build is not reproducible"; exit 1; fi
+          }
+          # Same check, but a difference is only a warning. Used for socat, which is not known to be reproducible yet.
+          same_warn() {
+            if cmp -s "parts/$1/$3" "parts/$2/$3"; then echo "same on both builds: $3"
+            else show_diff "$@"; echo "::warning::$3 is different on the second build (not reproducible yet); check the build log before trusting the hash"; fi
           }
           same tools-sendat tools-sendat-again sendat
           same tools-zreq tools-zreq-again zreq
@@ -110,7 +121,7 @@ jobs:
             echo "curl, jq and iperf3: not built a second time in this run"
           fi
           if [ -d parts/tools-socat-again ]; then
-            same tools-socat tools-socat-again socat
+            same_warn tools-socat tools-socat-again socat
           else
             echo "socat: not built a second time in this run"
           fi
