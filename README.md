@@ -63,7 +63,6 @@ Details: [`docs/BUILD.md`](docs/BUILD.md).
 - [Plugins](docs/PLUGINS.md): add or remove your own tools
 - [Uninstall wipe](docs/UNINSTALL_WIPE.md): what is cleaned up when you uninstall
 - [Security](SECURITY.md): what is protected, and what is not
-- [Changelog](CHANGELOG.md): what is new or fixed
 - [Smbd root](docs/SMBD_ROOT.md): a backup root channel, turned on with **Advanced**. Read the warning first
 
 ## License
