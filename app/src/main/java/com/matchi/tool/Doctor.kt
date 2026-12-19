@@ -11,7 +11,8 @@ object Doctor {
 
     const val USER_SKIP = "root,at"
 
-    private val ORDER = listOf("root", "selinux", "memory", "storage", "ca", "tls", "router", "at", "binaries")
+    private val ORDER = listOf("root", "selinux", "memory", "storage", "ca", "tls", "router", "at", "binaries",
+        "platform", "cpu", "gpu", "thermal", "debugfs", "regulator", "modem")
 
     fun rank(id: String): Int = ORDER.indexOf(id).let { if (it < 0) ORDER.size else it }
 

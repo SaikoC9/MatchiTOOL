@@ -24,7 +24,8 @@ const (
 
 const defaultRouterPorts = "8080,80,9090,9999"
 
-var checkIDs = []string{"root", "selinux", "memory", "storage", "ca", "tls", "router", "at", "binaries"}
+var checkIDs = []string{"root", "selinux", "memory", "storage", "ca", "tls", "router", "at", "binaries",
+	"platform", "cpu", "gpu", "thermal", "debugfs", "regulator", "modem"}
 
 type Check struct {
 	ID     string                 `json:"id"`
@@ -86,6 +87,7 @@ type config struct {
 	skip        map[string]bool
 	uid         int
 	runSendat   func(path string, args []string, timeout time.Duration) (string, int, error)
+	getprop     func(key string) (string, error)
 }
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
@@ -139,7 +141,7 @@ func run(args []string, out, errw io.Writer) int {
 		root: *root, filesDir: *files, hashes: hashes, conf: *conf, sendat: *sendat,
 		router: *routerHost, routerPorts: ports, tlsAddr: *tlsAddr,
 		atTimeout: time.Duration(*atSecs) * time.Second, netTimeout: time.Duration(*netSecs) * time.Second,
-		skip: skipped, uid: os.Geteuid(), runSendat: execSendat,
+		skip: skipped, uid: os.Geteuid(), runSendat: execSendat, getprop: execGetprop,
 	}
 	if cfg.conf == "" {
 		cfg.conf = cfg.root + "/data/local/matchitool/sendat.conf"
@@ -202,6 +204,8 @@ func collect(cfg config, now time.Time) Report {
 	steps := map[string]func() Check{
 		"root": d.checkRoot, "selinux": d.checkSELinux, "memory": d.checkMemory, "storage": d.checkStorage,
 		"ca": d.checkCA, "tls": d.checkTLS, "router": d.checkRouter, "at": d.checkAT, "binaries": d.checkBinaries,
+		"platform": d.checkPlatform, "cpu": d.checkCPU, "gpu": d.checkGPU, "thermal": d.checkThermal,
+		"debugfs": d.checkDebugfs, "regulator": d.checkRegulator, "modem": d.checkModem,
 	}
 	rep := Report{
 		Tool: version, Arch: runtime.GOARCH, Generated: now.Unix(),

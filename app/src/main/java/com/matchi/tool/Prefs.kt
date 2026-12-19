@@ -77,8 +77,6 @@ object Prefs {
     fun setSambaOn(c: Context, v: Boolean) { sp(c).edit().putBoolean("samba_on", v).apply() }
     fun sambaRo(c: Context): Boolean = sp(c).getBoolean("samba_ro", true)
     fun setSambaRo(c: Context, v: Boolean) { sp(c).edit().putBoolean("samba_ro", v).apply() }
-    fun pluginPwOff(c: Context): Boolean = sp(c).getBoolean("plugin_pw_off", false)
-    fun setPluginPwOff(c: Context, v: Boolean) { sp(c).edit().putBoolean("plugin_pw_off", v).apply() }
     fun hookOn(c: Context): Boolean = sp(c).getBoolean("hook_on", false)
     fun setHookOn(c: Context, v: Boolean) { sp(c).edit().putBoolean("hook_on", v).apply() }
     fun sambaBootstrapWanted(c: Context): Boolean = sp(c).getBoolean("samba_bootstrap_wanted", false)

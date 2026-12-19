@@ -1,6 +1,6 @@
 # matchi-doctor
 
-One read-only command that collects what "Full diagnose" needs and prints JSON. It starts no shell and changes nothing: no file written, no setting touched. The only thing sent to the modem is a plain `AT` via `sendat`.
+One read-only command that collects what "Full diagnose" needs and prints JSON. It starts no shell and changes nothing: no file written, no setting touched. The only programs it runs are `sendat` (a plain `AT` to the modem) and `/system/bin/getprop` with a fixed key.
 
     matchi-doctor                                   # root, SELinux, memory, /data, CA store, router, modem
     matchi-doctor -pretty                           # indented
@@ -31,6 +31,15 @@ Each check has `id`, `title`, `status` (`ok`, `warn`, `fail`, `skip`), `detail` 
 | `router` | HTTP `GET /` on the router, ports in order; any HTTP answer counts (also 401, 404) | | nothing answers, or a port open without HTTP |
 | `at` | `sendat -d <pinned port> -c AT` (or `-n 0` if none pinned) | no `sendat`, no OK, timeout, pinned port missing | pinned port held by another process: not touched |
 | `binaries` | SHA-256 of each `-hash` file in `-files`; all-zero files are named | missing, zero-filled or different hash | |
+| `platform` | `getprop ro.board.platform`, `ro.hardware`, model, Android, kernel | | board is not `ums9620` |
+| `cpu` | `/sys/devices/system/cpu/cpu*/cpufreq`: governor, current and max kHz, grouped by max | | cpufreq present but unreadable |
+| `gpu` | `/sys/class/devfreq/*gpu*`: `cur_freq`, `governor` | | node present but unreadable |
+| `thermal` | `/sys/class/thermal/thermal_zone*`: `type`, `temp` (milli C); a zone whose `temp` fails is listed as unreadable | | zones present but none readable |
+| `debugfs` | `/proc/mounts`: is debugfs mounted (tracefs noted) | | cannot read `/proc/mounts` |
+| `regulator` | `/sys/class/regulator/*`: count, `name`/`state`/`microvolts` where readable; whether `regulator_summary` exists | | |
+| `modem` | `/dev/stty_nr*` and `/dev/ttyGS*` counts; baseband, network type, SIM state, operator from `getprop` | | |
+
+The hardware checks never fail. An interface the kernel does not have is `skip`, with the path in the detail, and no value is made up. On the F50 (tested 2026-12-19) debugfs is not mounted, so `debugfs` and the regulator summary are `skip`; two thermal zones (`osctsen`, `outtsen`) cannot be read.
 
 Odd but on purpose:
 

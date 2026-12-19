@@ -1325,7 +1325,7 @@ btn.onclick=function(){v=v!=='classic'&&on()?'off':'glass';try{localStorage.setI
       <input id="plugfile" type="file" accept=".js" multiple>
     </label>
     <div class="pm-backup"><button type="button" id="plugin_export">Export all</button><button type="button" id="plugin_import">Import backup</button><input id="plugin_backup_file" type="file" accept=".json,application/json" style="display:none"></div>
-    <div class="pm-backup"><button type="button" id="plugin_net">Network rules…</button> <button type="button" id="root_http">Root over HTTP…</button> <button type="button" id="plugin_pwskip">Plugin password: …</button></div>
+    <div class="pm-backup"><button type="button" id="plugin_net">Network rules…</button> <button type="button" id="root_http">Root over HTTP…</button></div>
     <div class="pm-warn"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4"/><path d="M12 17.5v.01"/></svg><span>Plugins run commands as root. Install only trusted code.</span></div>
     <div class="popfoot"><button type="button" class="popx" onclick="closePop()">Close</button></div>
   </div>
@@ -9816,19 +9816,6 @@ b.addEventListener('click',async()=>{
     const pw=await askText({title:'Confirm',message:'Enter your sign-in password to confirm',password:true,okText:'Confirm'});if(pw===null||pw==='')return;
     await api('/api/security/http',{method:'POST',body:JSON.stringify({allow:want,password:pw})});
     createToast(want?'Root over HTTP is ON':'Root over HTTP is OFF',want?'orange':undefined);
-  }catch(e){createToast(e.message,'red')}
-});})();
-(function(){const b=document.getElementById('plugin_pwskip');if(!b)return;
-const show=o=>{b.textContent='Plugin password: '+(o?'OFF':'ON')};
-api('/api/plugins/pwskip').then(r=>show(r.off)).catch(()=>{});
-b.addEventListener('click',async()=>{
-  try{
-    const cur=await api('/api/plugins/pwskip');
-    const off=!cur.off;
-    if(!(await askDialog({title:'Plugin password',message:off?'Turn the plugin password OFF?\n\nInstall, update and delete will not ask for it. Anyone signed in can then add root code. Turn it back on when you finish testing.':'Turn the plugin password back ON?',okText:off?'Turn off':'Turn on',danger:off})))return;
-    const pw=await askText({title:'Confirm',message:'Enter your sign-in password to confirm',password:true,okText:'Confirm'});if(pw===null||pw==='')return;
-    const r=await api('/api/plugins/pwskip',{method:'POST',body:JSON.stringify({off:off,password:pw})});
-    show(r.off);createToast(r.off?'Plugin password is OFF':'Plugin password is ON',r.off?'orange':undefined);
   }catch(e){createToast(e.message,'red')}
 });})();
 async function refreshPluginList(){
