@@ -88,6 +88,8 @@ The Delete dialog offers **Delete and stop** (root gate and password). In order,
 
 All within one 60 s limit. **Delete without stopping** keeps the old behaviour.
 
+The **Plugin password** button (Plugins page) turns the install, update, delete and approve password off or on. Both directions ask the sign-in password. Changing a plugin to trusted always asks.
+
 **Turn off and stop** does the same for the switch without deleting the file. It asks no password, on purpose ([`SECURITY.md`](../SECURITY.md)).
 
 Details: [`PLUGIN_STOP.md`](PLUGIN_STOP.md).
