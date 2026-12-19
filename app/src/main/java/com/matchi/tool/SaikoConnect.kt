@@ -24,7 +24,7 @@ object SaikoConnect {
 
     fun trigger(ctx: Context, shareName: String) {
         if (!running.compareAndSet(false, true)) return
-        Thread {
+        Thread({
             val cifs = freshContext()
             try {
                 val url = "smb://127.0.0.1/$shareName/"
@@ -42,6 +42,6 @@ object SaikoConnect {
                 try { cifs.close() } catch (e: Exception) { Quiet.note("SaikoConnect.close", e) }
                 running.set(false)
             }
-        }.start()
+        }, "matchi-saiko-connect").apply { isDaemon = true; start() }
     }
 }

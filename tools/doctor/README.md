@@ -10,7 +10,7 @@ One read-only command that collects what "Full diagnose" needs and prints JSON. 
 
 Flags: `-files` and `-hash name=sha256` (repeat per file; both needed for the binaries check), `-router` (192.168.0.1), `-router-ports` (8080,80,9090,9999), `-tls host:port` (off if empty), `-conf` (`/data/local/matchitool/sendat.conf`), `-sendat` (`<files>/sendat`), `-at-timeout` (4 s), `-net-timeout` (2 s), `-skip` (comma list of `root,selinux,memory,storage,ca,tls,router,at,binaries`), `-pretty`, `-root` (prefix for `/proc`, `/sys`, `/data`, `/apex`, `/system`, `/dev`; tests only), `-version`.
 
-Exit: `0` report written (a failed check is in the report, not the exit code), `2` usage error, `1` report could not be written (reader went away).
+Exit: `0` report written (a failed check is in the report, not the exit code), `2` usage error (including a bad `-router` or `-tls`), `1` report could not be written (reader went away).
 
 ## The report
 

@@ -46,7 +46,8 @@ object SessionFiles {
             text.copyTo(target, overwrite = true)
             text.writeText("")
             true
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Quiet.note("SessionFiles.moveText", e)
             false
         }
     }

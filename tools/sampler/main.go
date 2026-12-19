@@ -1,8 +1,10 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -18,6 +20,8 @@ const (
 	maxZones  = 16
 	maxCore   = 15
 	defaultMx = 7
+	maxRounds = 1_000_000
+	maxSleep  = 3600
 )
 
 var zoneName = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
@@ -168,29 +172,50 @@ func round(root string, r, sysEvery int) string {
 	return tag + "|c:" + cpuRows(root) + "|f:" + coreSpeeds(root, lastCore(root)) + "|z:" + zones(root) + "|s:" + s
 }
 
-func run(out *os.File, root string, rounds, sysEvery int, sleep time.Duration) {
+func loop(out io.Writer, root string, rounds, sysEvery int, sleep time.Duration) error {
 	for r := 0; r < rounds; r++ {
-		if _, err := out.WriteString(round(root, r, sysEvery) + "\n"); err != nil {
-			return
+		if _, err := io.WriteString(out, round(root, r, sysEvery)+"\n"); err != nil {
+			return err
 		}
 		time.Sleep(sleep)
 	}
+	return nil
 }
 
-func main() {
-	rounds := flag.Int("rounds", 3600, "number of lines to print, then exit (the app starts a new reader)")
-	sleep := flag.Int("sleep", 1, "seconds between lines")
-	every := flag.Int("sys-every", 5, "read load, uptime and memory on every Nth line (0 = never)")
-	root := flag.String("root", "", "prefix for /proc and /sys (tests only)")
-	ver := flag.Bool("version", false, "print the version and exit")
-	flag.Parse()
+func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
+
+func run(args []string, out, errw io.Writer) int {
+	fs := flag.NewFlagSet("matchi-sampler", flag.ContinueOnError)
+	fs.SetOutput(errw)
+	rounds := fs.Int("rounds", 3600, "number of lines to print, then exit (the app starts a new reader)")
+	sleep := fs.Int("sleep", 1, "seconds between lines")
+	every := fs.Int("sys-every", 5, "read load, uptime and memory on every Nth line (0 = never)")
+	root := fs.String("root", "", "prefix for /proc and /sys (tests only)")
+	ver := fs.Bool("version", false, "print the version and exit")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
 	if *ver {
-		fmt.Println(version)
-		return
+		fmt.Fprintln(out, version)
+		return 0
+	}
+	if fs.NArg() > 0 {
+		fmt.Fprintln(errw, "matchi-sampler: unexpected argument", fs.Arg(0))
+		return 2
 	}
 	if *rounds < 1 || *sleep < 0 || *every < 0 {
-		fmt.Fprintln(os.Stderr, "matchi-sampler: -rounds must be at least 1, -sleep and -sys-every not negative")
-		os.Exit(1)
+		fmt.Fprintln(errw, "matchi-sampler: -rounds must be at least 1, -sleep and -sys-every not negative")
+		return 2
 	}
-	run(os.Stdout, *root, *rounds, *every, time.Duration(*sleep)*time.Second)
+	if *rounds > maxRounds || *sleep > maxSleep {
+		fmt.Fprintf(errw, "matchi-sampler: -rounds must be at most %d and -sleep at most %d seconds\n", maxRounds, maxSleep)
+		return 2
+	}
+	if err := loop(out, *root, *rounds, *every, time.Duration(*sleep)*time.Second); err != nil {
+		return 1
+	}
+	return 0
 }

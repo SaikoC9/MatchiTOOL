@@ -3,7 +3,7 @@
   const REFRESH_MS = 30000;
   const WARN = 'Visible to the hotspot';
   const SHARE = 'MatchiTOOL';
-  const str = (v, n) => (typeof v === 'string' ? v : '').slice(0, n || 80);
+  const { str } = typeof module !== 'undefined' && module.exports ? require('./data-check.js') : window.MatchiCheck;
 
   function norm(j) {
     const list = Array.isArray(j && j.mounts) ? j.mounts : [];

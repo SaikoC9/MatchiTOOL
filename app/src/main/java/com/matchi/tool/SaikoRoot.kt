@@ -176,6 +176,7 @@ object SaikoRoot {
             if (!exited) return false to (out + "\n[timeout]").trim()
             (proc.exitValue() == 0) to out
         } catch (e: Exception) {
+            if (e is InterruptedException) Thread.currentThread().interrupt()
             p?.destroyForcibly()
             false to (e.message ?: e.javaClass.simpleName)
         }

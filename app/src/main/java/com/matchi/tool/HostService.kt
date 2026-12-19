@@ -260,18 +260,11 @@ class HostService : Service() {
         host = null
         if (h != null) Thread({ stopQuietly(h) }, "host-stop").apply { isDaemon = true }.start()
         try { stopLiveHub() } catch (e: Exception) { Quiet.note("HostService.liveHub", e) }
-        try {
-            val video = Thread { try { ScreenVideoHub.shutdown(applicationContext) } catch (e: Exception) { Quiet.note("HostService.screenVideo", e) } }
-            video.isDaemon = true; video.start(); video.join(3000)
-        } catch (e: Exception) { Quiet.note("HostService.onDestroy", e) }
-        try {
-            val closer = Thread { try { HostControl.closeLanFirewall(applicationContext) } catch (e: Exception) { Quiet.note("HostService.closeFirewall", e) } }
-            closer.isDaemon = true; closer.start(); closer.join(3000)
-        } catch (e: Exception) { Quiet.note("HostService.onDestroy", e) }
-        try {
-            val door = Thread { try { AghDoor.closeAll(applicationContext) } catch (e: Exception) { Quiet.note("HostService.aghDoor", e) } }
-            door.isDaemon = true; door.start(); door.join(3000)
-        } catch (e: Exception) { Quiet.note("HostService.onDestroy", e) }
+        ParallelShutdown.run(3000, listOf<Pair<String, () -> Unit>>(
+            "screenVideo" to { ScreenVideoHub.shutdown(applicationContext); Unit },
+            "closeFirewall" to { HostControl.closeLanFirewall(applicationContext); Unit },
+            "aghDoor" to { AghDoor.closeAll(applicationContext); Unit }
+        )) { site, e -> Quiet.note("HostService.onDestroy.$site", e) }
         RootShell.closeAll()
         initialized.set(false)
         super.onDestroy()

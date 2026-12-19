@@ -52,7 +52,7 @@ object Tls {
                 if (cert.notAfter.time - System.currentTimeMillis() < 30L * 24 * 3600 * 1000) { cert = null; priv = null }
                 else if (!sanCovers(certIps(cert), wanted)) { cert = null; priv = null }
             }
-        } catch (_: Exception) { cert = null; priv = null }
+        } catch (e: Exception) { Quiet.note("Tls.loadCert", e); cert = null; priv = null }
         if (cert == null || priv == null) {
             val kp: KeyPair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048, SecureRandom()) }.generateKeyPair()
             val der = selfSignedCert(kp, (wanted + known).distinct().take(8))
@@ -107,7 +107,7 @@ object Tls {
 
     fun certIps(cert: X509Certificate): Set<String> = try {
         cert.subjectAlternativeNames.orEmpty().filter { it[0] == 7 }.map { it[1].toString() }.toSet()
-    } catch (_: Exception) { emptySet() }
+    } catch (e: Exception) { Quiet.note("Tls.certIps", e); emptySet() }
 
     fun sanCovers(have: Set<String>, wanted: Collection<String>): Boolean = have.isNotEmpty() && have.containsAll(wanted)
 

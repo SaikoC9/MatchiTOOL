@@ -6,7 +6,7 @@ Replaces the UFI-TOOLS `sendat` (UPX-packed Go, no recorded source). Same call:
 
 Extras: `-d /dev/xxx` force a port, `-t 8` reply timeout (s), `-probe` find the AT port, `-probe -all` also try ports other processes hold.
 
-Output: echoed command and blank lines removed, `\n` endings, final `OK`/`ERROR` kept. Exit: 0 OK, 1 ERROR or bad usage, 3 timeout.
+Output: echoed command and blank lines removed, `\n` endings, final `OK`/`ERROR` kept. Exit: 0 OK (also `-h`), 1 ERROR, bad usage or no port, 3 timeout. `-t` is 1 to 120 seconds, `-d` an absolute path, no extra arguments.
 
 ## Put it in the repo
 

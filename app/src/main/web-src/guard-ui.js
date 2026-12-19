@@ -3,8 +3,7 @@
   const REFRESH_MS = 30000, ROWS_MAX = 12, ACTIONS_MAX = 6;
   const STATE = { ok: 'OK', throttled: 'Limited', frozen: 'Frozen', killed: 'Stopped' };
   const WHAT = { throttle: 'Limited', release: 'Released', freeze: 'Frozen', thaw: 'Resumed', kill: 'Stopped', 'kill-helper': 'Ended stuck helper' };
-  const num = (v) => (typeof v === 'number' && isFinite(v) ? v : 0);
-  const str = (v, n) => (typeof v === 'string' ? v : '').slice(0, n || 80);
+  const { num, str } = typeof module !== 'undefined' && module.exports ? require('./data-check.js') : window.MatchiCheck;
 
   function norm(j) {
     const r = j && typeof j.report === 'object' && j.report && j.report.v === 1 ? j.report : null;

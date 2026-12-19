@@ -52,12 +52,19 @@ func dirSize(root string, deadline time.Time, maxEntries int) (kb int64, complet
 	return blocks / 2, complete
 }
 
+const sizeUsage = "usage: matchi-guard size [--timeout S] [--max-entries N] PATH"
+
 func cmdSize(args []string) int {
 	fs := flag.NewFlagSet("size", flag.ContinueOnError)
 	secs := fs.Int("timeout", 8, "seconds before the walk stops")
 	maxN := fs.Int("max-entries", 2000000, "entries before the walk stops")
 	if fs.Parse(args) != nil || fs.NArg() != 1 {
-		fmt.Fprintln(os.Stderr, "usage: matchi-guard size [--timeout S] [--max-entries N] PATH")
+		fmt.Fprintln(os.Stderr, sizeUsage)
+		return 2
+	}
+	if *secs < 1 || *maxN < 1 {
+		fmt.Fprintln(os.Stderr, "matchi-guard: --timeout and --max-entries must be at least 1")
+		fmt.Fprintln(os.Stderr, sizeUsage)
 		return 2
 	}
 	kb, ok := dirSize(fs.Arg(0), time.Now().Add(time.Duration(*secs)*time.Second), *maxN)

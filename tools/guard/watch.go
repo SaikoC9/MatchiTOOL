@@ -512,6 +512,32 @@ func parseProtect(s string) map[string]bool {
 	return m
 }
 
+const watchUsage = "usage: matchi-guard watch [--interval S] [--rounds N] [--report FILE] [--budget NAME=PCT,...] [--default-budget PCT] [--helper-max S] [--action throttle|freeze|kill] [--kill-after S] [--runaway PCT] [--runaway-secs S] [--protect NAME,...] [--no-cgroup]"
+
+func watchArgError(extra int, act string, every, rounds, hmax int, def float64, killAfter int, runPct float64, runSecs int) string {
+	switch {
+	case extra != 0:
+		return "watch takes no arguments, only flags"
+	case act != "throttle" && act != "freeze" && act != "kill":
+		return "--action must be throttle, freeze or kill"
+	case every < 1 || every > 3600:
+		return "--interval must be 1 to 3600 seconds"
+	case rounds < 0:
+		return "--rounds must not be negative"
+	case hmax < 1:
+		return "--helper-max must be at least 1 second"
+	case def <= 0:
+		return "--default-budget must be above 0"
+	case killAfter < 1:
+		return "--kill-after must be at least 1 second"
+	case runPct < 0:
+		return "--runaway must not be negative"
+	case runSecs < 1:
+		return "--runaway-secs must be at least 1 second"
+	}
+	return ""
+}
+
 func cmdWatch(args []string) int {
 	fs := flag.NewFlagSet("watch", flag.ContinueOnError)
 	every := fs.Int("interval", 30, "seconds between rounds")
@@ -526,8 +552,13 @@ func cmdWatch(args []string) int {
 	runPct := fs.Float64("runaway", 0, "kill an untagged program that uses this percent of ONE core (summed per program name) for --runaway-secs, 0 = off")
 	runSecs := fs.Int("runaway-secs", 30, "seconds a program must stay over --runaway before it is killed")
 	protect := fs.String("protect", "", "NAME,... extra program names that --runaway never kills")
-	if fs.Parse(args) != nil || fs.NArg() != 0 || (*act != "throttle" && *act != "freeze" && *act != "kill") || *every < 1 || *def <= 0 || *killAfter < 1 || *runPct < 0 || *runSecs < 1 {
-		fmt.Fprintln(os.Stderr, "usage: matchi-guard watch [--interval S] [--rounds N] [--report FILE] [--budget NAME=PCT,...] [--default-budget PCT] [--helper-max S] [--action throttle|freeze|kill] [--kill-after S] [--runaway PCT] [--runaway-secs S] [--protect NAME,...] [--no-cgroup]")
+	if fs.Parse(args) != nil {
+		fmt.Fprintln(os.Stderr, watchUsage)
+		return 2
+	}
+	if msg := watchArgError(fs.NArg(), *act, *every, *rounds, *hmax, *def, *killAfter, *runPct, *runSecs); msg != "" {
+		fmt.Fprintln(os.Stderr, "matchi-guard:", msg)
+		fmt.Fprintln(os.Stderr, watchUsage)
 		return 2
 	}
 	b, err := parseBudgets(*budgets)

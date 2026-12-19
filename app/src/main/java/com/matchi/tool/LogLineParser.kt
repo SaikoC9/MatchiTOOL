@@ -47,8 +47,6 @@ object LogLineParser {
         return Parsed("text", "", -1, -1, "INFO", "", line)
     }
 
-    fun parseAll(lines: List<String>): List<Parsed> = lines.map { parse(it) }
-
     fun matches(p: Parsed, minLevel: String, text: String): Boolean {
         val order = listOf("DEBUG", "INFO", "WARNING", "ERROR")
         val min = order.indexOf(minLevel.uppercase()).coerceAtLeast(0)

@@ -173,7 +173,7 @@ class WebServer(internal val ctx: Context) {
             val out = java.io.ByteArrayOutputStream(pageBytes.size / 4 + 1024)
             java.util.zip.GZIPOutputStream(out).use { it.write(pageBytes) }   // close() ends the Deflater
             out.toByteArray().takeIf { it.size < pageBytes.size }
-        } catch (_: Exception) { null }
+        } catch (e: Exception) { Quiet.note("WebServer.gzip", e); null }
     }
     internal val pageTag by lazy { "\"" + MessageDigest.getInstance("SHA-256").digest(pageBytes).take(8).joinToString("") { "%02x".format(it) } + "\"" }
 

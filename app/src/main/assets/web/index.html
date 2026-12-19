@@ -2498,9 +2498,7 @@ rm -f $P.g $P.4 $P.4b $P.4c $P.6 $P.6b $P.d $P.h
   }
   function handleLiveFrame(frame) {
     if (!frame || frame[0] === ':') return;
-    let ev = 'message', data = '';
-    for (const l of frame.split('\n')) { if (l.startsWith('event:')) ev = l.slice(6).trim(); else if (l.startsWith('data:')) data += l.slice(5).trim(); }
-    let j = null; try { j = data ? JSON.parse(data) : null; } catch (_) { j = null; }
+    const { ev, data } = MatchiSse.frameParts(frame), j = MatchiSse.parseData(data);
     if (ev === 'stale') { LS.stale = true; return; }
     if (ev === 'end') { LS.retryAt = Date.now() + (j && j.reason === 'session' ? 30000 : 500); return; }
     if (ev !== 'message' || !applyFrame(j)) return;
@@ -2523,12 +2521,10 @@ rm -f $P.g $P.4 $P.4b $P.4c $P.6 $P.6b $P.d $P.h
       if (!r.ok || !r.body) throw new Error('HTTP ' + r.status);
       if (LS.ctl !== c) return;
       LS.id = r.headers.get('X-Live-Id') || ''; LS.on = true; LS.sentVis = true; LS.rxAt = Date.now(); LS.waitUntil = Date.now() + 4000;
-      const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '';
+      const rd = r.body.getReader(), dec = new TextDecoder(), sp = MatchiSse.splitter();
       for (;;) {
         const { done, value } = await rd.read(); if (done) break;
-        buf += dec.decode(value, { stream: true });
-        if (buf.length > 65536) throw new Error('frame too long');
-        let i; while ((i = buf.indexOf('\n\n')) >= 0) { const frame = buf.slice(0, i); buf = buf.slice(i + 2); if (LS.ctl === c) { if (frame.indexOf('data:') >= 0) got = true; handleLiveFrame(frame); } }
+        for (const frame of sp.push(dec.decode(value, { stream: true }))) { if (LS.ctl === c) { if (frame.indexOf('data:') >= 0) got = true; handleLiveFrame(frame); } }
       }
     } catch (e) { LS.err = String((e && e.message) || e).slice(0, 80); }
     finally {
@@ -3252,8 +3248,7 @@ rm -f $P.g $P.4 $P.4b $P.4c $P.6 $P.6b $P.d $P.h
   if (!host || !M) return;
 
   const LS_SKIP = 'matchi_memclean_skip', LS_REL = 'matchi_memclean_release';
-  const lsGet = (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } };
-  const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (_) {} };
+  const lsGet = MatchiStore.get, lsSet = MatchiStore.set;
   const skipped = () => { try { const a = JSON.parse(lsGet(LS_SKIP) || '[]'); return new Set(Array.isArray(a) ? a.filter((x) => M.PKG_RX.test(x)) : []); } catch (_) { return new Set(); } };
 
   let needAdb = false, viaAdb = false;
@@ -3682,9 +3677,9 @@ rm -f $P.g $P.4 $P.4b $P.4c $P.6 $P.6b $P.d $P.h
 
   // The F50 router answers every "set" with an empty body, so after one such reply the router is skipped. That fact is
   const DEADKEY = 'matchi_sms_router_dead';
-  let routerDeadAt = 0; try { routerDeadAt = +localStorage.getItem(DEADKEY) || 0; } catch (_) {}
+  let routerDeadAt = +MatchiStore.get(DEADKEY) || 0;
   const routerSetDead = () => Date.now() - routerDeadAt < 3600000;
-  const markRouterDead = () => { routerDeadAt = Date.now(); try { localStorage.setItem(DEADKEY, String(routerDeadAt)); } catch (_) {} };
+  const markRouterDead = () => { routerDeadAt = Date.now(); MatchiStore.set(DEADKEY, routerDeadAt); };
 
   let prov = { at: 0, list: null, p: null };
   function providerList(maxAge) {
@@ -3714,7 +3709,7 @@ rm -f $P.g $P.4 $P.4b $P.4c $P.6 $P.6b $P.d $P.h
         const res = d && typeof d === 'object' ? String(d.result ?? '') : String(d ?? '');
         notes.push('try ' + (level + 1) + ': ' + (res || 'empty reply') + (lastInfo ? ' [' + lastInfo + ']' : ''));
         if (!(await apiList()).some((x) => String(x.id) === String(m.id))) {
-          routerDeadAt = 0; try { localStorage.removeItem(DEADKEY); } catch (_) {}
+          routerDeadAt = 0; MatchiStore.remove(DEADKEY);
           return 'router';
         }
       } catch (e) { notes.push('try ' + (level + 1) + ': ' + e.message); if (UNREACH.test(e.message)) break; }
@@ -3946,8 +3941,8 @@ rm -f $P.g $P.4 $P.4b $P.4c $P.6 $P.6b $P.d $P.h
   const HIDKEY = 'matchi_sms_hidden';
   const hash53 = (str) => { let h1 = 0xdeadbeef, h2 = 0x41c6ce57; for (let i = 0; i < str.length; i++) { const c = str.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); } h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909); h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909); return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36); };
   const hk = (m) => 'h:' + hash53(m.number + '|' + m.date + '|' + String(m.text).slice(0, 60));
-  const getHidden = () => { try { return JSON.parse(localStorage.getItem(HIDKEY) || '[]'); } catch (_) { return []; } };
-  const setHidden = (a) => { try { localStorage.setItem(HIDKEY, JSON.stringify(a.slice(-200))); } catch (_) {} };
+  const getHidden = () => MatchiStore.getJson(HIDKEY, [], Array.isArray);
+  const setHidden = (a) => { MatchiStore.setJson(HIDKEY, a.slice(-200)); };
 
   let cur = [], view = 'conv', openKey = null;
   const mk = (tag, css, text) => { const e = document.createElement(tag); if (css) e.style.cssText = css; if (text !== undefined) e.textContent = text; return e; };
@@ -4357,8 +4352,8 @@ html body #matchi_sms_modal .sx-cbox textarea:focus:not(#n0):not(#n1):not(#n2):n
   let emptyRuns = 0;
   const lowRuns = new Map();
   let seen = null, unread = 0, fresh = new Map();   // seen / fresh: sig -> how many
-  try { const r = JSON.parse(localStorage.getItem(SEENKEY) || 'null'); if (r && typeof r === 'object' && !Array.isArray(r)) seen = new Map(Object.entries(r).map(([k, v]) => [k, +v || 0])); } catch (_) {}
-  const saveSeen = () => { try { localStorage.setItem(SEENKEY, JSON.stringify(Object.fromEntries([...seen].slice(-1500)))); } catch (_) {} };
+  { const r = MatchiStore.getJson(SEENKEY, null, (v) => v && typeof v === 'object' && !Array.isArray(v)); if (r) seen = new Map(Object.entries(r).map(([k, v]) => [k, +v || 0])); }
+  const saveSeen = () => { MatchiStore.setJson(SEENKEY, Object.fromEntries([...seen].slice(-1500))); };
   function noteMsgs(list, markRead) {
     const cnt = new Map();
     for (const m of list) if (!m.out) { const k = sig(m); cnt.set(k, (cnt.get(k) || 0) + 1); }
@@ -4913,8 +4908,133 @@ function pluginTraceInit(url,init,stack){
 })();
 
 /* @end-include web-src/plugin-trace.js */
+/* @include web-src/store.js */
+(function () {
+  'use strict';
+  function make(open) {
+    const mem = new Map();
+    const area = () => { try { return open(); } catch (_) { return null; } };
+    function get(k) {
+      try { const a = area(); if (a) { const v = a.getItem(k); if (v !== null && v !== undefined) return v; } } catch (_) { /* use memory */ }
+      return mem.has(k) ? mem.get(k) : null;
+    }
+    function set(k, v) {
+      const s = String(v);
+      try { const a = area(); if (a) { a.setItem(k, s); mem.delete(k); return true; } } catch (_) { /* use memory */ }
+      mem.set(k, s);
+      return false;
+    }
+    function remove(k) {
+      mem.delete(k);
+      try { const a = area(); if (a) a.removeItem(k); } catch (_) { /* nothing to remove */ }
+    }
+    function getJson(k, fallback, check) {
+      const raw = get(k);
+      if (raw === null || raw === '') return fallback;
+      try { const v = JSON.parse(raw); return !check || check(v) ? v : fallback; } catch (_) { return fallback; }
+    }
+    const setJson = (k, v) => set(k, JSON.stringify(v));
+    return { get, set, remove, getJson, setJson };
+  }
+  const H = { make };
+  if (typeof module !== 'undefined' && module.exports) { module.exports = H; return; }
+  window.MatchiStore = make(() => window.localStorage);
+  window.MatchiStore.make = make;
+})();
+
+/* @end-include web-src/store.js */
+/* @include web-src/data-check.js */
+(function () {
+  'use strict';
+  const num = (v) => (typeof v === 'number' && isFinite(v) ? v : 0);
+  const str = (v, n) => (typeof v === 'string' ? v : '').slice(0, n || 80);
+  const list = (v) => (Array.isArray(v) ? v : []);
+  const fin = (v) => typeof v === 'number' && isFinite(v);
+  const inRange = (v, lo, hi) => fin(v) && v >= lo && v <= hi;
+  const band = (v) => Number.isInteger(v) && v > 0 && v < 1000;
+  const H = { num, str, list, fin, inRange, band };
+  if (typeof module !== 'undefined' && module.exports) { module.exports = H; return; }
+  window.MatchiCheck = H;
+})();
+
+/* @end-include web-src/data-check.js */
+/* @include web-src/sse-core.js */
+(function () {
+  'use strict';
+  const FRAME_MAX = 65536;
+  function frameParts(frame) {
+    let ev = 'message', data = '';
+    for (const l of String(frame).split('\n')) {
+      if (l.startsWith('event:')) ev = l.slice(6).trim();
+      else if (l.startsWith('data:')) data += l.slice(5).trim();
+    }
+    return { ev, data };
+  }
+  function parseData(data) {
+    if (!data) return null;
+    try { const j = JSON.parse(data); return j && typeof j === 'object' ? j : null; } catch (_) { return null; }
+  }
+  function splitter(max) {
+    const cap = max || FRAME_MAX;
+    let buf = '';
+    return {
+      push(chunk) {
+        buf += chunk;
+        const out = [];
+        let i;
+        while ((i = buf.indexOf('\n\n')) >= 0) { out.push(buf.slice(0, i)); buf = buf.slice(i + 2); }
+        if (buf.length > cap) { buf = ''; throw new Error('frame too long'); }
+        return out;
+      },
+    };
+  }
+  const H = { frameParts, parseData, splitter, FRAME_MAX };
+  if (typeof module !== 'undefined' && module.exports) { module.exports = H; return; }
+  window.MatchiSse = H;
+})();
+
+/* @end-include web-src/sse-core.js */
+/* @include web-src/api-core.js */
+(function () {
+  'use strict';
+  const TEXT_MAX = 200;
+  const plain = (raw) => {
+    const t = String(raw == null ? '' : raw).trim();
+    return !t || t[0] === '<' ? '' : t.replace(/\s+/g, ' ').slice(0, TEXT_MAX);
+  };
+  function parseBody(raw, ok) {
+    if (!raw) return {};
+    let j;
+    try { j = JSON.parse(raw); } catch (_) { return { error: plain(raw) || 'Invalid server response' }; }
+    if (j === null) return {};
+    if (ok || typeof j === 'object') return j;
+    return { error: plain(j) || 'Invalid server response' };
+  }
+  function statusText(status) {
+    if (status === 502 || status === 503 || status === 504) return 'MatchiTOOL host is not answering (' + status + ')';
+    if (status === 413) return 'The request was too large';
+    if (status >= 500) return 'Host error (' + status + ')';
+    return 'Request failed (' + status + ')';
+  }
+  function errorText(status, data) {
+    const d = data && typeof data === 'object' ? data : {};
+    const own = typeof d.error === 'string' && d.error ? d.error : typeof d.message === 'string' && d.message ? d.message : '';
+    if (status === 401) return own || 'Invalid password';
+    if (status === 429) return own || 'Too many attempts. Wait a minute and retry.';
+    return own || statusText(status);
+  }
+  function netError(e, timedOut) {
+    if (e && e.name === 'AbortError') return timedOut ? 'The host did not answer in time. Try again.' : 'Request cancelled';
+    return 'Cannot reach MatchiTOOL host. Check that the host service is running and try again.';
+  }
+  const H = { parseBody, errorText, netError, statusText };
+  if (typeof module !== 'undefined' && module.exports) { module.exports = H; return; }
+  window.MatchiApiCore = H;
+})();
+
+/* @end-include web-src/api-core.js */
 async function api(path,opt={},_retried){
-  const quiet=!!opt.quiet||!!api._quiet;
+  const quiet=!!opt.quiet;
   if(opt.quiet!==undefined){opt={...opt};delete opt.quiet}
   const headers={...(opt.headers||{}),'x-token':TOKEN};
   if(path==='/api/shell'&&insecurePage()){
@@ -4924,14 +5044,15 @@ async function api(path,opt={},_retried){
   }
   if(opt.body!==undefined)headers['content-type']='application/json; charset=utf-8';
   let pingTimer=null;
-  if(path==='/api/ping'&&!opt.signal){const ctl=new AbortController();pingTimer=setTimeout(()=>ctl.abort(),8000);opt={...opt,signal:ctl.signal}}
+  let timedOut=false;
+  if(path==='/api/ping'&&!opt.signal){const ctl=new AbortController();pingTimer=setTimeout(()=>{timedOut=true;ctl.abort()},8000);opt={...opt,signal:ctl.signal}}
   let r;
   try{r=await fetch(path,{...opt,headers})}
-  catch(e){throw new Error('Cannot reach MatchiTOOL host. Check that the host service is running and try again.')}
+  catch(e){throw new Error(MatchiApiCore.netError(e,timedOut))}
   finally{if(pingTimer)clearTimeout(pingTimer)}
-  const raw=await r.text();
-  let data={};
-  try{data=raw?JSON.parse(raw):{}}catch(_){data={error:raw||'Invalid server response'}}
+  let raw='';
+  try{raw=await r.text()}catch(e){throw new Error(MatchiApiCore.netError(e,false))}
+  const data=MatchiApiCore.parseBody(raw,r.ok);
   if(!r.ok){
     if(r.status===403&&data.code==='insecure'&&!_retried&&path!=='/api/shell'&&!quiet){
       if(await insecureOk())return api(path,{...opt,headers:{...(opt.headers||{}),'x-insecure-ok':'1'}},true);
@@ -4961,8 +5082,7 @@ async function api(path,opt={},_retried){
     }
     if(r.status===403&&data.code==='reauth'){const t=Date.now();if(!quiet&&t-(api._reauthAt||0)>60000){api._reauthAt=t;try{createToast('Sign in again to run root commands: sign out, then sign back in.','orange',8000)}catch(_){}}}
     else if(r.status===401&&TOKEN&&path!=='/api/login')sessionLost('Session ended - sign in again');
-    const message=r.status===401?(data.error||'Invalid password'):r.status===429?(data.error||'Too many attempts. Wait a minute and retry.'):(data.error||data.message||`Request failed (${r.status})`);
-    throw new Error(message);
+    throw new Error(MatchiApiCore.errorText(r.status,data));
   }
   return data;
 }
@@ -4996,7 +5116,7 @@ window.MatchiRadio = (() => {
     const f = fields(raw);
     const nums = f.slice(1).map((x) => parseInt(x.replace(/\\/g, ''), 10)).filter((x) => !isNaN(x));
     if (nums.length > 1 && nums[0] === nums.length - 1) nums.shift();
-    return nums;
+    return nums.filter((x) => x > 0 && x < 1000);
   };
   async function readNrSupported(slot) {
     try { return parseNrSupported(await at('AT+SP5GCMDS="get nr support_band"', slot)); } catch (_) { return []; }
@@ -11036,8 +11156,7 @@ setInterval(function(){if(!document.hidden)hostPing()},30000);
   const REFRESH_MS = 30000, ROWS_MAX = 12, ACTIONS_MAX = 6;
   const STATE = { ok: 'OK', throttled: 'Limited', frozen: 'Frozen', killed: 'Stopped' };
   const WHAT = { throttle: 'Limited', release: 'Released', freeze: 'Frozen', thaw: 'Resumed', kill: 'Stopped', 'kill-helper': 'Ended stuck helper' };
-  const num = (v) => (typeof v === 'number' && isFinite(v) ? v : 0);
-  const str = (v, n) => (typeof v === 'string' ? v : '').slice(0, n || 80);
+  const { num, str } = typeof module !== 'undefined' && module.exports ? require('./data-check.js') : window.MatchiCheck;
 
   function norm(j) {
     const r = j && typeof j.report === 'object' && j.report && j.report.v === 1 ? j.report : null;
@@ -11206,7 +11325,7 @@ setInterval(function(){if(!document.hidden)hostPing()},30000);
   const REFRESH_MS = 30000;
   const WARN = 'Visible to the hotspot';
   const SHARE = 'MatchiTOOL';
-  const str = (v, n) => (typeof v === 'string' ? v : '').slice(0, n || 80);
+  const { str } = typeof module !== 'undefined' && module.exports ? require('./data-check.js') : window.MatchiCheck;
 
   function norm(j) {
     const list = Array.isArray(j && j.mounts) ? j.mounts : [];
@@ -11736,8 +11855,8 @@ setInterval(function(){if(!document.hidden)hostPing()},30000);
  let stream=null, streamOk=false, streamFails=0, searchMode=false, errIdx=-1, shown=[], alertCount=0, alertAt=0;
  const baseTitle=document.title;
  const BM_KEY='matchi_lc_bookmarks';
- let bookmarks=new Set(); try{bookmarks=new Set(JSON.parse(localStorage.getItem(BM_KEY)||'[]'))}catch(e){}
- const saveBM=()=>{try{localStorage.setItem(BM_KEY,JSON.stringify([...bookmarks].slice(-300)))}catch(e){}};
+ const bookmarks=new Set(MatchiStore.getJson(BM_KEY,[],Array.isArray));
+ const saveBM=()=>{MatchiStore.setJson(BM_KEY,[...bookmarks].slice(-300))};
  const keyOf=x=>x.timestamp+'|'+x.function+'|'+x.message;
  const srcOf=x=>x.source||(String(x.function).startsWith('device/')?'device':x.function==='kernel'?'kernel':'app');
  const panelOpen=()=>!!$('logcatcher')?.classList.contains('open');
@@ -11823,10 +11942,10 @@ setInterval(function(){if(!document.hidden)hostPing()},30000);
  const wantStream=()=>!historyMode&&!paused&&((panelOpen()&&!document.hidden)||alertsOn());
  function handleFrame(f){
   streamOk=true; if(f.startsWith(':'))return;
-  let ev='message',data=''; f.split('\n').forEach(l=>{if(l.startsWith('event:'))ev=l.slice(6).trim();else if(l.startsWith('data:'))data+=l.slice(5).trim()});
+  const {ev,data}=MatchiSse.frameParts(f);
   if(ev==='reset'){rows=[];lastId=0;lastKey='';renderSoon();return}
   if(ev==='lagged'){refresh(true);return}
-  try{addRows([JSON.parse(data)],true)}catch(e){}
+  const row=MatchiSse.parseData(data); if(row)addRows([row],true);
  }
  async function openStream(){
   if(stream||!wantStream()||typeof TOKEN!=='string'||!TOKEN)return;
@@ -11835,11 +11954,11 @@ setInterval(function(){if(!document.hidden)hostPing()},30000);
   try{
    const r=await fetch('/api/logs/stream?since='+lastId,{headers:{'x-token':TOKEN},signal:s.ctl.signal});
    if(!r.ok||!r.body)throw new Error('stream unavailable');
-   const rd=r.body.getReader(), dec=new TextDecoder(); let buf='';
+   const rd=r.body.getReader(), dec=new TextDecoder(), sp=MatchiSse.splitter();
    for(;;){
     const {done,value}=await rd.read(); if(done)break;
-    got=true; clearTimeout(timer); buf+=dec.decode(value,{stream:true});
-    let i; while((i=buf.indexOf('\n\n'))>=0){const frame=buf.slice(0,i);buf=buf.slice(i+2);handleFrame(frame)}
+    got=true; clearTimeout(timer);
+    for(const frame of sp.push(dec.decode(value,{stream:true})))handleFrame(frame);
    }
   }catch(e){}
   finally{

@@ -145,7 +145,7 @@ object Prefs {
         cipher.init(Cipher.ENCRYPT_MODE, credentialKey())
         val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
         Base64.encodeToString(cipher.iv + encrypted, Base64.NO_WRAP)
-    } catch (_: Exception) { null }
+    } catch (e: Exception) { Quiet.note("Prefs.encrypt", e); null }
 
     private const val GONE = "\u0000gone"
     private const val RETRY = "\u0000retry"

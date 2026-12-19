@@ -286,7 +286,7 @@ object RootShell {
                 runViaSambaBootstrap(ctx, full, timeout)?.let { return it }
             }
             var sessionFailedToStart = false
-            val s = try { acquire() } catch (_: Exception) { sessionFailedToStart = true; null }
+            val s = try { acquire() } catch (e: Exception) { Quiet.note("RootShell.acquire", e); sessionFailedToStart = true; null }
             if (s != null) {
                 var broken = true
                 var r: ShellResult? = null
@@ -299,7 +299,8 @@ object RootShell {
                         val ms = (System.nanoTime() - t0) / 1_000_000L
                         if (ms >= 300L) LogCatcher.log("INFO", "RootShell", "First command on a new root shell took $ms ms (su start-up)")
                     }
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    Quiet.note("RootShell.runOn", e)
                 } finally { release(s, broken) }
                 if (r != null) { bootstrapConfirmed = false; return r }
                 sessionFailedToStart = true

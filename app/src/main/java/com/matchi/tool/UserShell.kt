@@ -25,9 +25,9 @@ object UserShell {
                 }
             } catch (_: Exception) { /* process ended or was killed */ }
         }.apply { isDaemon = true; start() }
-        val done = try { p.waitFor(timeoutMs, TimeUnit.MILLISECONDS) } catch (_: InterruptedException) { false }
+        val done = try { p.waitFor(timeoutMs, TimeUnit.MILLISECONDS) } catch (_: InterruptedException) { Thread.currentThread().interrupt(); false }
         if (!done) p.destroyForcibly()
-        try { reader.join(500) } catch (_: InterruptedException) { /* give up waiting for the tail */ }
+        try { reader.join(500) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
         val text = String(synchronized(out) { out.toByteArray() }, Charsets.UTF_8).trimEnd()
         if (!done) return ShellResult(false, (text + "\n[timed out after ${timeoutMs / 1000}s]").trim())
         return ShellResult(p.exitValue() == 0, text)

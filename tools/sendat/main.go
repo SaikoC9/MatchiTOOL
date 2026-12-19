@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -36,10 +37,23 @@ func run(args []string, out, errw *os.File) int {
 	probe := fs.Bool("probe", false, "try \"AT\" on the likely modem ports and report which answer (skips ports other processes hold)")
 	all := fs.Bool("all", false, "with -probe: also try ports other processes hold (can disturb the RIL and drop mobile data)")
 	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 1
+	}
+	if fs.NArg() > 0 {
+		fmt.Fprintln(errw, "unexpected argument:", fs.Arg(0))
+		fmt.Fprintln(errw, usage)
 		return 1
 	}
 	if *probe {
 		return runProbe(out, *all)
+	}
+	if msg := argError(*dev, *secs); msg != "" {
+		fmt.Fprintln(errw, msg)
+		fmt.Fprintln(errw, usage)
+		return 1
 	}
 	slot, err := strconv.Atoi(strings.TrimSpace(*slotS))
 	if err != nil || (slot != 0 && slot != 1) {
@@ -72,6 +86,16 @@ func run(args []string, out, errw *os.File) int {
 		fmt.Fprintln(errw, "timeout waiting for modem reply")
 		return 3
 	}
+}
+
+func argError(dev string, secs int) string {
+	if secs < 1 || secs > 120 {
+		return "-t must be 1 to 120 seconds"
+	}
+	if dev != "" && (!strings.HasPrefix(dev, "/") || strings.ContainsAny(dev, "\r\n\x00")) {
+		return "-d must be an absolute device path"
+	}
+	return ""
 }
 
 func readConf() map[int]string {

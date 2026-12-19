@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"runtime"
 	"strconv"
@@ -133,6 +134,14 @@ func run(args []string, out, errw io.Writer) int {
 		fmt.Fprintln(errw, "matchi-doctor:", err)
 		return 2
 	}
+	if !validHost(*routerHost) {
+		fmt.Fprintln(errw, "matchi-doctor: -router must be an IP address or a host name")
+		return 2
+	}
+	if *tlsAddr != "" && !validHostPort(*tlsAddr) {
+		fmt.Fprintln(errw, "matchi-doctor: -tls must be host:port with a port from 1 to 65535")
+		return 2
+	}
 	if *atSecs < 1 || *atSecs > 60 || *netSecs < 1 || *netSecs > 30 {
 		fmt.Fprintln(errw, "matchi-doctor: -at-timeout must be 1-60 and -net-timeout 1-30 seconds")
 		return 2
@@ -164,6 +173,30 @@ func run(args []string, out, errw io.Writer) int {
 		return 1 // the reader went away; nothing else to do
 	}
 	return 0
+}
+
+func validHost(h string) bool {
+	if h == "" || len(h) > 253 {
+		return false
+	}
+	if net.ParseIP(h) != nil {
+		return true
+	}
+	for _, r := range h {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '-') {
+			return false
+		}
+	}
+	return true
+}
+
+func validHostPort(a string) bool {
+	host, port, err := net.SplitHostPort(a)
+	if err != nil || !validHost(host) {
+		return false
+	}
+	n, err := strconv.Atoi(port)
+	return err == nil && n >= 1 && n <= 65535
 }
 
 func parsePorts(s string) ([]int, error) {

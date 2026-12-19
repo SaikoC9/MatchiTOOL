@@ -11,7 +11,7 @@ matchi-guard size  [--timeout 8] [--max-entries N] PATH
 matchi-guard version
 ```
 
-`run` exit codes: the command's own; `124` a limit stopped it; `127` cannot start; `2` bad arguments.
+`run` exit codes: the command's own; `124` a limit stopped it; `127` cannot start (not found or permission denied, named in the message); `2` bad arguments (negative limits, out-of-range values and extra arguments are named in the message).
 
 ## Build
 

@@ -15,8 +15,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.UUID
-import android.os.Handler
-import android.os.Looper
 
  data class CatchLog(
     val id: Long, val timestamp: String, val level: String,
@@ -267,24 +265,6 @@ object LogCatcher {
             String(tail, Charsets.UTF_8).trimEnd('\n', '\r').lines().drop(1).takeLast(MAX_RECENT)
         }
     } catch (_: Exception) { emptyList() }
-
-    fun exportText(context: Context, onComplete: (File?) -> Unit): Boolean {
-        val appContext = context.applicationContext
-        val lines = snapshot().joinToString("\n") { it.line() }
-        return enqueueWrite(critical = true) {
-            val result = try {
-                val dir = File(appContext.filesDir, "logs/exports").apply { if (!exists()) mkdirs() }
-                if (!dir.isDirectory) throw java.io.IOException("Cannot create export directory")
-                val file = File(dir, "matchitool_${SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())}_${UUID.randomUUID().toString().take(6)}.txt")
-                file.writeText(lines)
-                file
-            } catch (e: Exception) {
-                Log.e(TAG, "Log export failed", e)
-                null
-            }
-            Handler(Looper.getMainLooper()).post { onComplete(result) }
-        }
-    }
 
     private fun startLogcatCapture() {
         stopLogcatCapture()

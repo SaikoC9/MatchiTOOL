@@ -5,8 +5,8 @@
  let stream=null, streamOk=false, streamFails=0, searchMode=false, errIdx=-1, shown=[], alertCount=0, alertAt=0;
  const baseTitle=document.title;
  const BM_KEY='matchi_lc_bookmarks';
- let bookmarks=new Set(); try{bookmarks=new Set(JSON.parse(localStorage.getItem(BM_KEY)||'[]'))}catch(e){}
- const saveBM=()=>{try{localStorage.setItem(BM_KEY,JSON.stringify([...bookmarks].slice(-300)))}catch(e){}};
+ const bookmarks=new Set(MatchiStore.getJson(BM_KEY,[],Array.isArray));
+ const saveBM=()=>{MatchiStore.setJson(BM_KEY,[...bookmarks].slice(-300))};
  const keyOf=x=>x.timestamp+'|'+x.function+'|'+x.message;
  const srcOf=x=>x.source||(String(x.function).startsWith('device/')?'device':x.function==='kernel'?'kernel':'app');
  const panelOpen=()=>!!$('logcatcher')?.classList.contains('open');
@@ -92,10 +92,10 @@
  const wantStream=()=>!historyMode&&!paused&&((panelOpen()&&!document.hidden)||alertsOn());
  function handleFrame(f){
   streamOk=true; if(f.startsWith(':'))return;
-  let ev='message',data=''; f.split('\n').forEach(l=>{if(l.startsWith('event:'))ev=l.slice(6).trim();else if(l.startsWith('data:'))data+=l.slice(5).trim()});
+  const {ev,data}=MatchiSse.frameParts(f);
   if(ev==='reset'){rows=[];lastId=0;lastKey='';renderSoon();return}
   if(ev==='lagged'){refresh(true);return}
-  try{addRows([JSON.parse(data)],true)}catch(e){}
+  const row=MatchiSse.parseData(data); if(row)addRows([row],true);
  }
  async function openStream(){
   if(stream||!wantStream()||typeof TOKEN!=='string'||!TOKEN)return;
@@ -104,11 +104,11 @@
   try{
    const r=await fetch('/api/logs/stream?since='+lastId,{headers:{'x-token':TOKEN},signal:s.ctl.signal});
    if(!r.ok||!r.body)throw new Error('stream unavailable');
-   const rd=r.body.getReader(), dec=new TextDecoder(); let buf='';
+   const rd=r.body.getReader(), dec=new TextDecoder(), sp=MatchiSse.splitter();
    for(;;){
     const {done,value}=await rd.read(); if(done)break;
-    got=true; clearTimeout(timer); buf+=dec.decode(value,{stream:true});
-    let i; while((i=buf.indexOf('\n\n'))>=0){const frame=buf.slice(0,i);buf=buf.slice(i+2);handleFrame(frame)}
+    got=true; clearTimeout(timer);
+    for(const frame of sp.push(dec.decode(value,{stream:true})))handleFrame(frame);
    }
   }catch(e){}
   finally{

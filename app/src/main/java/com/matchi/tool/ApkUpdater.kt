@@ -73,19 +73,24 @@ object ApkUpdater {
             if (url.protocol != "https") throw UpdateException("The link redirects to a non-https address; refused.")
             requireAllowedHost(url)
             val c = url.openConnection() as java.net.HttpURLConnection
-            c.connectTimeout = 15_000; c.readTimeout = 20_000; c.instanceFollowRedirects = false
-            c.requestMethod = method
-            c.setRequestProperty("User-Agent", "MatchiTOOL-OTA")
-            if (accept != null) c.setRequestProperty("Accept", accept)
-            val code = c.responseCode
-            if (code in 301..308 && code != 304) {
-                val loc = c.getHeaderField("Location") ?: throw UpdateException("Redirect without a target.")
+            try {
+                c.connectTimeout = 15_000; c.readTimeout = 20_000; c.instanceFollowRedirects = false
+                c.requestMethod = method
+                c.setRequestProperty("User-Agent", "MatchiTOOL-OTA")
+                if (accept != null) c.setRequestProperty("Accept", accept)
+                val code = c.responseCode
+                if (code in 301..308 && code != 304) {
+                    val loc = c.getHeaderField("Location") ?: throw UpdateException("Redirect without a target.")
+                    c.disconnect()
+                    if (++hops > 5) throw UpdateException("Too many redirects.")
+                    url = java.net.URL(url, loc)
+                    continue
+                }
+                return c
+            } catch (e: Exception) {
                 c.disconnect()
-                if (++hops > 5) throw UpdateException("Too many redirects.")
-                url = java.net.URL(url, loc)
-                continue
+                throw e
             }
-            return c
         }
     }
 
@@ -327,7 +332,7 @@ object ApkUpdater {
             while (true) { val n = i.read(buf); if (n < 0) break; md.update(buf, 0, n) }
             hex(md.digest())
         }
-    } catch (_: Exception) { "" }
+    } catch (e: Exception) { Quiet.note("ApkUpdater.installedSha256", e); "" }
 
     @Suppress("DEPRECATION")
     private fun code(p: PackageInfo): Long = if (Build.VERSION.SDK_INT >= 28) p.longVersionCode else p.versionCode.toLong()
@@ -337,7 +342,7 @@ object ApkUpdater {
     @Suppress("DEPRECATION")
     private fun legacySigners(load: () -> PackageInfo?): Set<String> = try {
         load()?.signatures?.map { sha256(it.toByteArray()) }?.toSet() ?: emptySet()
-    } catch (_: Exception) { emptySet() }
+    } catch (e: Exception) { Quiet.note("ApkUpdater.legacySigners", e); emptySet() }
 
     private fun looksSigned(f: File): Boolean = try {
         val v1 = java.util.zip.ZipFile(f).use { z ->
@@ -369,7 +374,7 @@ object ApkUpdater {
                 }
             }
         }
-    } catch (_: Exception) { false }
+    } catch (e: Exception) { Quiet.note("ApkUpdater.looksSigned", e); false }
 
     @Suppress("DEPRECATION")
     private fun currentSigners(p: PackageInfo): Set<String> =

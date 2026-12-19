@@ -54,6 +54,7 @@ android {
             }
         }
     }
+    testOptions { unitTests.isReturnDefaultValues = true }   // android.util.Log etc. are no-ops in JVM unit tests instead of throwing "not mocked"
     lint { disable += listOf("ExpiredTargetSdkVersion", "OldTargetApi", "InvalidPackage") }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
@@ -71,6 +72,10 @@ dependencies {
     implementation("io.ktor:ktor-server-netty:$ktorVersion")
     implementation("dev.mobile:dadb:2.0.0")
     implementation("eu.agno3.jcifs:jcifs-ng:2.1.10") { exclude(group = "org.slf4j") }
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("io.ktor:ktor-server-test-host:$ktorVersion")   // testApplication + the test HTTP client
+    testImplementation("org.json:json:20240303")                       // android.jar's org.json is a stub that throws in unit tests
 }
 
 gradle.taskGraph.whenReady {

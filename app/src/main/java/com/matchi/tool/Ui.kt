@@ -109,12 +109,6 @@ object Ui {
         background = rounded(c, fill, stroke, 20f)
     }
 
-    fun cardBox(c: Context, padDp: Int = 16): LinearLayout = LinearLayout(c).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(c, padDp), dp(c, padDp), dp(c, padDp), dp(c, padDp))
-        background = rounded(c, card, cardStroke, 18f)
-    }
-
     fun lp(w: Int, h: Int, top: Int = 0, c: Context? = null): LinearLayout.LayoutParams =
         LinearLayout.LayoutParams(w, h).apply { if (c != null) topMargin = dp(c, top) }
 }

@@ -2,8 +2,10 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -95,6 +97,32 @@ func emit(path string, e event) {
 	}
 }
 
+func runArgError(plugin string, rest []string, wall, cpu, mem, procs, nice, shares int) string {
+	switch {
+	case !validName(plugin):
+		return "--plugin must be 1 to 40 letters, digits, . _ -"
+	case len(rest) == 0 || rest[0] == "":
+		return "a command is needed after --"
+	case wall < 0 || cpu < 0 || mem < 0 || procs < 0:
+		return "--wall, --cpu, --mem and --procs must not be negative"
+	case nice < 0 || nice > 19:
+		return "--nice must be 0 to 19"
+	case shares != 0 && (shares < 2 || shares > 1024):
+		return "--shares must be 2 to 1024"
+	}
+	return ""
+}
+
+func startReason(err error) string {
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return "not found"
+	case errors.Is(err, fs.ErrPermission):
+		return "permission denied"
+	}
+	return err.Error()
+}
+
 func cmdRun(args []string) int {
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
 	plugin := fs.String("plugin", "", "plugin name (required)")
@@ -109,7 +137,8 @@ func cmdRun(args []string) int {
 		return 2
 	}
 	rest := fs.Args()
-	if !validName(*plugin) || len(rest) == 0 || *nice < 0 || *nice > 19 || (*shares != 0 && (*shares < 2 || *shares > 1024)) {
+	if msg := runArgError(*plugin, rest, *wall, *cpu, *mem, *procs, *nice, *shares); msg != "" {
+		fmt.Fprintln(os.Stderr, "matchi-guard:", msg)
 		fmt.Fprintln(os.Stderr, "usage: matchi-guard run --plugin NAME [--wall S] [--cpu S] [--mem MB] [--procs N] [--nice N] [--shares N] [--report FILE] -- command [args...]")
 		return 2
 	}
@@ -133,7 +162,7 @@ func cmdRun(args []string) int {
 	cmd.Env = append(envWithout(os.Environ(), tagVar), tagVar+"="+*plugin)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := cmd.Start(); err != nil {
-		fmt.Fprintf(os.Stderr, "matchi-guard: cannot start %s: %v\n", rest[0], err)
+		fmt.Fprintf(os.Stderr, "matchi-guard: cannot start %s: %s\n", rest[0], startReason(err))
 		return 127
 	}
 	pgid := cmd.Process.Pid

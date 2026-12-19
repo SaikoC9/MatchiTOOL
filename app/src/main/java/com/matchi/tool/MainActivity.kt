@@ -24,6 +24,7 @@ import android.widget.Toast
 class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private var busy = false
+    private val addressBusy = java.util.concurrent.atomic.AtomicBoolean(false)
     private var visible = false
     private var blocked = false
 
@@ -68,7 +69,9 @@ class MainActivity : Activity() {
         }
 
         val svc = Intent(this, HostService::class.java)
-        if (Build.VERSION.SDK_INT >= 26) startForegroundService(svc) else startService(svc)
+        try {
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(svc) else startService(svc)
+        } catch (e: Exception) { LogCatcher.log("WARNING", "MainActivity", "Could not start the host: ${e.javaClass.simpleName}: ${e.message}") }
 
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -265,8 +268,17 @@ class MainActivity : Activity() {
     }
 
     private fun refreshStatic() {
-        webSub.text = if (!Tls.ready) "Starting the web console…"
-            else "Open on your phone: ${Tls.scheme}://${HostControl.webAddress(this)}" + if (Tls.active) "" else "  (NOT encrypted)"
+        if (!Tls.ready) {
+            webSub.text = "Starting the web console…"
+        } else if (addressBusy.compareAndSet(false, true)) {
+            Thread {
+                val address = try { HostControl.webAddress(this) } catch (e: Exception) { Quiet.note("MainActivity.address", e); "${Prefs.zteHost(this)}:${Prefs.PORT}" }
+                runOnUiThread {
+                    addressBusy.set(false)
+                    if (!isFinishing) webSub.text = "Open on your phone: ${Tls.scheme}://$address" + if (Tls.active) "" else "  (NOT encrypted)"
+                }
+            }.apply { name = "matchi-address"; isDaemon = true; start() }
+        }
         lanSub.text = if (Tls.ready && Tls.active) "Trusted hotspot only · HTTPS (self-signed)" else "Trusted hotspot only · HTTP is unencrypted"
         routerSub.text = Prefs.zteHost(this)
     }
@@ -301,7 +313,7 @@ class MainActivity : Activity() {
                 }
                 if (!root.granted) askPrompts()
             }
-        }.start()
+        }.apply { name = "matchi-status"; isDaemon = true; start() }
     }
 
     private fun openAddress(address: String) {

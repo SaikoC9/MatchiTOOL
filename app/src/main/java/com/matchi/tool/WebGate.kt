@@ -67,8 +67,6 @@ object WebGate {
         } catch (e: Exception) { Quiet.note("WebGate.forget", e) }
     }
 
-    fun openNames(): List<String> = synchronized(lock) { running.keys.toList() }
-
     fun closeAll() {
         val all = synchronized(lock) { val l = running.values.map { it.proxy }; running.clear(); l }
         for (p in all) try { p.stop() } catch (e: Exception) { Quiet.note("WebGate.closeAll", e) }

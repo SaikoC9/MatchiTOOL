@@ -27,7 +27,7 @@ window.MatchiRadio = (() => {
     const f = fields(raw);
     const nums = f.slice(1).map((x) => parseInt(x.replace(/\\/g, ''), 10)).filter((x) => !isNaN(x));
     if (nums.length > 1 && nums[0] === nums.length - 1) nums.shift();
-    return nums;
+    return nums.filter((x) => x > 0 && x < 1000);
   };
   async function readNrSupported(slot) {
     try { return parseNrSupported(await at('AT+SP5GCMDS="get nr support_band"', slot)); } catch (_) { return []; }

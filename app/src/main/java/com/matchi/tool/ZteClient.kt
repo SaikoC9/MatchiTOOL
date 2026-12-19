@@ -145,7 +145,7 @@ object ZteClient {
         val script = "for k in admin_Password Admin_Password admin_password; do for b in nv /system/bin/nv /system/xbin/nv /vendor/bin/nv; do " +
             "command -v ${'$'}b >/dev/null 2>&1 || continue; v=${'$'}(${'$'}b get ${'$'}k 2>/dev/null); [ -n \"${'$'}v\" ] && echo \"${'$'}v\"; done; done"
         if (RootShell.inMatchiUserMode()) return true
-        val res = try { RootShell.run(ctx, script, 15_000) } catch (_: Exception) { return false }
+        val res = try { RootShell.run(ctx, script, 15_000) } catch (e: Exception) { Quiet.note("ZteClient.passwordSearch", e); return false }
         if (RootShell.matchiUserMode(res)) { LogCatcher.log("INFO", "ZteClient", "Router password search: skipped (app user)"); return true }
         val out = res.content
         if (out.isBlank()) return false

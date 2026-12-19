@@ -8,6 +8,8 @@ Prints one line per second for the Live panel: CPU rows, core speeds, temperatur
 
 Flags: `-rounds` (3600), `-sleep` s (1), `-sys-every` (5; `0` = never read load/uptime/memory), `-root` (prefix for `/proc` and `/sys`, tests only), `-version`.
 
+Exit: `0` done (also `-version`, `-h`), `2` bad flag or argument (`-rounds` up to 1000000, `-sleep` up to 3600), `1` the reader went away.
+
 Line format (sections `|`, entries `;`, a leading `;` is normal, `s:` empty on rounds that skip it):
 
     @L1|c:;cpu 1 2 ..;cpu0 ..|f:;0 1 614400 2002000;..|z:;soc-thmzone=59963;..|s:8.28 8.21 8.22 6088.68 1503044 616768
