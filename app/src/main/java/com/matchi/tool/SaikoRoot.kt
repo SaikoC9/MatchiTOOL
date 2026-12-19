@@ -18,7 +18,7 @@ object SaikoRoot {
     private const val BOOT_SCRIPT_NAME = "matchi_root_bootstrap.sh"
     private const val SOCAT_ASSET = "bin/socat"
     private const val SOCAT_NAME = "socat"
-    private const val SOCAT_SHA256 = "047641628e81823df3f211cabdbfdf549dc3508fc4121837de7bce1fa67e216e"
+    private const val SOCAT_SHA256 = "ca3f63d281dbc5caaa64108921196c99183999aa1d54854bc440da53df1218e1"
     private const val SOCKET_NAME = "matchi_root_boot.sock"
     private const val PID_NAME = "matchi_root_boot.pid"
     private const val BOOT_ID_NAME = "matchi_root_boot.bootid"

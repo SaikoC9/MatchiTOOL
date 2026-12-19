@@ -5,7 +5,7 @@ object BinaryHashes {
     private val TABLE: Map<String, String> = mapOf(
         "curl" to "45fe3a3c778f0e783e16bac4568f6b385b25fa339e28e3f09d2f4d37b490d901",
         "jq" to "a8dc0221d8a6e7d67feb16882768585e6f339dcf0fce1e828761c2c4f1ca3050",
-        "matchi-doctor" to "b80f79d30ee1c2b7e4a759c120d333872168c3c7e30acac529ba552692ea384c",
+        "matchi-doctor" to "13886ff6f7fc02535bbb5e22a1826dad4258173dd3e5604cffad96669bc0193e",
         "matchi-guard" to "cea4aa8fdaa9fcf0288460b5b4c1ad70097277ced4f2d29efedc24e70468425f",
         "matchi-sampler" to "1b2bb7b42ab86ab91358d8aae61510307d1f2345ceb8cf7bb45c28f4814791f7",
         "sendat" to "ebea4bf5bfc22378508725d9b87d933ea09b8ce0ea8e24ebd4fce453178d5e82",
