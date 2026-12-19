@@ -44,6 +44,5 @@
 ## Build
 
 - The Go tools need Go 1.26 or newer.
-- With no keystore, the APK is signed with the debug key.
 
 See also: [`SECURITY_DETAILS.md`](SECURITY_DETAILS.md), [`HARDWARE.md`](HARDWARE.md).
