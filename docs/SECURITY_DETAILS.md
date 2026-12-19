@@ -1,6 +1,6 @@
 # Security details
 
-Full notes. Short version: [`SECURITY.md`](../SECURITY.md). History: [`CHANGELOG.md`](../CHANGELOG.md).
+Full notes. Short version: [`SECURITY.md`](../SECURITY.md).
 
 ## What MatchiTOOL is
 
