@@ -1,5 +1,6 @@
 (function () {
   'use strict';
+  const { el } = typeof module !== 'undefined' && module.exports ? require('./data-check.js') : window.MatchiCheck;
   const F = '/data/user/0/com.matchi.tool/files';
   const GROUPS = [
     ['Guard', [
@@ -46,7 +47,6 @@
   if (typeof module !== 'undefined' && module.exports) { module.exports = H; return; }
   if (typeof document === 'undefined') return;
 
-  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   async function copy(text) {
     try { await navigator.clipboard.writeText(text); return true; } catch (_) { /* no HTTPS: try the old way */ }
     const ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;opacity:0';

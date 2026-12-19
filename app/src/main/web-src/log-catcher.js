@@ -2,7 +2,7 @@
  const $=id=>document.getElementById(id);
  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  let lastKey='', rows=[], historyMode='', refreshBusy=false, refreshTimer=null, lastId=0, dropped=0, paused=false, filterTimer=null, renderTimer=null;
- let stream=null, streamOk=false, streamFails=0, searchMode=false, errIdx=-1, shown=[], alertCount=0, alertAt=0;
+ let stream=null, streamOk=false, streamFails=0, streamFailAt=0, searchMode=false, errIdx=-1, shown=[], alertCount=0, alertAt=0;
  const baseTitle=document.title;
  const BM_KEY='matchi_lc_bookmarks';
  const bookmarks=new Set(MatchiStore.getJson(BM_KEY,[],Array.isArray));
@@ -113,12 +113,12 @@
   }catch(e){}
   finally{
    clearTimeout(timer); stream=null; streamOk=false;
-   if(!s.stop){if(got)streamFails=0;else streamFails++;if(wantStream()&&streamFails<3)setTimeout(openStream,got?500:2000)}
+   if(!s.stop){if(got)streamFails=0;else{streamFails++;streamFailAt=Date.now()}if(wantStream()&&streamFails<MatchiSse.QUICK_TRIES)setTimeout(openStream,got?500:2000)}
   }
  }
  function syncStream(){
   if(stream&&!wantStream()){stream.stop=true;stream.ctl.abort()}
-  else if(!stream&&wantStream()&&streamFails<3)openStream();
+  else if(!stream&&wantStream()&&MatchiSse.mayOpen(streamFails,streamFailAt,Date.now()))openStream();
  }
 
 /* REDACT-BEGIN (mirror of Redactor.kt; scripts/test_page_redact.js checks both give the same results) */

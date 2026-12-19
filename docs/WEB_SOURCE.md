@@ -12,6 +12,7 @@ The console is one self-contained page: `app/src/main/assets/web/index.html` (th
 | `at-radio-ui.js` | AT & Radio window: AT terminal, VoLTE / VoNR, quick buttons, modem restart. No network mode, band lock or cell lock (those are on the dashboard) |
 | `perf-mode.js` | `mountPerfMode()`: "Performance mode" button (next to Change IP) and its window |
 | `net-core.js` | `window.MatchiNetCore`: router keys per tab, parsers (Data / Wi-Fi / Devices / APN / LAN-DHCP / MTU-MSS), read-only root command and parser, password masking. No DOM, no router call |
+| `net-views.js` | `netViews(ctx)`: the seven tab views of the Network window. Draws only; actions come in through `ctx.A` |
 | `net-tools.js` | `mountNetTools()`: "Network" button and window with seven tabs. Every tab reads; writing tabs ask first and read again after |
 | `info-tip.js` | `window.MatchiTip`: long text as a small icon button (blue "?" info, amber warning, red "!" high risk, purple restart arrow) |
 | `dash-radio.js` | `mountDashRadio()`: Radio settings card under Live device status (network mode, band chips, Lock / Unlock all) |

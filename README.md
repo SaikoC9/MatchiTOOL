@@ -61,6 +61,10 @@ Details: [`docs/BUILD.md`](docs/BUILD.md).
 
 - [Features](docs/FEATURES.md): see everything the app can do
 - [Plugins](docs/PLUGINS.md): add or remove your own tools
+- [API](docs/API.md): every `/api` route and who may call it
+- [Modules](docs/MODULES.md): what each part does
+- [F50 hardware](docs/HARDWARE.md): what the F50 has and the workarounds
+- [Known limits](docs/LIMITS.md)
 - [Uninstall wipe](docs/UNINSTALL_WIPE.md): what is cleaned up when you uninstall
 - [Security](SECURITY.md): what is protected, and what is not
 - [Smbd root](docs/SMBD_ROOT.md): a backup root channel, turned on with **Advanced**. Read the warning first

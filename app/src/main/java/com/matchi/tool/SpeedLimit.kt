@@ -1,7 +1,6 @@
 package com.matchi.tool
 
 object SpeedLimit {
-    const val LAN_IF = "br0"
     val UP_IFS = listOf("wlan0", "usb0")
     const val MIN_KBPS = 8
     const val MAX_KBPS = 125_000

@@ -12,21 +12,7 @@
   const at = (command) => R.at(command, slot());
   const atSlot = (command, sl) => R.at(command, sl);
 
-  const BACKUP = '/data/local/matchitool/imei_backup.txt';
-  const luhnOk = (d) => {
-    if (!/^\d{15}$/.test(d)) return false;
-    let sum = 0;
-    for (let i = 0; i < 15; i++) { let n = +d[14 - i]; if (i % 2) { n *= 2; if (n > 9) n -= 9; } sum += n; }
-    return sum % 10 === 0;
-  };
-  const luhnDigit = (d14) => { for (let c = 0; c < 10; c++) if (luhnOk(d14 + c)) return String(c); return '0'; };
   const IMEI_RX = /(?<!\d)\d{15}(?!\d)/;
-  async function readImei() {
-    for (const c of ['AT+CGSN', 'AT+CGSN=1', 'AT+GSN']) {
-      try { const m = String(await at(c)).match(IMEI_RX); if (m) return m[0]; } catch (_) {}
-    }
-    return androidImei();
-  }
   async function androidImei() {
     try {
       const out = await sh('for C in 1 2; do if [ $C = 1 ]; then service call iphonesubinfo 1 s16 com.android.shell; else service call iphonesubinfo 2 i32 ' + slot() + ' s16 com.android.shell; fi; done 2>&1');
@@ -35,88 +21,6 @@
     } catch (_) {}
     return '';
   }
-  const origKey = () => 'matchi_orig_imei_' + slot();
-  async function backupImei(v) {
-    const line = new Date().toISOString().replace(/[^0-9T:-]/g, '') + ' slot ' + slot() + ' ' + v;
-    const out = await sh('mkdir -p /data/local/matchitool && echo "' + line + '" >> ' + BACKUP + ' && grep -c " ' + v + '$" ' + BACKUP);
-    return /^\d+$/.test(out.trim().split('\n').pop());
-  }
-  async function firstSeen() {
-    try {
-      const out = await sh('grep " slot ' + slot() + ' " ' + BACKUP + ' 2>/dev/null | head -n 1');
-      const m = out.match(/slot \d (\d{15})/); if (m) return m[1];
-    } catch (_) {}
-    return MatchiStore.get(origKey()) || '';
-  }
-  const TARGET = '/data/local/matchitool/imei_target.txt', TRIES = '/data/local/matchitool/imei_tries.txt';
-  async function saveTarget(v) {
-    const sl = slot();
-    const out = await sh('mkdir -p /data/local/matchitool && { grep -v "^' + sl + ' " ' + TARGET + ' 2>/dev/null; echo "' + sl + ' ' + v + '"; } > ' + TARGET + '.n && mv -f ' + TARGET + '.n ' + TARGET +
-      ' && { grep -v "^' + sl + ' " ' + TRIES + ' > ' + TRIES + '.n 2>/dev/null; mv -f ' + TRIES + '.n ' + TRIES + '; } ; grep -c "^' + sl + ' ' + v + '$" ' + TARGET);
-    return /^1$/.test(out.trim().split('\n').pop());
-  }
-  async function savedTarget() {
-    try { const m = (await sh('grep "^' + slot() + ' " ' + TARGET + ' 2>/dev/null | head -n 1')).match(/^\d (\d{15})/m); return m ? m[1] : ''; } catch (_) { return ''; }
-  }
-  async function applySaved() {
-    const r = await api('/api/imei/apply', { method: 'POST', body: JSON.stringify({ force: true }) });
-    if (r.error) throw new Error(r.error);
-    if (r.success !== true) throw new Error(String(r.message || r.result || 'IMEI apply failed'));
-    return String(r.message || r.result || '');
-  }
-  let imeiGen = 0;
-  async function showImei(tries) {
-    const gen = ++imeiGen, max = tries == null ? 12 : tries;
-    for (let n = 0; ; n++) {
-      const cur = document.getElementById('matchi_imei_cur'); if (!cur || gen !== imeiGen) return;   // window closed / superseded
-      try {
-        const v = await readImei();
-        if (gen !== imeiGen) return;
-        const sv = document.getElementById('matchi_imei_saved');
-        let t = ''; try { t = await savedTarget(); } catch (_) {}
-        if (!v && n < max) {
-          cur.textContent = 'reading… (modem not answering yet)';
-          if (sv) sv.textContent = t ? 'Kept after reboot: ' + t : 'Not saved for reboot yet.';
-          await new Promise((r) => setTimeout(r, 4000)); continue;
-        }
-        cur.textContent = v || 'unreadable (the modem did not answer; press IMEI above to try again)';
-        if (sv) sv.textContent = !t ? 'Not saved for reboot yet.'
-          : 'Kept after reboot: ' + t + (!v ? '' : v === t ? '  (active: the modem reports it)' : '  (the modem reports a different IMEI: press Apply saved IMEI now)');
-        if (v) {
-          if (!MatchiStore.get(origKey())) MatchiStore.set(origKey(), v);
-          try { if (!(await firstSeen())) await backupImei(v); } catch (_) {}   // first time this slot is seen: keep it
-        }
-        return;
-      } catch (e) { cur.textContent = 'unreadable (' + e.message + ')'; return; }
-    }
-  }
-  async function writeImei(imei) {
-    if (/^\d{14}$/.test(imei)) imei += luhnDigit(imei);
-    if (!luhnOk(imei)) throw new Error('IMEI must be 15 digits with a valid check digit');
-    if (/^(\d)\1{14}$/.test(imei)) throw new Error('That IMEI is not valid');
-    const before = await readImei();
-    if (!before) throw new Error('The current IMEI could not be read, so nothing was changed (no way to go back)');
-    if (before === imei) throw new Error('That is already the current IMEI');
-    if (!(await askDialog({ title: 'Change the IMEI?', message: 'SIM slot ' + slot() + '\nfrom ' + before + '\nto ' + imei + '\n\nA wrong IMEI can break the SIM connection.', check: 'I understand', okText: 'Change IMEI', danger: true, maxWidth: '360px' }))) return false;
-    if (!(await backupImei(before))) throw new Error('Backup failed. IMEI unchanged.');
-    log('Backup saved: ' + before + ' (' + BACKUP + ')');
-    log('> AT+SPIMEI=' + slot() + ',"' + imei + '"');
-    const r = await at('AT+SPIMEI=' + slot() + ',"' + imei + '"');
-    log(r || '(no output)');
-    if (/ERROR/i.test(r) || !/OK/i.test(r)) throw new Error('Modem rejected the change (' + (r.trim() || 'no reply') + '). IMEI unchanged.');
-    try { log((await saveTarget(imei)) ? 'Saved for every boot: the IMEI is written again if the firmware restores the old one.' : 'Could not save the IMEI for reboot (the change may be lost at the next boot).'); }
-    catch (e) { log('Saving for reboot failed: ' + e.message); }
-    let now = ''; try { now = await readImei(); } catch (_) {}
-    log('IMEI now reads: ' + (now || 'unknown') + (now === imei ? '' : ' (may only change after a modem restart)'));
-    if (await askConfirm('IMEI written. Restart modem to apply? Data drops ~30 s.', 'Restart modem', false)) {
-      log('> AT+CFUN=1,1');
-      try { log(await at('AT+CFUN=1,1') || '(no output)'); } catch (e) { log('Restart: ' + e.message); }
-      createToast('Modem restarting. Reopen this window in about 30 seconds to check the IMEI.', 'green');
-    } else createToast('IMEI written. Restart the modem or the router for it to take effect.', 'green');
-    return true;
-  }
-
-
 
   const out = () => document.getElementById('at_out');
   function log(line) { const o = out(); if (!o) return; o.textContent += line + '\n'; o.scrollTop = o.scrollHeight; }

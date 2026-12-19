@@ -103,7 +103,7 @@ The updater (upload or https link, max 120 MB, redirects stay https) accepts an 
 
 ## Other notes
 
-- **IMEI rewrite:** `AT+SPIMEI`, re-applied at boot. Restricted or illegal in some countries. Use only on your own device, where allowed.
+- **IMEI rewrite:** `AT+SPIMEI` from the AT console. The boot keeper re-applies an IMEI only if `/data/local/matchitool/imei_target.txt` already has one; the page no longer writes that file. Restricted or illegal in some countries. Use only on your own device, where allowed.
 - **Logs** may contain device and network data. Exports can hide private data (SMS text, numbers, IMEI / ICCID, passwords, tokens). Keep exports private.
 - **Not done:** visibility into what a plugin did outside command text.
 

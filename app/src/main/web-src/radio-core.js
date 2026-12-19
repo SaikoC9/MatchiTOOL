@@ -46,6 +46,7 @@ window.MatchiRadio = (() => {
   async function zte(op, params, retry) {
     const r = await api('/api/zte', { method: 'POST', body: JSON.stringify({ op, params, retry: retry || 0 }) });
     if (r.error) throw new Error(r.error);
+    if (op === 'get') return r.data && typeof r.data === 'object' && !Array.isArray(r.data) ? r.data : {};
     return r.data;
   }
   async function setRouter(params, allowEmpty, retry) {

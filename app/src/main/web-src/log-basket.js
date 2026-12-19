@@ -13,7 +13,7 @@ function render(){
 }
 async function load(){
  $('lbinfo').textContent='Loading';
- try{const d=await api('/api/logs/basket');rows=d.rows||[];$('lbnote').textContent=d.bootNote||'';$('lbinfo').textContent=rows.length+' logs'+(d.running?' · logging':'');render()}
+ try{const d=await api('/api/logs/basket');rows=Array.isArray(d.rows)?d.rows:[];$('lbnote').textContent=d.bootNote||'';$('lbinfo').textContent=rows.length+' logs'+(d.running?' · logging':'');render()}
  catch(e){$('lbinfo').textContent='Could not load';$('lbnote').textContent=String(e.message||e)}
 }
 async function textOf(r,full){
@@ -58,7 +58,7 @@ $('lbdelete').onclick=async()=>{
  const ok=p.filter(r=>r.canDelete),skip=p.length-ok.length;
  if(!ok.length){createToast('Can\'t delete the active session or live boot files.','orange');return}
  const au=ok.some(r=>r.type==='audit');if(!(await askConfirm('Delete '+ok.length+' log(s) permanently?'+(au?'\n\nThe audit log records which device ran root commands. Deleting it adds a "cleared" entry. Root sign-in required.':'')+(ok.some(r=>r.type==='boot')?'\n\nDeleting boot capture files requires a root sign-in.':'')+(skip?'\n'+skip+' selected row(s) cannot be deleted here and will stay.':''),'Delete',true)))return;
- try{const d=await api('/api/logs/basket/delete',{method:'POST',body:JSON.stringify({ids:ok.map(r=>r.id)})});const rs=d.results||[],n=rs.filter(x=>x.ok).length,why=(rs.find(x=>!x.ok&&x.reason)||{}).reason;createToast('Deleted '+n+' of '+ok.length+(why?' ('+why+')':''),n===ok.length?'':'orange');$('lbout').style.display='none';$('lbviewtitle').textContent='';$('lbviewtools').style.display='none'}
+ try{const d=await api('/api/logs/basket/delete',{method:'POST',body:JSON.stringify({ids:ok.map(r=>r.id)})});const rs=Array.isArray(d.results)?d.results:[],n=rs.filter(x=>x.ok).length,why=(rs.find(x=>!x.ok&&x.reason)||{}).reason;createToast('Deleted '+n+' of '+ok.length+(why?' ('+why+')':''),n===ok.length?'':'orange');$('lbout').style.display='none';$('lbviewtitle').textContent='';$('lbviewtools').style.display='none'}
  catch(e){createToast('Delete failed: '+(e.message||e),'red')}
  load();
 };

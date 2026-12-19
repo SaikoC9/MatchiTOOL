@@ -41,7 +41,6 @@ object Footprint {
     const val AGH_CHAIN = "AGH_UI"
 
     const val TC_DEVICE = "br0"
-    const val TC_ROOT_QDISC = "htb 1:"
     val TC_INGRESS_DEVICES = listOf("wlan0", "usb0")
     val TC_PRIO_V4 = 1000..1255               // 1000 + last octet
     val TC_PRIO_V6 = 1300..1555               // 1300 + last octet
@@ -49,7 +48,6 @@ object Footprint {
     val PROCESS_NAMES = listOf("matchi-guard", "matchi-sampler", "matchi-doctor", "sendat", "zreq", "AdGuardHome")
 
     const val LOGD_PID = "$BASE_DIR/bootlogs/logd.pid"
-    const val LOGD_CAP_PREFIX = "$BASE_DIR/bootlogs/.cap."
 
     enum class Class { REMOVE, LEAVE, UNKNOWN }
 

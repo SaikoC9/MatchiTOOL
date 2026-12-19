@@ -10,7 +10,7 @@ object LanRevert {
     private val running = AtomicBoolean(false)
 
     private fun readNote(ctx: Context): Pair<Boolean, LanPending.Note?> {
-        val direct = try { LanPending.file(ctx.filesDir).takeIf { it.isFile }?.readText() } catch (_: Exception) { null }
+        val direct = try { LanPending.file(ctx.filesDir).takeIf { it.isFile }?.readText() } catch (e: Exception) { Quiet.note("LanRevert.readNote", e); null }
         LanPending.parse(direct)?.let { return true to it }
         if (RootShell.inMatchiUserMode()) return true to null
         val new = LanPending.file(ctx.filesDir).path
@@ -65,7 +65,7 @@ object LanRevert {
                 var seen: LanPending.Seen? = null
                 if (newAns) {
                     pointAt(ctx, note.new.ip)
-                    seen = try { LanPending.seenFrom(ZteClient.call(ctx, "get", mapOf("multi_data" to "1", "cmd" to LanPending.READ_CMD))) } catch (_: Exception) { null }
+                    seen = try { LanPending.seenFrom(ZteClient.call(ctx, "get", mapOf("multi_data" to "1", "cmd" to LanPending.READ_CMD))) } catch (e: Exception) { Quiet.note("LanRevert.readNewRouter", e); null }
                 }
                 val oldAns = !newAns && ZteClient.answers(note.old.ip)
                 val over = System.currentTimeMillis() >= deadline

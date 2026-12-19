@@ -35,6 +35,15 @@ class HostService : Service() {
 
     override fun onStartCommand(i: Intent?, f: Int, id: Int): Int {
         LogCatcher.initialize(applicationContext)
+        startForegroundNotification()
+        if (!DeviceGate.supported) return stopUnsupported()
+        if (initialized.compareAndSet(false, true)) startOnce()
+        if (i?.action == ACTION_RUN_BOOT_TASKS) runBootTasks()
+        if (i?.action == ACTION_AFTER_UPDATE) workers.execute { refreshBootHelpers() }
+        return START_STICKY
+    }
+
+    private fun startForegroundNotification() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26) {
             if (nm.getNotificationChannel(NotifyChannel.ID) == null) nm.createNotificationChannel(NotificationChannel(NotifyChannel.ID, "MatchiTOOL", NotificationManager.IMPORTANCE_MIN))
@@ -44,105 +53,137 @@ class HostService : Service() {
             .setContentTitle("MatchiTOOL running").setContentText("LAN · port ${Prefs.PORT}")
             .setSmallIcon(R.drawable.ic_stat_matchi).build()
         startForeground(1, n)
-        if (!DeviceGate.supported) {
-            LogCatcher.log("WARNING", "HostService", "Device not supported (ZTE F50 only): ${DeviceGate.describe().replace('\n', ' ')}")
-            stopForeground(Service.STOP_FOREGROUND_REMOVE); stopSelf()
-            return START_NOT_STICKY
-        }
+    }
 
-        if (initialized.compareAndSet(false, true)) {
-            registerShutdownReceiver()
-            workers.execute { startWebHost() }
-            val notificationHidden = AtomicBoolean(false)
-            for (delay in longArrayOf(6, 45, 120)) {
-                workers.schedule(Runnable {
-                    try {
-                        if (!notificationHidden.get()) {
-                            val r = RootShell.run(applicationContext, "cmd appops set $packageName POST_NOTIFICATION ignore; cmd appops get $packageName POST_NOTIFICATION", 10_000)
-                            val done = r.success && r.content.contains("ignore", ignoreCase = true)
-                            val unsupported = !done && r.success && r.content.contains("No operations", ignoreCase = true)
-                            if (done || unsupported) notificationHidden.set(true)
-                            LogCatcher.log("INFO", "HostService", "Notification hidden: ${if (done) "yes" else if (unsupported) "not supported on this ROM (hide it in Android app settings)" else "no (root not available): ${r.content.take(120)}"}")
-                        }
-                    } catch (e: Exception) { LogCatcher.log("WARNING", "HostService", "Hide notification failed: ${e.message}") }
-                }, delay, TimeUnit.SECONDS)
-            }
-            val idleWhitelisted = AtomicBoolean(false)
-            for (delay in longArrayOf(20, 120)) {
-                workers.schedule(Runnable {
-                    try {
-                        if (!idleWhitelisted.get()) {
-                            val pm = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
-                            if (pm.isIgnoringBatteryOptimizations(packageName)) {
-                                idleWhitelisted.set(true)
-                                Prefs.setBatteryNeeded(applicationContext, false)
-                                LogCatcher.log("INFO", "HostService", "Battery optimization exemption: already on")
-                                return@Runnable
-                            }
-                            val r = RootShell.run(applicationContext, "cmd deviceidle whitelist +$packageName; cmd deviceidle whitelist | grep -c $packageName", 10_000)
-                            val done = r.success && (r.content.trim().lastOrNull() ?: '0') != '0'
-                            if (done) idleWhitelisted.set(true)
-                            if (!done && delay == 120L) Prefs.setBatteryNeeded(applicationContext, true)
-                            LogCatcher.log("INFO", "HostService", "Battery optimization exemption: ${if (done) "yes" else "no: " + r.content.take(100)}")
-                        }
-                    } catch (e: Exception) { LogCatcher.log("WARNING", "HostService", "Battery exemption failed: ${e.message}") }
-                }, delay, TimeUnit.SECONDS)
-            }
-            for (delay in longArrayOf(4, 30, 90, 180)) {
-                workers.schedule({
-                    try { ZteClient.autoDetect(applicationContext) }
-                    catch (e: Exception) { LogCatcher.log("WARNING", "HostService", "Router auto-detect failed: ${e.message}") }
-                }, delay, TimeUnit.SECONDS)
-            }
-            for (delay in longArrayOf(3, 30, 90)) {
-                workers.schedule({
-                    try { HostControl.openLanFirewall(applicationContext) }
-                    catch (e: Exception) { LogCatcher.log("WARNING", "HostService", "LAN firewall check failed: ${e.message}") }
-                }, delay, TimeUnit.SECONDS)
-            }
-            workers.scheduleWithFixedDelay({
+    private fun stopUnsupported(): Int {
+        LogCatcher.log("WARNING", "HostService", "Device not supported (ZTE F50 only): ${DeviceGate.describe().replace('\n', ' ')}")
+        stopForeground(Service.STOP_FOREGROUND_REMOVE); stopSelf()
+        return START_NOT_STICKY
+    }
+
+    private fun startOnce() {
+        registerShutdownReceiver()
+        workers.execute { startWebHost() }
+        hideNotificationLater()
+        exemptBatteryLater()
+        detectRouterLater()
+        keepLanFirewallOpen()
+        keepRootArmed()
+        startLoops()
+        ensureReaperLater()
+        cleanOldTmpLater()
+    }
+
+    private fun hideNotificationLater() {
+        val notificationHidden = AtomicBoolean(false)
+        for (delay in longArrayOf(6, 45, 120)) {
+            workers.schedule(Runnable {
                 try {
-                    lanTicks++
-                    val names = HostControl.lanInterfaceNames().split(',').filter { it.isNotEmpty() }
-                    val fresh = names.filter { it !in seenLanIfs }
-                    seenLanIfs.retainAll(names.toSet())
-                    val periodic = lanTicks % 7 == 0
-                    if (fresh.isNotEmpty() || periodic) {
-                        seenLanIfs.addAll(names)
-                        LogCatcher.log("INFO", "HostService", "LAN firewall opened (new interfaces: ${fresh.joinToString(",").ifEmpty { "none" }}, periodic=$periodic)")
-                        HostControl.openLanFirewall(applicationContext)
+                    if (!notificationHidden.get()) {
+                        val r = RootShell.run(applicationContext, "cmd appops set $packageName POST_NOTIFICATION ignore; cmd appops get $packageName POST_NOTIFICATION", 10_000)
+                        val done = r.success && r.content.contains("ignore", ignoreCase = true)
+                        val unsupported = !done && r.success && r.content.contains("No operations", ignoreCase = true)
+                        if (done || unsupported) notificationHidden.set(true)
+                        LogCatcher.log("INFO", "HostService", "Notification hidden: ${if (done) "yes" else if (unsupported) "not supported on this ROM (hide it in Android app settings)" else "no (root not available): ${r.content.take(120)}"}")
                     }
-                } catch (e: Exception) { LogCatcher.log("WARNING", "HostService", "LAN interface watch failed: ${e.message}") }
-            }, 45, 45, TimeUnit.SECONDS)
-            val rearmPacer = SaikoCore.RearmPacer()
-            fun rearmTick() {
-                var wait = 30L
-                try { wait = rearmPacer.next(SaikoRoot.rearm(applicationContext)) { LogCatcher.log("INFO", "HostService", it) } }
-                catch (e: Exception) { LogCatcher.log("WARNING", "HostService", "Root bootstrap re-arm failed: ${e.message}") }
-                try { workers.schedule(Runnable { rearmTick() }, wait, TimeUnit.SECONDS) }
-                catch (_: java.util.concurrent.RejectedExecutionException) { }
-            }
-            workers.schedule(Runnable { rearmTick() }, 20, TimeUnit.SECONDS)
-            try { WifiAutoLoop.sync(applicationContext) } catch (e: Exception) { LogCatcher.log("WARNING", "HostService", "Wi-Fi auto switch start failed: ${e.message}") }
-            try { SpeedLimitLoop.sync(applicationContext) } catch (e: Exception) { LogCatcher.log("WARNING", "HostService", "Speed limit loop start failed: ${e.message}") }
-            workers.scheduleWithFixedDelay({
-                try { DailyUsage.poll(applicationContext) } catch (e: Exception) { Quiet.note("HostService.dailyUsage", e) }
-            }, 40, 60, TimeUnit.SECONDS)
-            val reaperReady = AtomicBoolean(false)
-            for (delay in longArrayOf(20, 150)) {
-                workers.schedule(Runnable {
-                    try { if (!reaperReady.get() && Reaper.ensureCurrent(applicationContext)) reaperReady.set(true) }
-                    catch (e: Exception) { LogCatcher.log("WARNING", "HostService", "Reaper check failed: ${e.message}") }
-                }, delay, TimeUnit.SECONDS)
-            }
-            if (!Prefs.oldTmpCleaned(applicationContext)) workers.schedule({ cleanOldTmpFiles() }, 200, TimeUnit.SECONDS)
+                } catch (e: Exception) { LogCatcher.log("WARNING", "HostService", "Hide notification failed: ${e.message}") }
+            }, delay, TimeUnit.SECONDS)
         }
-        if (i?.action == ACTION_RUN_BOOT_TASKS) runBootTasks()
-        if (i?.action == ACTION_AFTER_UPDATE) workers.execute {
-            try { BootLogd.ensureCurrent(this) } catch (e: Exception) { LogCatcher.log("ERROR", "HostService", "Boot capture check failed: ${e.message}") }
-            try { Reaper.ensureCurrent(this) } catch (e: Exception) { LogCatcher.log("ERROR", "HostService", "Reaper check failed: ${e.message}") }
+    }
+
+    private fun exemptBatteryLater() {
+        val idleWhitelisted = AtomicBoolean(false)
+        for (delay in longArrayOf(20, 120)) {
+            workers.schedule(Runnable {
+                try {
+                    if (!idleWhitelisted.get()) {
+                        val pm = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+                        if (pm.isIgnoringBatteryOptimizations(packageName)) {
+                            idleWhitelisted.set(true)
+                            Prefs.setBatteryNeeded(applicationContext, false)
+                            LogCatcher.log("INFO", "HostService", "Battery optimization exemption: already on")
+                            return@Runnable
+                        }
+                        val r = RootShell.run(applicationContext, "cmd deviceidle whitelist +$packageName; cmd deviceidle whitelist | grep -c $packageName", 10_000)
+                        val done = r.success && (r.content.trim().lastOrNull() ?: '0') != '0'
+                        if (done) idleWhitelisted.set(true)
+                        if (!done && delay == 120L) Prefs.setBatteryNeeded(applicationContext, true)
+                        LogCatcher.log("INFO", "HostService", "Battery optimization exemption: ${if (done) "yes" else "no: " + r.content.take(100)}")
+                    }
+                } catch (e: Exception) { LogCatcher.log("WARNING", "HostService", "Battery exemption failed: ${e.message}") }
+            }, delay, TimeUnit.SECONDS)
         }
-        return START_STICKY
+    }
+
+    private fun detectRouterLater() {
+        for (delay in longArrayOf(4, 30, 90, 180)) {
+            workers.schedule({
+                try { ZteClient.autoDetect(applicationContext) }
+                catch (e: Exception) { LogCatcher.log("WARNING", "HostService", "Router auto-detect failed: ${e.message}") }
+            }, delay, TimeUnit.SECONDS)
+        }
+    }
+
+    private fun keepLanFirewallOpen() {
+        for (delay in longArrayOf(3, 30, 90)) {
+            workers.schedule({
+                try { HostControl.openLanFirewall(applicationContext) }
+                catch (e: Exception) { LogCatcher.log("WARNING", "HostService", "LAN firewall check failed: ${e.message}") }
+            }, delay, TimeUnit.SECONDS)
+        }
+        workers.scheduleWithFixedDelay({
+            try {
+                lanTicks++
+                val names = HostControl.lanInterfaceNames().split(',').filter { it.isNotEmpty() }
+                val fresh = names.filter { it !in seenLanIfs }
+                seenLanIfs.retainAll(names.toSet())
+                val periodic = lanTicks % 7 == 0
+                if (fresh.isNotEmpty() || periodic) {
+                    seenLanIfs.addAll(names)
+                    LogCatcher.log("INFO", "HostService", "LAN firewall opened (new interfaces: ${fresh.joinToString(",").ifEmpty { "none" }}, periodic=$periodic)")
+                    HostControl.openLanFirewall(applicationContext)
+                }
+            } catch (e: Exception) { LogCatcher.log("WARNING", "HostService", "LAN interface watch failed: ${e.message}") }
+        }, 45, 45, TimeUnit.SECONDS)
+    }
+
+    private fun keepRootArmed() {
+        val rearmPacer = SaikoCore.RearmPacer()
+        fun rearmTick() {
+            var wait = 30L
+            try { wait = rearmPacer.next(SaikoRoot.rearm(applicationContext)) { LogCatcher.log("INFO", "HostService", it) } }
+            catch (e: Exception) { LogCatcher.log("WARNING", "HostService", "Root bootstrap re-arm failed: ${e.message}") }
+            try { workers.schedule(Runnable { rearmTick() }, wait, TimeUnit.SECONDS) }
+            catch (_: java.util.concurrent.RejectedExecutionException) { }
+        }
+        workers.schedule(Runnable { rearmTick() }, 20, TimeUnit.SECONDS)
+    }
+
+    private fun startLoops() {
+        try { WifiAutoLoop.sync(applicationContext) } catch (e: Exception) { LogCatcher.log("WARNING", "HostService", "Wi-Fi auto switch start failed: ${e.message}") }
+        try { SpeedLimitLoop.sync(applicationContext) } catch (e: Exception) { LogCatcher.log("WARNING", "HostService", "Speed limit loop start failed: ${e.message}") }
+        workers.scheduleWithFixedDelay({
+            try { DailyUsage.poll(applicationContext) } catch (e: Exception) { Quiet.note("HostService.dailyUsage", e) }
+        }, 40, 60, TimeUnit.SECONDS)
+    }
+
+    private fun ensureReaperLater() {
+        val reaperReady = AtomicBoolean(false)
+        for (delay in longArrayOf(20, 150)) {
+            workers.schedule(Runnable {
+                try { if (!reaperReady.get() && Reaper.ensureCurrent(applicationContext)) reaperReady.set(true) }
+                catch (e: Exception) { LogCatcher.log("WARNING", "HostService", "Reaper check failed: ${e.message}") }
+            }, delay, TimeUnit.SECONDS)
+        }
+    }
+
+    private fun cleanOldTmpLater() {
+        if (!Prefs.oldTmpCleaned(applicationContext)) workers.schedule({ cleanOldTmpFiles() }, 200, TimeUnit.SECONDS)
+    }
+
+    private fun refreshBootHelpers() {
+        try { BootLogd.ensureCurrent(this) } catch (e: Exception) { LogCatcher.log("ERROR", "HostService", "Boot capture check failed: ${e.message}") }
+        try { Reaper.ensureCurrent(this) } catch (e: Exception) { LogCatcher.log("ERROR", "HostService", "Reaper check failed: ${e.message}") }
     }
 
     private fun startWebHost() {

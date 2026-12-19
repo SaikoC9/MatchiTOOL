@@ -55,13 +55,13 @@ internal class WifiAutoPortImpl(private val ctx: Context) : WifiAutoPort {
         val ok = try {
             FileOutputStream(stateTmp).use { out -> out.write(WifiGoform.stateText(band).toByteArray(Charsets.UTF_8)); out.flush(); out.fd.sync() }
             stateTmp.renameTo(stateFile)
-        } catch (e: Exception) { false }
+        } catch (e: Exception) { Quiet.note("WifiAutoLoop.writeState", e); false }
         if (ok) { lastHolds = true; seenHolds = true; problem = null } else log("The state file could not be written, so Wi-Fi is left on")
         return ok
     }
 
     override fun clearState() {
-        val ok = try { (!stateFile.exists() || stateFile.delete()) && (!stateTmp.exists() || stateTmp.delete()) } catch (e: Exception) { false }
+        val ok = try { (!stateFile.exists() || stateFile.delete()) && (!stateTmp.exists() || stateTmp.delete()) } catch (e: Exception) { Quiet.note("WifiAutoLoop.clearState", e); false }
         if (ok) { lastHolds = false; seenHolds = false } else log("The state file could not be removed")
     }
 

@@ -86,9 +86,10 @@ internal fun WebServer.routeRoot(s: Req, uri: String): Reply? = when {
         if (readOnly) auditBusy(s.remoteIpAddress ?: "?", "at") else auditShell(s.remoteIpAddress ?: "?", cmd, "at-write")
         BinaryCheck.problem(ctx, "sendat")?.let { why -> return@run json(St.OK, JSONObject().put("success", false).put("result", why)) }
         val q = "'" + cmd.replace("'", "'\\''") + "'"
-        val r = RootShell.run(ctx, File(ctx.filesDir, "sendat").absolutePath + " -n $slot -c $q", 15000)
-        if (!r.success && RootShell.matchiUserMode(r)) {
-            val b = UserShell.run(ctx.filesDir, MatchiAt.command(cmd, slot), 15000)
+        val shell = runRootThenUser(File(ctx.filesDir, "sendat").absolutePath + " -n $slot -c $q", 15000) { MatchiAt.command(cmd, slot) }
+        val r = shell.root
+        if (shell.userMode) {
+            val b = shell.result
             val refused = MatchiAt.matchiUserMode(b.content)
             return@run json(St.OK, JSONObject().put("success", b.success && !refused)
                 .put("result", if (refused) r.content.trim() else MatchiAt.decode(b.content))

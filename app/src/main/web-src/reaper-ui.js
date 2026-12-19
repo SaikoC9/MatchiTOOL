@@ -1,5 +1,6 @@
 (function () {
   'use strict';
+  const { el } = typeof module !== 'undefined' && module.exports ? require('./data-check.js') : window.MatchiCheck;
 
   function statusView(st, enabled, err) {
     if (err) return { text: 'Can\'t read state: ' + String(err), level: 'warn' };
@@ -21,7 +22,6 @@
   if (typeof module !== 'undefined' && module.exports) { module.exports = H; return; }
   if (typeof document === 'undefined') return;
 
-  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const css = document.createElement('style');
   css.textContent = 'header .hd-tool{height:22px;min-height:0!important;padding:0 9px!important;font-size:10.5px!important;line-height:1!important;font-weight:600!important;border-radius:999px!important;color:var(--fg)!important;background:transparent!important;border:1px solid rgba(255,255,255,.22)!important;box-shadow:none!important;transform:none!important;flex:none;margin:0!important;width:auto!important;white-space:nowrap}header #hdTools{display:flex;flex:none;gap:6px;align-items:center;margin-right:6px}header .hd-tool:hover{background:rgba(255,255,255,.08)!important}' +
     '#reaperpop .rp-hd{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 6px}' +

@@ -351,31 +351,9 @@ class WebGateProxy(
     private val dropResp = setOf("connection", "keep-alive", "transfer-encoding", "content-length", "set-cookie", "proxy-connection")
 
     private fun forward(req: Req, gate: Gate, out: java.io.OutputStream) {
-        val up = Socket()
-        val raw: ByteArray
-        val rawLen: Int
-        try {
-            up.connect(InetSocketAddress("127.0.0.1", cfg.upstreamPort), 3000); up.soTimeout = 30_000
-            val sb = StringBuilder("${req.method} ${req.target} HTTP/1.0\r\nHost: 127.0.0.1:${cfg.upstreamPort}\r\nAccept-Encoding: identity\r\n")
-            for ((k, v) in req.headers) if (k !in dropReq) sb.append(k).append(": ").append(v).append("\r\n")
-            if (req.header("origin") != null) sb.append("Origin: http://127.0.0.1:${cfg.upstreamPort}\r\n")
-            if (req.header("referer") != null) sb.append("Referer: http://127.0.0.1:${cfg.upstreamPort}/\r\n")
-            synchronized(lock) { cookieHeader(gate) }?.let { sb.append("Cookie: ").append(it).append("\r\n") }
-            if (req.body.isNotEmpty() || req.method == "POST" || req.method == "PUT") sb.append("Content-Length: ${req.body.size}\r\n")
-            sb.append("\r\n")
-            val o = up.getOutputStream()
-            o.write(sb.toString().toByteArray(Charsets.ISO_8859_1)); o.write(req.body); o.flush()
-            val bo = RespBuf(); val buf = ByteArray(16384); val i = up.getInputStream()
-            while (true) {
-                val n = i.read(buf); if (n < 0) break
-                bo.write(buf, 0, n)
-                if (bo.size() > MAX_RESP) { text(out, 502, "Bad Gateway", "Answer too large."); return }
-            }
-            raw = bo.array(); rawLen = bo.size()
-        } catch (e: Exception) {
-            Quiet.note("WebGateProxy.forward ${req.method} ${req.path}", e)
-            text(out, 502, "Bad Gateway", "The page does not answer on 127.0.0.1:${cfg.upstreamPort}. Start it in the plugin. (${req.method} ${req.path}: ${e.javaClass.simpleName}: ${e.message})"); return
-        } finally { try { up.close() } catch (e: Exception) { Quiet.note("WebGateProxy.closeUpstream", e) } }
+        val up = fetchUpstream(req, gate, out) ?: return
+        val raw = up.bytes
+        val rawLen = up.len
 
         var cut = -1
         for (k in 0..rawLen - 4) if (raw[k] == 13.toByte() && raw[k + 1] == 10.toByte() && raw[k + 2] == 13.toByte() && raw[k + 3] == 10.toByte()) { cut = k; break }
@@ -391,23 +369,7 @@ class WebGateProxy(
             val i = l.indexOf(':'); if (i <= 0) continue
             rh.add(l.substring(0, i).trim() to l.substring(i + 1).trim())
         }
-        // Target cookies never reach the browser.
-        for ((k, v) in rh) if (k.equals("set-cookie", true)) {
-            val pair = v.substringBefore(';').trim()
-            val name = pair.substringBefore('=').trim()
-            if (!pair.contains('=') || !COOKIE_NAME_RX.matches(name) || name == cfg.cookieName) continue
-            val value = pair.substringAfter('=')
-            val lc = v.lowercase()
-            val cleared = value.isEmpty() || Regex("max-age=\\s*(0|-)").containsMatchIn(lc) || lc.contains("expires=thu, 01 jan 1970")
-            synchronized(lock) {
-                if (cleared) {
-                    gate.jar.remove(name)
-                } else if (value.length <= 4096 && (gate.jar.containsKey(name) || gate.jar.size < MAX_JAR)) {
-                    gate.jar[name] = pair
-                }
-                Unit
-            }
-        }
+        storeCookies(rh, gate)
         val ctype = rh.firstOrNull { it.first.equals("content-type", true) }?.second ?: ""
         val encoded = rh.any { it.first.equals("content-encoding", true) }
         val isHtml = ctype.lowercase().startsWith("text/html")
@@ -435,6 +397,54 @@ class WebGateProxy(
         out.write(sb.toString().toByteArray(Charsets.ISO_8859_1))
         if (!noBody) out.write(body, bodyStart, bodyLen)
         out.flush()
+    }
+
+    private class Upstream(val bytes: ByteArray, val len: Int)
+
+    private fun fetchUpstream(req: Req, gate: Gate, out: java.io.OutputStream): Upstream? {
+        val up = Socket()
+        try {
+            up.connect(InetSocketAddress("127.0.0.1", cfg.upstreamPort), 3000); up.soTimeout = 30_000
+            val sb = StringBuilder("${req.method} ${req.target} HTTP/1.0\r\nHost: 127.0.0.1:${cfg.upstreamPort}\r\nAccept-Encoding: identity\r\n")
+            for ((k, v) in req.headers) if (k !in dropReq) sb.append(k).append(": ").append(v).append("\r\n")
+            if (req.header("origin") != null) sb.append("Origin: http://127.0.0.1:${cfg.upstreamPort}\r\n")
+            if (req.header("referer") != null) sb.append("Referer: http://127.0.0.1:${cfg.upstreamPort}/\r\n")
+            synchronized(lock) { cookieHeader(gate) }?.let { sb.append("Cookie: ").append(it).append("\r\n") }
+            if (req.body.isNotEmpty() || req.method == "POST" || req.method == "PUT") sb.append("Content-Length: ${req.body.size}\r\n")
+            sb.append("\r\n")
+            val o = up.getOutputStream()
+            o.write(sb.toString().toByteArray(Charsets.ISO_8859_1)); o.write(req.body); o.flush()
+            val bo = RespBuf(); val buf = ByteArray(16384); val i = up.getInputStream()
+            while (true) {
+                val n = i.read(buf); if (n < 0) break
+                bo.write(buf, 0, n)
+                if (bo.size() > MAX_RESP) { text(out, 502, "Bad Gateway", "Answer too large."); return null }
+            }
+            return Upstream(bo.array(), bo.size())
+        } catch (e: Exception) {
+            Quiet.note("WebGateProxy.forward ${req.method} ${req.path}", e)
+            text(out, 502, "Bad Gateway", "The page does not answer on 127.0.0.1:${cfg.upstreamPort}. Start it in the plugin. (${req.method} ${req.path}: ${e.javaClass.simpleName}: ${e.message})"); return null
+        } finally { try { up.close() } catch (e: Exception) { Quiet.note("WebGateProxy.closeUpstream", e) } }
+    }
+
+    private fun storeCookies(rh: List<Pair<String, String>>, gate: Gate) {
+        // Target cookies never reach the browser.
+        for ((k, v) in rh) if (k.equals("set-cookie", true)) {
+            val pair = v.substringBefore(';').trim()
+            val name = pair.substringBefore('=').trim()
+            if (!pair.contains('=') || !COOKIE_NAME_RX.matches(name) || name == cfg.cookieName) continue
+            val value = pair.substringAfter('=')
+            val lc = v.lowercase()
+            val cleared = value.isEmpty() || Regex("max-age=\\s*(0|-)").containsMatchIn(lc) || lc.contains("expires=thu, 01 jan 1970")
+            synchronized(lock) {
+                if (cleared) {
+                    gate.jar.remove(name)
+                } else if (value.length <= 4096 && (gate.jar.containsKey(name) || gate.jar.size < MAX_JAR)) {
+                    gate.jar[name] = pair
+                }
+                Unit
+            }
+        }
     }
 }
 

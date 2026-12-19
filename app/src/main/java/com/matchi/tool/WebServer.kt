@@ -53,7 +53,7 @@ class WebServer(internal val ctx: Context) {
 
     private fun seedPlugins() {
         @Suppress("DEPRECATION")
-        val ver = try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionCode } catch (_: Exception) { 0 }
+        val ver = try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionCode } catch (e: Exception) { Quiet.note("WebServer.seedPlugins.version", e); 0 }
         val refresh = Prefs.seededVersion(ctx) != ver
         val sendat = File(ctx.filesDir, "sendat")
         var copied = true

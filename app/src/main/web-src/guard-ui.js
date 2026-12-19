@@ -3,7 +3,7 @@
   const REFRESH_MS = 30000, ROWS_MAX = 12, ACTIONS_MAX = 6;
   const STATE = { ok: 'OK', throttled: 'Limited', frozen: 'Frozen', killed: 'Stopped' };
   const WHAT = { throttle: 'Limited', release: 'Released', freeze: 'Frozen', thaw: 'Resumed', kill: 'Stopped', 'kill-helper': 'Ended stuck helper' };
-  const { num, str } = typeof module !== 'undefined' && module.exports ? require('./data-check.js') : window.MatchiCheck;
+  const { num, str, el } = typeof module !== 'undefined' && module.exports ? require('./data-check.js') : window.MatchiCheck;
 
   function norm(j) {
     const r = j && typeof j.report === 'object' && j.report && j.report.v === 1 ? j.report : null;
@@ -62,7 +62,6 @@
   if (typeof module !== 'undefined' && module.exports) { module.exports = H; return; }
   if (typeof document === 'undefined') return;
 
-  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const css = document.createElement('style');
   css.textContent = '#guardCard{margin-top:12px;background:#0a1626;border:1px solid var(--bd);border-radius:12px;padding:10px 12px;font-size:12px}' +
     '#guardCard .gd-top{display:flex;align-items:center;justify-content:space-between;gap:8px}' +

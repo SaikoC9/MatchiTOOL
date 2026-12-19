@@ -30,12 +30,7 @@ object Thermal {
 
     fun readC(): Double? = try {
         val z = HashMap<String, Double>()
-        for (d in File("/sys/class/thermal").listFiles { f -> f.name.startsWith("thermal_zone") } ?: emptyArray()) {
-            try {
-                val t = parse(File(d, "temp").readText()) ?: continue
-                z[File(d, "type").readText().trim()] = t
-            } catch (_: Exception) { continue }
-        }
+        for ((type, raw) in SysReader.zoneTemps()) parse(raw)?.let { z[type] = it }
         pick(z)
     } catch (_: Exception) { null }
 

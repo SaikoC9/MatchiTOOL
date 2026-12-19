@@ -3,7 +3,7 @@
   const REFRESH_MS = 30000;
   const WARN = 'Visible to the hotspot';
   const SHARE = 'MatchiTOOL';
-  const { str } = typeof module !== 'undefined' && module.exports ? require('./data-check.js') : window.MatchiCheck;
+  const { str, el } = typeof module !== 'undefined' && module.exports ? require('./data-check.js') : window.MatchiCheck;
 
   function norm(j) {
     const list = Array.isArray(j && j.mounts) ? j.mounts : [];
@@ -44,7 +44,6 @@
   if (typeof module !== 'undefined' && module.exports) { module.exports = H; return; }
   if (typeof document === 'undefined') return;
 
-  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const MODAL = 'accessModal';
   const css = document.createElement('style');
   css.textContent = '.ac-line{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;margin-top:6px;font-size:12px;font-weight:700;color:var(--mut)}' +

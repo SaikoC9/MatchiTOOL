@@ -27,7 +27,12 @@
       },
     };
   }
-  const H = { frameParts, parseData, splitter, FRAME_MAX };
+  const QUICK_TRIES = 3, SLOW_MS = 30000;
+  function mayOpen(fails, lastFailAt, now) {
+    if (!(fails >= QUICK_TRIES)) return true;
+    return now - lastFailAt >= SLOW_MS;
+  }
+  const H = { frameParts, parseData, splitter, mayOpen, FRAME_MAX, QUICK_TRIES, SLOW_MS };
   if (typeof module !== 'undefined' && module.exports) { module.exports = H; return; }
   window.MatchiSse = H;
 })();
