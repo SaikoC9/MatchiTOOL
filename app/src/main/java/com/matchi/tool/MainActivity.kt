@@ -319,7 +319,8 @@ class MainActivity : Activity() {
     private fun openAddress(address: String) {
         try {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address)))
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Quiet.note("MainActivity.openAddress", e)
             Toast.makeText(this, "No browser app is available", Toast.LENGTH_LONG).show()
         }
     }

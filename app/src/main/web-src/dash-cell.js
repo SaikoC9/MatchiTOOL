@@ -121,8 +121,8 @@ function mountDashCell() {
   }
 
   const MARK = 'matchi_cell_watch';
-  const setMark = () => { try { localStorage.setItem(MARK, String(Date.now())); } catch (_) { /* not fatal */ } };
-  const clearMark = () => { try { localStorage.removeItem(MARK); } catch (_) { /* not fatal */ } };
+  const setMark = () => { MatchiStore.set(MARK, Date.now()); };
+  const clearMark = () => { MatchiStore.remove(MARK); };
   async function watch(waitMs) {
     const res = await R.watchCell({ slot: 0, waitMs });
     if (res === 'cancelled') return;
@@ -207,7 +207,7 @@ function mountDashCell() {
   R.onBusy(() => sync());
 
   (async () => {
-    let t = 0; try { t = +localStorage.getItem(MARK) || 0; } catch (_) { /* none */ }
+    const t = +MatchiStore.get(MARK) || 0;
     if (!t) return;
     const age = Date.now() - t;
     if (age > 600000 || age < 0 || !R.cellAutoOn()) { clearMark(); return; }

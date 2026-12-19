@@ -28,6 +28,7 @@ install_apk() {
   [ "$1" = pending.apk ] || { echo "bad apk name"; return 1; }
   case "$2" in ""|*[!0-9a-f]*) echo "bad sha"; return 1;; esac
   [ "${#2}" -eq 64 ] || { echo "bad sha"; return 1; }
+  command -v sha256sum >/dev/null 2>&1 || { echo "no sha256sum"; return 1; }
   f=$APP/$1
   [ -f "$f" ] && [ ! -L "$f" ] || { echo "no apk"; return 1; }
   mkdir -p "$T" && chmod 700 "$T" || { echo "no temp folder"; return 1; }

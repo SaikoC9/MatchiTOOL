@@ -195,8 +195,8 @@
 
   const MODAL = 'matchi_speed_modal', ERR = '#ff9a9a';
   const store = {
-    get(k, d) { try { const v = localStorage.getItem('matchi_speed_' + k); return v == null ? d : v; } catch (_) { return d; } },
-    set(k, v) { try { localStorage.setItem('matchi_speed_' + k, v); } catch (_) { /* not fatal */ } },
+    get(k, d) { const v = MatchiStore.get('matchi_speed_' + k); return v == null ? d : v; },
+    set(k, v) { MatchiStore.set('matchi_speed_' + k, v); },
   };
   const el = (tag, props, kids) => { const n = document.createElement(tag); Object.assign(n, props || {}); (kids || []).forEach((k) => n.append(k)); return n; };
   const toast = (t, c) => { try { createToast(t, c); } catch (_) { /* not fatal */ } };

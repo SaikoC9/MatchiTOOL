@@ -94,7 +94,7 @@ internal object NetPolicy {
     fun parse(raw: String?): List<String> = try {
         val a = org.json.JSONArray(raw ?: "[]")
         cleanList((0 until a.length()).map { a.optString(it) })
-    } catch (_: Exception) { emptyList() }
+    } catch (e: Exception) { Quiet.note("PluginGuard.parse", e); emptyList() }
 }
 
 private class ShellRule(val message: String, pattern: String) { val rx = Regex(pattern) }

@@ -21,7 +21,7 @@ object DailyUsage {
     private fun dayKey(ms: Long): String =
         SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = TimeZone.getDefault() }.format(Date(ms))
 
-    private fun load(ctx: Context): UsageDays = cache ?: (try { UsageDays.decode(file(ctx).readText()) } catch (_: Exception) { UsageDays() }).also { cache = it }
+    private fun load(ctx: Context): UsageDays = cache ?: (try { UsageDays.decode(file(ctx).readText()) } catch (_: java.io.FileNotFoundException) { UsageDays() } catch (e: Exception) { Quiet.note("DailyUsage.load", e); UsageDays() }).also { cache = it }
 
     private fun save(ctx: Context, d: UsageDays) {
         val f = file(ctx); val t = File(f.parentFile, f.name + ".tmp")

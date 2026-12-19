@@ -1462,7 +1462,7 @@ btn.onclick=function(){v=v!=='classic'&&on()?'off':'glass';try{localStorage.setI
       const out = await sh('grep " slot ' + slot() + ' " ' + BACKUP + ' 2>/dev/null | head -n 1');
       const m = out.match(/slot \d (\d{15})/); if (m) return m[1];
     } catch (_) {}
-    try { return localStorage.getItem(origKey()) || ''; } catch (_) { return ''; }
+    return MatchiStore.get(origKey()) || '';
   }
   const TARGET = '/data/local/matchitool/imei_target.txt', TRIES = '/data/local/matchitool/imei_tries.txt';
   async function saveTarget(v) {
@@ -1499,7 +1499,7 @@ btn.onclick=function(){v=v!=='classic'&&on()?'off':'glass';try{localStorage.setI
         if (sv) sv.textContent = !t ? 'Not saved for reboot yet.'
           : 'Kept after reboot: ' + t + (!v ? '' : v === t ? '  (active: the modem reports it)' : '  (the modem reports a different IMEI: press Apply saved IMEI now)');
         if (v) {
-          try { if (!localStorage.getItem(origKey())) localStorage.setItem(origKey(), v); } catch (_) {}
+          if (!MatchiStore.get(origKey())) MatchiStore.set(origKey(), v);
           try { if (!(await firstSeen())) await backupImei(v); } catch (_) {}   // first time this slot is seen: keep it
         }
         return;
@@ -1604,7 +1604,7 @@ btn.onclick=function(){v=v!=='classic'&&on()?'off':'glass';try{localStorage.setI
     if (on) { lockSwitches(true); for (const d of A.SWITCHES) { const s = stEl(d.id); if (s) s.textContent = 'no AT port'; } }
   }
   async function simInfo() {
-    log('> SIM 2 (slot 1): no AT port on this device. The F50 has one SIM tray; the other modem port belongs to the RIL, which MatchiTOOL never writes to. From Android (read-only):');
+    log('> SIM 2 (slot 1): no AT port on this device. The F50 has one SIM tray; the other modem port belongs to the RIL, which MatchiTOOL never writes to. The Android service answers a plain AT for slot 1, which does not show a second modem. From Android (read-only):');
     try {
       const sl = slot();
       const o = String(await sh('p() { getprop "$1" | cut -d, -f' + (sl + 1) + '; }; echo "state=$(p gsm.sim.state)"; echo "operator=$(p gsm.operator.alpha)"; echo "network=$(p gsm.network.type)"', 8000));
@@ -2573,7 +2573,7 @@ rm -f $P.g $P.4 $P.4b $P.4c $P.6 $P.6b $P.d $P.h
   const guardTemp = (L) => { const v = []; if (L && Number.isFinite(L.sysMax)) v.push(L.sysMax); if (L && Number.isFinite(L.modemTemp)) v.push(L.modemTemp - 10); return v.length ? Math.max(...v) : undefined; };
   const heatLevel = () => {
     if (mode === 'fast') return 0;
-    try { const f = localStorage.getItem('liv_thermal_test'); if (/^[0-3]$/.test(f)) return Number(f); } catch (_) {  }
+    try { const f = MatchiStore.get('liv_thermal_test'); if (/^[0-3]$/.test(f)) return Number(f); } catch (_) {  }
     const t = guardTemp(last);
     if (t !== undefined) { while (guardLv < 2 && t >= GUARD_UP[guardLv]) guardLv++; while (guardLv > 0 && t < GUARD_DOWN[guardLv - 1]) guardLv--; }
     return guardLv;
@@ -2581,14 +2581,14 @@ rm -f $P.g $P.4 $P.4b $P.4c $P.6 $P.6b $P.d $P.h
   const MODES = { fast: { fast: 1000, slow: 1000 }, normal: { fast: 1000, slow: 15000 }, eco: { fast: 9000, slow: 45000 } };
   const BATPAUSE = [0, 10, 15, 20, 30];
   let mode = 'eco', batPause = 0;
-  try { const m = localStorage.getItem('liv_mode'); if (MODES[m]) mode = m; const b = Number(localStorage.getItem('liv_batpause')); if (BATPAUSE.includes(b)) batPause = b; } catch (_) {  }
+  try { const m = MatchiStore.get('liv_mode'); if (MODES[m]) mode = m; const b = Number(MatchiStore.get('liv_batpause')); if (BATPAUSE.includes(b)) batPause = b; } catch (_) {  }
   const modeDelay = (k) => { const h = Math.min(heatLevel(), 2), d = DELAY[k][h]; return h === 0 ? MODES[mode][k] : Math.max(d, mode === 'eco' ? MODES.eco[k] : 0); };
   const batLow = () => batPause > 0 && !!last && last.bat !== undefined && !last.charging && last.bat < batPause;
   const fastDelay = () => Math.max(modeDelay('fast'), failF > 0 ? Math.min(30000, 3000 * Math.pow(2, Math.min(failF - 1, 4))) : 0);
   const slowDelay = () => Math.max(modeDelay('slow'), batLow() ? 60000 : 0, failS > 0 ? Math.min(60000, 15000 * Math.pow(2, Math.min(failS - 1, 2))) : 0);
   // Automatic refresh switch (saved in this browser; on by default). Off = the status is read once and then only when the switch is turned on.
   let auto = true;
-  try { auto = localStorage.getItem('liv_auto') !== '0'; } catch (_) {  }
+  try { auto = MatchiStore.get('liv_auto') !== '0'; } catch (_) {  }
   const syncAuto = () => { const b = inl && inl.querySelector('.liv-sw'); if (b) b.setAttribute('aria-checked', String(auto)); const l = inl && inl.querySelector('.liv-autolbl'); if (l) l.textContent = 'Live refresh: ' + (auto ? 'On' : 'Off'); };
   let genF = 0, genS = 0;
   const armF = (ms) => { clearTimeout(timerF); const g = ++genF; timerF = setTimeout(() => loopF(g), ms); };
@@ -2606,7 +2606,7 @@ rm -f $P.g $P.4 $P.4b $P.4c $P.6 $P.6b $P.d $P.h
     syncAuto();
     inl.querySelector('.liv-auto').onclick = () => {
       auto = !auto;
-      try { localStorage.setItem('liv_auto', auto ? '1' : '0'); } catch (_) {  }
+      try { MatchiStore.set('liv_auto', auto ? '1' : '0'); } catch (_) {  }
       syncAuto();
       armF(auto ? fastDelay() : 60000); armS(auto ? slowDelay() : 60000); armC(auto ? cpuDelay() : 60000);
       if (auto) { tickFast(); tickSlow(); }
@@ -2621,13 +2621,13 @@ rm -f $P.g $P.4 $P.4b $P.4c $P.6 $P.6b $P.d $P.h
     syncOpts();
     chips.onclick = (e) => {
       const b = e.target.closest('.liv-chip'); if (!b || !MODES[b.dataset.mode]) return;
-      mode = b.dataset.mode; try { localStorage.setItem('liv_mode', mode); } catch (_) {  }
+      mode = b.dataset.mode; try { MatchiStore.set('liv_mode', mode); } catch (_) {  }
       syncOpts(); armF(auto ? fastDelay() : 60000); armS(auto ? slowDelay() : 60000); armC(auto ? cpuDelay() : 60000);
       if (window.MatchiGlass) window.MatchiGlass.sync(batLow());
       createToast('Refresh: ' + mode, 'blue');
     };
     bp.onchange = () => {
-      batPause = Number(bp.value) || 0; try { localStorage.setItem('liv_batpause', String(batPause)); } catch (_) {  }
+      batPause = Number(bp.value) || 0; try { MatchiStore.set('liv_batpause', String(batPause)); } catch (_) {  }
       syncOpts(); armF(auto ? fastDelay() : 60000); armS(auto ? slowDelay() : 60000); armC(auto ? cpuDelay() : 60000);
       if (auto && !batLow()) { tickFast(); } paint();
     };
@@ -3914,7 +3914,7 @@ rm -f $P.g $P.4 $P.4b $P.4c $P.6 $P.6b $P.d $P.h
             uid1001: 'o=$(su 1001 -c "content delete --uri content://sms --where _id=$R" 2>&1)',
             uid1000: 'o=$(su 1000 -c "content delete --uri content://sms --where _id=$R" 2>&1)',
           };
-          let best = ''; try { best = localStorage.getItem('matchi_sms_del_method') || ''; } catch (_) {}
+          let best = ''; try { best = MatchiStore.get('matchi_sms_del_method') || ''; } catch (_) {}
           const order = (M[best] ? [best] : []).concat(Object.keys(M).filter((k) => k !== best));
           const script = [
             'R=' + rid,
@@ -3932,7 +3932,7 @@ rm -f $P.g $P.4 $P.4b $P.4c $P.6 $P.6b $P.d $P.h
           const out = await sh(script, 30000);
           const g = out.match(/GONE (\w+)/);
           if (!g) throw new Error('Android refused to delete this message (tried root, phone, system and the database; it may need to be deleted in the default SMS app)');
-          try { localStorage.setItem('matchi_sms_del_method', g[1]); } catch (_) {}
+          try { MatchiStore.set('matchi_sms_del_method', g[1]); } catch (_) {}
         } });
     }
     return out;
@@ -4211,7 +4211,7 @@ html body #matchi_sms_modal .sx-cbox textarea:focus:not(#n0):not(#n1):not(#n2):n
             if (e && e.code === NOTDELETED) {
               setHidden(getHidden().concat([hk(m)]));
               const why = (e.notes || []).join(' | ').slice(0, 420);
-              try { console.warn('SMS delete failed:', why); localStorage.setItem('matchi_sms_last_fail', why); } catch (_) {}
+              try { console.warn('SMS delete failed:', why); MatchiStore.set('matchi_sms_last_fail', why); } catch (_) {}
               createToast('Could not delete it from the router storage, so it is hidden from this list only.' + (why ? ' Why: ' + why : ''), 'orange', 15000);
               load(true).catch(() => {});
             } else { createToast(e.message, 'red', 6000); restore(); }
@@ -5005,7 +5005,7 @@ function pluginTraceInit(url,init,stack){
   function parseBody(raw, ok) {
     if (!raw) return {};
     let j;
-    try { j = JSON.parse(raw); } catch (_) { return { error: plain(raw) || 'Invalid server response' }; }
+    try { j = JSON.parse(raw); } catch (_) { const p = plain(raw); return p ? { error: p } : ok ? { error: 'Invalid server response' } : {}; }
     if (j === null) return {};
     if (ok || typeof j === 'object') return j;
     return { error: plain(j) || 'Invalid server response' };
@@ -5269,8 +5269,8 @@ window.MatchiRadio = (() => {
   }
   const cellListed = (cells, pci, earfcn, rat) => !!cells && cells.locked.some((x) => String(x.pci) === pci && String(x.earfcn) === earfcn && String(x.rat) === rat);
   let cellEpoch = 0;
-  const cellAutoOn = () => { try { return localStorage.getItem('matchi_cell_auto') !== '0'; } catch (_) { return true; } };
-  const setCellAuto = (on) => { try { localStorage.setItem('matchi_cell_auto', on ? '1' : '0'); } catch (_) { /* not fatal */ } };
+  const cellAutoOn = () => MatchiStore.get('matchi_cell_auto') !== '0';
+  const setCellAuto = (on) => { MatchiStore.set('matchi_cell_auto', on ? '1' : '0'); };
   async function cellLock(pci, earfcn, rat) {
     cellEpoch++;
     let cells = null;
@@ -5927,8 +5927,8 @@ function mountDashCell() {
   }
 
   const MARK = 'matchi_cell_watch';
-  const setMark = () => { try { localStorage.setItem(MARK, String(Date.now())); } catch (_) { /* not fatal */ } };
-  const clearMark = () => { try { localStorage.removeItem(MARK); } catch (_) { /* not fatal */ } };
+  const setMark = () => { MatchiStore.set(MARK, Date.now()); };
+  const clearMark = () => { MatchiStore.remove(MARK); };
   async function watch(waitMs) {
     const res = await R.watchCell({ slot: 0, waitMs });
     if (res === 'cancelled') return;
@@ -6013,7 +6013,7 @@ function mountDashCell() {
   R.onBusy(() => sync());
 
   (async () => {
-    let t = 0; try { t = +localStorage.getItem(MARK) || 0; } catch (_) { /* none */ }
+    const t = +MatchiStore.get(MARK) || 0;
     if (!t) return;
     const age = Date.now() - t;
     if (age > 600000 || age < 0 || !R.cellAutoOn()) { clearMark(); return; }
@@ -8495,8 +8495,8 @@ html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not
 
   const MODAL = 'matchi_speed_modal', ERR = '#ff9a9a';
   const store = {
-    get(k, d) { try { const v = localStorage.getItem('matchi_speed_' + k); return v == null ? d : v; } catch (_) { return d; } },
-    set(k, v) { try { localStorage.setItem('matchi_speed_' + k, v); } catch (_) { /* not fatal */ } },
+    get(k, d) { const v = MatchiStore.get('matchi_speed_' + k); return v == null ? d : v; },
+    set(k, v) { MatchiStore.set('matchi_speed_' + k, v); },
   };
   const el = (tag, props, kids) => { const n = document.createElement(tag); Object.assign(n, props || {}); (kids || []).forEach((k) => n.append(k)); return n; };
   const toast = (t, c) => { try { createToast(t, c); } catch (_) { /* not fatal */ } };
@@ -10257,8 +10257,10 @@ async function runSelfTest(onStep){
   },60000);
   add(S4,'AT command, SIM slot 1',async()=>{
     if(!X.atOk)return R.skip('modem did not answer AT');
-    const r=await stAt('AT',1);
-    return r.ok?R.ok('slot 1 answered'):R.warn('Slot 1 no answer. Normal for single-slot devices.');
+    const r=await api('/api/at',{method:'POST',body:JSON.stringify({command:'AT',slot:1})});
+    const raw=String(r.result||'').trim();
+    const ok=r.success!==false&&/OK$/.test(raw)&&!/ERROR/i.test(raw);
+    return ok?R.ok('slot 1 answered'+(r.matchiUserMode?' (Android service route, no modem port)':'')):R.warn('Slot 1 no answer. Normal for single-slot devices.');
   },25000);
   add(S4,'AT input validation',async()=>{
     const m=await stReject('/api/at',{command:'ls /data',slot:0});
@@ -10646,7 +10648,7 @@ function buildSelfTestReport(run,final){
   const bad=run.results.filter(r=>r.s==='FAIL'||r.s==='WARN');
   if(bad.length){L.push('','Needs attention:');bad.forEach(r=>L.push('  ['+r.s+'] '+r.name+' - '+String(r.d||'').split('\n')[0]+(r.f?'\n        Fix: '+r.f:'')))}
   if(final&&run.causes&&run.causes.length)L.push('','Probable root causes: '+[...new Set(run.causes)].join('; '));
-  if(final){try{const prev=JSON.parse(localStorage.getItem('matchi_lastdiag')||'null'),now=bad.map(r=>r.name);if(prev&&prev.length){const nw=now.filter(x=>!prev.includes(x)),fx=prev.filter(x=>!now.includes(x));L.push('','Since last run: '+(nw.length?'NEW problems: '+nw.join(', ')+'. ':'no new problems. ')+(fx.length?'Fixed: '+fx.join(', ')+'.':''))}localStorage.setItem('matchi_lastdiag',JSON.stringify(now))}catch(_){}}
+  if(final){try{const prev=JSON.parse(MatchiStore.get('matchi_lastdiag')||'null'),now=bad.map(r=>r.name);if(prev&&prev.length){const nw=now.filter(x=>!prev.includes(x)),fx=prev.filter(x=>!now.includes(x));L.push('','Since last run: '+(nw.length?'NEW problems: '+nw.join(', ')+'. ':'no new problems. ')+(fx.length?'Fixed: '+fx.join(', ')+'.':''))}MatchiStore.set('matchi_lastdiag',JSON.stringify(now))}catch(_){}}
   else if(final)L.push('','Everything checked is working.');
   let sec='';
   run.results.forEach(r=>{if(r.sec!==sec){sec=r.sec;L.push('','== '+sec+' ==')}L.push(fmt(r))});
@@ -11009,8 +11011,8 @@ U('updcheck').onclick=async()=>{
     show(r);
   }catch(e){msg('Update rejected: '+e.message,'err')}
 };
-U('updurl').value=(()=>{try{const v=localStorage.getItem('matchi_ota_url')||'';return v&&/^https:\/\//i.test(v)&&!/OWNER|REPO/.test(v)&&!/\/releases\/tag\//.test(v)?v:DEF_URL}catch(_){return DEF_URL}})();
-U('updreset').onclick=()=>{U('updurl').value=DEF_URL;try{localStorage.removeItem('matchi_ota_url')}catch(_){}};
+U('updurl').value=(()=>{try{const v=MatchiStore.get('matchi_ota_url')||'';return v&&/^https:\/\//i.test(v)&&!/OWNER|REPO/.test(v)&&!/\/releases\/tag\//.test(v)?v:DEF_URL}catch(_){return DEF_URL}})();
+U('updreset').onclick=()=>{U('updurl').value=DEF_URL;try{MatchiStore.remove('matchi_ota_url')}catch(_){}};
 const otaLink=()=>{let u=U('updurl').value.trim();const m=u.match(/^(https:\/\/github\.com\/[^\/]+\/[^\/]+)\/releases\/tag\/[^\/?#]+\/?(?:[?#].*)?$/i);if(m){u=m[1]+'/releases/latest/download/MatchiTOOL.apk';U('updurl').value=u}return u};
 const otaOk=u=>{if(/^https:\/\//i.test(u))return true;msg('Enter an https:// link to the APK','err');return false};
 // Ask what is online (downloads nothing).
@@ -11018,7 +11020,7 @@ U('updfetch').onclick=async()=>{
   const u=otaLink(),inst=U('updinstall'),btn=U('updfetch'),on=U('updonline');
   inst.style.display='none';inst.dataset.sha='';on.style.display='none';U('updhint').style.display='';kv('updkv',null);
   if(!otaOk(u))return;
-  try{localStorage.setItem('matchi_ota_url',u)}catch(_){}
+  MatchiStore.set('matchi_ota_url',u);
   btn.disabled=true;
   try{
     msg('Checking online. Nothing downloads.');
@@ -11056,7 +11058,7 @@ U('updonline').onclick=async()=>{
 U('upddl').onclick=()=>{
   const u=otaLink();
   if(!otaOk(u))return;
-  try{localStorage.setItem('matchi_ota_url',u)}catch(_){}
+  MatchiStore.set('matchi_ota_url',u);
   const a=document.createElement('a');a.href=u;a.download='MatchiTOOL.apk';a.rel='noopener';a.style.display='none';
   document.body.appendChild(a);a.click();a.remove();
   msg('Download started. APK saved to this phone (usually Downloads). Not installed.');
@@ -12732,7 +12734,7 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',init);else
   }
   function setLang(l){
     if(!LANGS[l])return;lang=l;
-    try{localStorage.setItem(KEY,l)}catch(_){}
+    MatchiStore.set(KEY,l);
     apply();
   }
   function build(){
@@ -12743,7 +12745,7 @@ if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',init);else
     s.addEventListener('change',function(){setLang(s.value)});
     var before=document.getElementById('logoutbtn');hd.insertBefore(s,before||null);
   }
-  var saved='';try{saved=localStorage.getItem(KEY)||''}catch(_){}
+  var saved=MatchiStore.get(KEY)||'';
   lang=pickLang(saved,navigator.language);
   build();apply();watch();
   window.MT_i18n=Object.freeze({t:function(en){return translate(lang,en)},lang:function(){return lang},setLang:setLang,refresh:apply});

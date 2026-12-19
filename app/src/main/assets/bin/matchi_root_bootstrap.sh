@@ -72,7 +72,7 @@ fi
 rm -f "$SOCK"
 log "starting root bootstrap listener at $SOCK for uid $APP_UID"
 
-"$SOCAT" -d -d UNIX-LISTEN:"$SOCK",fork,reuseaddr,unlink-early,user="$APP_UID",group="$APP_UID",mode=600 EXEC:/system/bin/sh >> "$LOG" 2>&1 &
+"$SOCAT" UNIX-LISTEN:"$SOCK",fork,reuseaddr,unlink-early,user="$APP_UID",group="$APP_UID",mode=600 EXEC:/system/bin/sh >> "$LOG" 2>&1 &
 echo $! > "$PIDFILE"
 [ -n "$CUR_BOOT" ] && echo "$CUR_BOOT" > "$BOOTFILE"
 sync

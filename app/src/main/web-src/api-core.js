@@ -8,7 +8,7 @@
   function parseBody(raw, ok) {
     if (!raw) return {};
     let j;
-    try { j = JSON.parse(raw); } catch (_) { return { error: plain(raw) || 'Invalid server response' }; }
+    try { j = JSON.parse(raw); } catch (_) { const p = plain(raw); return p ? { error: p } : ok ? { error: 'Invalid server response' } : {}; }
     if (j === null) return {};
     if (ok || typeof j === 'object') return j;
     return { error: plain(j) || 'Invalid server response' };

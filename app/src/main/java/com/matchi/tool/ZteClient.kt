@@ -223,7 +223,7 @@ object ZteClient {
     private fun sessionAlive(ctx: Context): Boolean = try {
         val o = JSONObject(http(ctx, "GET", GET_PATH, mapOf("isTest" to "false", "cmd" to "loginfo")).body)
         !o.has("loginfo") || o.optString("loginfo") == "ok"
-    } catch (e: java.io.IOException) { throw e } catch (_: Exception) { true }
+    } catch (e: java.io.IOException) { throw e } catch (e: Exception) { Quiet.note("ZteClient.sessionAlive", e); true }
 
     private const val READ_TTL_MS = 2_000L
     private const val JOIN_WAIT_MS = 30_000L

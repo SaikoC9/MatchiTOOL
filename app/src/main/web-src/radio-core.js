@@ -180,8 +180,8 @@ window.MatchiRadio = (() => {
   }
   const cellListed = (cells, pci, earfcn, rat) => !!cells && cells.locked.some((x) => String(x.pci) === pci && String(x.earfcn) === earfcn && String(x.rat) === rat);
   let cellEpoch = 0;
-  const cellAutoOn = () => { try { return localStorage.getItem('matchi_cell_auto') !== '0'; } catch (_) { return true; } };
-  const setCellAuto = (on) => { try { localStorage.setItem('matchi_cell_auto', on ? '1' : '0'); } catch (_) { /* not fatal */ } };
+  const cellAutoOn = () => MatchiStore.get('matchi_cell_auto') !== '0';
+  const setCellAuto = (on) => { MatchiStore.set('matchi_cell_auto', on ? '1' : '0'); };
   async function cellLock(pci, earfcn, rat) {
     cellEpoch++;
     let cells = null;

@@ -93,7 +93,7 @@ object HostControl {
                 }
             }
             found.minByOrNull { it.first }?.second
-        } catch (_: Exception) { null }
+        } catch (e: Exception) { Quiet.note("HostControl.webAddress", e); null }
         return "${ip ?: Prefs.zteHost(ctx)}:${Prefs.PORT}"
     }
 
@@ -103,7 +103,7 @@ object HostControl {
             java.util.Collections.list(all)
                 .filter { it.isUp && !it.isLoopback && hotspotIf.matches(it.name.lowercase()) }
                 .map { it.name.lowercase() }.sorted().joinToString(",")
-        } catch (_: Exception) { "" }
+        } catch (e: Exception) { Quiet.note("HostControl.lanInterfaceNames", e); "" }
     }
 
     fun openLanFirewall(ctx: Context) {

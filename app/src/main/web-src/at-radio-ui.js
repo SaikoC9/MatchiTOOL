@@ -46,7 +46,7 @@
       const out = await sh('grep " slot ' + slot() + ' " ' + BACKUP + ' 2>/dev/null | head -n 1');
       const m = out.match(/slot \d (\d{15})/); if (m) return m[1];
     } catch (_) {}
-    try { return localStorage.getItem(origKey()) || ''; } catch (_) { return ''; }
+    return MatchiStore.get(origKey()) || '';
   }
   const TARGET = '/data/local/matchitool/imei_target.txt', TRIES = '/data/local/matchitool/imei_tries.txt';
   async function saveTarget(v) {
@@ -83,7 +83,7 @@
         if (sv) sv.textContent = !t ? 'Not saved for reboot yet.'
           : 'Kept after reboot: ' + t + (!v ? '' : v === t ? '  (active: the modem reports it)' : '  (the modem reports a different IMEI: press Apply saved IMEI now)');
         if (v) {
-          try { if (!localStorage.getItem(origKey())) localStorage.setItem(origKey(), v); } catch (_) {}
+          if (!MatchiStore.get(origKey())) MatchiStore.set(origKey(), v);
           try { if (!(await firstSeen())) await backupImei(v); } catch (_) {}   // first time this slot is seen: keep it
         }
         return;
@@ -188,7 +188,7 @@
     if (on) { lockSwitches(true); for (const d of A.SWITCHES) { const s = stEl(d.id); if (s) s.textContent = 'no AT port'; } }
   }
   async function simInfo() {
-    log('> SIM 2 (slot 1): no AT port on this device. The F50 has one SIM tray; the other modem port belongs to the RIL, which MatchiTOOL never writes to. From Android (read-only):');
+    log('> SIM 2 (slot 1): no AT port on this device. The F50 has one SIM tray; the other modem port belongs to the RIL, which MatchiTOOL never writes to. The Android service answers a plain AT for slot 1, which does not show a second modem. From Android (read-only):');
     try {
       const sl = slot();
       const o = String(await sh('p() { getprop "$1" | cut -d, -f' + (sl + 1) + '; }; echo "state=$(p gsm.sim.state)"; echo "operator=$(p gsm.operator.alpha)"; echo "network=$(p gsm.network.type)"', 8000));
