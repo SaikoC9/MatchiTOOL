@@ -270,8 +270,8 @@ object RootShell {
         if (script.length > 128_000 || script.indexOf('\u0000') >= 0)
             return ShellResult(false, "Command rejected: maximum 128 KB and no NUL bytes")
         val timeout = timeoutMs.coerceIn(1_000L, 180_000L)
-        blockedResult()?.let { return it }
         val full = CurlCa.prelude() + script
+        blockedResult()?.let { blocked -> return runViaSambaBootstrap(ctx, full, timeout) ?: blocked }
         if (!commandSlots.tryAcquire(2, TimeUnit.SECONDS))
             return ShellResult(false, "Root command capacity reached; wait for the current operation to finish")
         var longHeld = false
@@ -281,7 +281,7 @@ object RootShell {
                     return ShellResult(false, "Root command capacity reached; wait for the current operation to finish")
                 longHeld = true
             }
-            blockedResult()?.let { return it }
+            blockedResult()?.let { blocked -> return runViaSambaBootstrap(ctx, full, timeout) ?: blocked }
             if (bootstrapConfirmed && suProbeCounter.incrementAndGet() % SU_REPROBE_EVERY != 0L) {
                 runViaSambaBootstrap(ctx, full, timeout)?.let { return it }
             }
