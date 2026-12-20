@@ -24,15 +24,16 @@ internal class UsageDays(var lastDown: Long? = null, var lastUp: Long? = null, v
 
     companion object {
         const val KEEP_DAYS = 30
-            const val MAX_STEP = 200L * 1024 * 1024 * 1024
+        const val MAX_STEP = 200L * 1024 * 1024 * 1024
         private val DAY_RX = Regex("^\\d{4}-\\d{2}-\\d{2}$")
 
-            fun step(last: Long?, now: Long): Long {
-            val s = when { last == null -> 0L; now >= last -> now - last; else -> now }
+        fun step(last: Long?, now: Long): Long {
+            // A small drop is the router restoring an older counter after a reboot, not a reset
+            val s = when { last == null -> 0L; now >= last -> now - last; now >= last / 2 -> 0L; else -> now }
             return if (s > MAX_STEP) 0L else s
         }
 
-            fun decode(text: String): UsageDays {
+        fun decode(text: String): UsageDays {
             val u = UsageDays()
             for (line in text.lineSequence()) {
                 val p = line.trim().split(' ')
