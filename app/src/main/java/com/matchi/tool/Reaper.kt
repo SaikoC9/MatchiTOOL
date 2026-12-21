@@ -84,6 +84,7 @@ object Reaper {
     @Volatile private var lastWritten: String? = null
     @Volatile private var snapTries = 0
     @Volatile private var snapUserNoted = false
+    @Volatile private var snapRepairTried = false
     private val snapLock = Any()
     private var snapPending: ScheduledFuture<*>? = null
     private val snapExec by lazy { Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "reaper-snapshot").apply { isDaemon = true } } }
@@ -109,7 +110,7 @@ object Reaper {
             if (cmd == null) { LogCatcher.log("WARNING", TAG, "Plugin snapshot not written: the text cannot be carried safely"); return }
             val r = RootShell.run(ctx, cmd, 20_000)
             if (r.success && r.content.contains("SNAPSHOT=1")) {
-                lastWritten = build.hash; snapTries = 0; snapUserNoted = false
+                lastWritten = build.hash; snapTries = 0; snapUserNoted = false; snapRepairTried = false
                 LogCatcher.log("INFO", TAG, "Plugin snapshot written (${build.summary()})")
                 return
             }
@@ -118,6 +119,10 @@ object Reaper {
                 return
             }
             val why = r.content.lineSequence().firstOrNull { it.startsWith("ERROR=") }?.removePrefix("ERROR=") ?: r.content.take(120)
+            if (why == "reaper folder is missing" && !snapRepairTried) {
+                snapRepairTried = true
+                if (ensureCurrent(ctx)) return // install() schedules a new snapshot
+            }
             LogCatcher.log("WARNING", TAG, "Plugin snapshot not written: $why")
             if (++snapTries < SNAP_MAX_TRIES) scheduleSnapshot(ctx, delaySec = SNAP_RETRY_S)
         } catch (e: Exception) { LogCatcher.log("WARNING", TAG, "Plugin snapshot failed: ${e.message}") }
