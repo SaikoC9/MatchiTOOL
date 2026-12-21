@@ -92,42 +92,107 @@ object SaikoRoot {
         }
     }
 
-    private fun execOnPooled(s: PoolSession, script: String, timeoutMs: Long): ShellResult? {
-        val tag = "__MATCHI_SOCK_END_${UUID.randomUUID()}__"
+    private const val MAX_OUTPUT_CHARS = 1_000_000
+    private const val TAIL_CHARS = 256
+
+    private fun readCapped(input: BufferedReader): String? {
+        val head = StringBuilder()
+        val tail = StringBuilder()
+        while (true) {
+            val c = input.read()
+            if (c < 0) return if (head.isEmpty()) null else head.append(tail).toString()
+            if (c == '\n'.code) return head.append(tail).toString()
+            if (head.length <= MAX_OUTPUT_CHARS) head.append(c.toChar())
+            else {
+                tail.append(c.toChar())
+                if (tail.length > TAIL_CHARS * 2) tail.delete(0, tail.length - TAIL_CHARS)
+            }
+        }
+    }
+
+    private class Talk(val result: ShellResult, val sent: Boolean, val clean: Boolean)
+
+    private fun talk(socket: LocalSocket, out: OutputStreamWriter, input: BufferedReader, script: String, timeoutMs: Long, socketPath: String?): Talk {
+        val id = UUID.randomUUID()
+        val tag = "__MATCHI_SOCK_END_${id}__"
+        val pidTag = "__MATCHI_SOCK_PID_${id}__"
+        val limit = timeoutMs.coerceIn(1_000L, Int.MAX_VALUE.toLong())
+        val sb = StringBuilder()
+        var sent = false
+        var pid = 0
+        var deadline = Long.MAX_VALUE
+        var cut = false
+        fun keep(text: String) {
+            val room = MAX_OUTPUT_CHARS - sb.length
+            if (text.length > room) cut = true
+            sb.append(text, 0, text.length.coerceAtMost(room.coerceAtLeast(0)))
+        }
+        fun output() = sb.toString().trim() + if (cut) "\n[output truncated: exceeded the 1 MiB capture limit]" else ""
         return try {
-            s.socket.soTimeout = timeoutMs.coerceIn(1_000L, Int.MAX_VALUE.toLong()).toInt()
-            s.out.write("(\n")
-            s.out.write(script)
-            if (!script.endsWith("\n")) s.out.write("\n")
-            s.out.write(")\n")
-            s.out.write("__MATCHI_RC=\$?\nprintf '%s%d\\n' '$tag' \"\$__MATCHI_RC\"\n")
-            s.out.flush()
-            val sb = StringBuilder()
+            out.write("printf '%s%d\\n' '$pidTag' \"\$\$\"\n")
+            // Subshell: "exit" in the script must not end this shell before the end marker.
+            out.write("(\n")
+            out.write(script)
+            if (!script.endsWith("\n")) out.write("\n")
+            out.write(")\n")
+            out.write("__MATCHI_RC=\$?\nprintf '%s%d\\n' '$tag' \"\$__MATCHI_RC\"\n")
+            out.flush()
+            sent = true
+            deadline = System.nanoTime() + limit * 1_000_000L
             var rc = 1
+            var clean = false
             while (true) {
-                val line = s.input.readLine() ?: return null
+                val left = (deadline - System.nanoTime()) / 1_000_000L
+                if (left <= 0L) throw java.net.SocketTimeoutException()
+                socket.soTimeout = left.toInt().coerceAtLeast(1)
+                val line = readCapped(input) ?: break
+                if (line.startsWith(pidTag)) {
+                    pid = line.removePrefix(pidTag).trim().toIntOrNull() ?: 0
+                    continue
+                }
                 val idx = line.indexOf(tag)
                 if (idx >= 0) {
-                    if (idx > 0) sb.append(line.substring(0, idx))
+                    if (idx > 0) keep(line.substring(0, idx))
                     rc = line.substring(idx + tag.length).trim().toIntOrNull() ?: 1
+                    clean = true
                     break
                 }
-                sb.append(line).append('\n')
+                keep(line)
+                keep("\n")
             }
-            ShellResult(rc == 0, sb.toString().trim())
+            Talk(ShellResult(rc == 0, output()), sent, clean)
         } catch (e: Exception) {
-            Quiet.note("SaikoRoot.execOnPooled", e)
-            null
+            Quiet.note("SaikoRoot.talk", e)
+            val timedOut = sent && (e is java.net.SocketTimeoutException || System.nanoTime() >= deadline - 50_000_000L)
+            val text = if (timedOut) {
+                if (socketPath != null) killShellTree(socketPath, pid)
+                (output() + "\n[timeout after ${limit}ms]").trim()
+            } else {
+                "Root socket error: ${e.message ?: e.javaClass.simpleName}"
+            }
+            Talk(ShellResult(false, text), sent, false)
         }
+    }
+
+    private fun killShellTree(socketPath: String, pid: Int) {
+        if (pid <= 1) return
+        val script = listOf(
+            "[ \"\$(cat /proc/$pid/comm 2>/dev/null)\" = sh ] || exit 0",
+            "kids() { ps -A -o PID,PPID 2>/dev/null | while read a b; do [ \"\$b\" = \"\$1\" ] && echo \"\$a\"; done; }",
+            "tree() { echo \"\$1\"; for c in \$(kids \"\$1\"); do tree \"\$c\"; done; }",
+            "L=\$(tree $pid)",
+            "kill -STOP \$L 2>/dev/null",
+            "kill -9 \$L 2>/dev/null"
+        ).joinToString("\n")
+        oneShot(socketPath, script, 5_000L, killOnTimeout = false)
     }
 
     // Reuses an open shell over the socket when possible; falls back to a one-shot connection.
     fun runCommandPooled(socketPath: String, script: String, timeoutMs: Long): ShellResult {
         val s = poolAcquire(socketPath) ?: return runCommand(socketPath, script, timeoutMs)
-        val r = execOnPooled(s, script, timeoutMs)
-        if (r == null) { poolRelease(s, drop = true); return runCommand(socketPath, script, timeoutMs) }
-        poolRelease(s, drop = false)
-        return r
+        val t = talk(s.socket, s.out, s.input, script, timeoutMs, socketPath)
+        poolRelease(s, drop = !t.clean)
+        return if (t.sent) t.result else runCommand(socketPath, script, timeoutMs)
     }
 
     internal fun socketFile(ctx: Context): File = File(ctx.filesDir, SOCKET_NAME)
@@ -445,36 +510,16 @@ object SaikoRoot {
         }
     }
 
-    fun runCommand(socketPath: String, script: String, timeoutMs: Long): ShellResult {
+    fun runCommand(socketPath: String, script: String, timeoutMs: Long): ShellResult =
+        oneShot(socketPath, script, timeoutMs, killOnTimeout = true)
+
+    private fun oneShot(socketPath: String, script: String, timeoutMs: Long, killOnTimeout: Boolean): ShellResult {
         val socket = LocalSocket()
         return try {
             socket.connect(LocalSocketAddress(socketPath, LocalSocketAddress.Namespace.FILESYSTEM))
-            socket.soTimeout = timeoutMs.coerceIn(1_000L, Int.MAX_VALUE.toLong()).toInt()
             val out = OutputStreamWriter(socket.outputStream, Charsets.UTF_8)
             val input = BufferedReader(InputStreamReader(socket.inputStream, Charsets.UTF_8))
-            val tag = "__MATCHI_SOCK_END_${UUID.randomUUID()}__"
-
-            // Subshell: "exit" in the script must not end this shell before the end marker.
-            out.write("(\n")
-            out.write(script)
-            if (!script.endsWith("\n")) out.write("\n")
-            out.write(")\n")
-            out.write("__MATCHI_RC=\$?\nprintf '%s%d\\n' '$tag' \"\$__MATCHI_RC\"\n")
-            out.flush()
-
-            val sb = StringBuilder()
-            var rc = 1
-            while (true) {
-                val line = input.readLine() ?: break
-                val idx = line.indexOf(tag)
-                if (idx >= 0) {
-                    if (idx > 0) sb.append(line.substring(0, idx))
-                    rc = line.substring(idx + tag.length).trim().toIntOrNull() ?: 1
-                    break
-                }
-                sb.append(line).append('\n')
-            }
-            ShellResult(rc == 0, sb.toString().trim())
+            talk(socket, out, input, script, timeoutMs, if (killOnTimeout) socketPath else null).result
         } catch (e: Exception) {
             ShellResult(false, "Root socket error: ${e.message ?: e.javaClass.simpleName}")
         } finally {
