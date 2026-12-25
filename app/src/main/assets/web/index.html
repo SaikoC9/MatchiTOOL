@@ -575,7 +575,7 @@ header #hdTools{grid-column:1;grid-row:2;justify-self:start;margin:0!important}
 .modal-bg:not(#_):not(#__) .modal .mfoot{margin-left:-20px!important;margin-right:-20px!important;padding-left:20px!important;padding-right:20px!important}
 .card.pop.open:not(#_):not(#__){width:min(680px,calc(100vw - 40px))!important}
 #selftest.pop.open:not(#_):not(#__){width:min(900px,calc(100vw - 40px))!important}
-.liv-live,#home .liv-live{display:none!important}
+.liv-live:not(.stale),#home .liv-live:not(.stale){display:none!important}
 #home .liv-auto{display:flex;align-items:center;gap:7px;font-size:10.5px;color:var(--mut);font-weight:650;cursor:pointer;margin:0;user-select:none;-webkit-user-select:none}
 #home .liv-sw{position:relative;flex:0 0 auto;width:34px;min-width:34px;height:19px;min-height:0!important;padding:0!important;border:0!important;border-radius:999px!important;background:rgba(255,255,255,.22)!important;box-shadow:none!important;transform:none!important;transition:background-color .2s}
 #home .liv-sw::after{content:'';position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.4);transition:transform .2s cubic-bezier(.4,0,.2,1)}
@@ -806,7 +806,6 @@ html body .liv-opts .mt-pick{min-width:0!important;width:auto!important;min-heig
 @media(max-width:374px){html body header{padding-left:4px!important;padding-right:4px!important;column-gap:2px!important}html body header button,html body header .mt-pick.hd-reboot{padding:3px!important}}
 .g-row>.g-c{flex:1.5}@media(max-width:374px){html #home .g-row .liv-tile{padding:4px 5px!important}.g-row>.g-c{flex:1.8}.g-c{padding-right:0!important}html #home .g-c .liv-tile *{font-size:11px!important}}.g-c>.liv-tile{flex:1;overflow:hidden}
 html body .card.pop:not(#_):not(#__):not(#___),html body .modal:not(#_):not(#__):not(#___),html body .modal .mfoot:not(#_):not(#__):not(#___),html body .card.pop .popfoot:not(#_):not(#__):not(#___),html body .mt-bg .mt-sheet:not(#_):not(#__):not(#___){background:#101a2b!important}
-/* plan phases 5 and 6 */
 html body :is(button,select,input,summary,[role=button],[role=switch]):focus-visible{outline:2px solid #5db0ff!important;outline-offset:2px}
 html body header button,html body header .mt-pick.hd-reboot{min-height:36px!important}
 html body #home :is(.liv-tl,.liv-ts,.liv-ml){font-size:11px!important;font-weight:400}
@@ -829,7 +828,7 @@ html body main{padding:8px 8px 24px!important}
 html body #home.card:not(.pop){padding:0!important;background:none!important;border:0!important}
 html body header{padding-left:8px!important;padding-right:8px!important;row-gap:6px!important}
 html body #home .actions-buttons{margin:0!important;border-radius:11px!important}
-/* ===== glass v2: compact (plan v2). Last in this block so it wins. ===== */
+/* ===== glass v2: compact. Last in this block so it wins. ===== */
 html body{--glass:rgba(255,255,255,.06);--glass-hi:rgba(255,255,255,.10);--glass-top:rgba(255,255,255,.24);--r-card:11px;--gap:5px}
 /* chips: small look, 32px hit area through ::after */
 html body :is(#home,header,.liv) :is(button,.mt-pick):not(.g-sw):not(.liv-sw):not(#_){position:relative;min-height:22px!important;height:22px!important;padding:0 8px!important;font-size:11px!important;font-weight:500!important;line-height:1;border-radius:999px;white-space:nowrap;width:auto}
@@ -843,7 +842,7 @@ html body header #hoststatus{font-size:11px!important;font-weight:500!important;
 html body .liv{margin-top:8px!important;border-top:0!important;padding-top:0!important}
 html body .liv-head{margin:8px 3px 4px!important}
 html body .liv-title,html body #home .actions-buttons::before{font-size:11px!important;font-weight:500!important;letter-spacing:.08em!important;color:var(--mut)!important}
-html body .liv-live{display:none!important}
+html body .liv-live:not(.stale){display:none!important}
 html body .liv-autolbl{font-size:11px!important;font-weight:400;color:var(--good)}
 html body .liv-auto{display:flex;align-items:center;gap:4px}
 html body #home .liv-sw:not(#_){width:26px!important;min-width:26px!important;height:14px!important;min-height:0!important}
@@ -956,7 +955,7 @@ html body #guardCard .gd-state{height:22px;padding:0 8px;border:1px solid var(--
 html body #guardCard .gd-state.ok{border-color:rgba(46,224,154,.35);background:rgba(46,224,154,.16)}
 html body .liv-dd .g-c>.g-sw{margin-right:2px}
 /* @include web-src/glass.css */
-/* glass surfaces - step A: tokens, backdrop, cards. Lives inside <style id="glass"> so "Use classic look" switches it off too. */
+/* glass surfaces: tokens, backdrop, cards. Lives inside <style id="glass"> so "Use classic look" switches it off too. */
 html body{--g-bg:linear-gradient(180deg,rgba(255,255,255,.085),rgba(255,255,255,.035));--g-bd:rgba(255,255,255,.12);--g-top:rgba(255,255,255,.28);--g-blur:blur(14px) saturate(1.35);--g-shadow:0 8px 24px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.06);--mut:#a3b6d2}
 /* backdrop: color behind the glass so the blur has something to show */
 html:not(#_){background:#0a1226!important}
@@ -968,7 +967,7 @@ html body :is(.card:not(.pop):not(#home),.liv-hero,.liv-box,.liv-cc,.liv-spark,#
 html body :is(.card,.liv-tiles,#dash_radio,#dash_cell,#guardCard) :is(.liv-box,.liv-cc,.liv-spark):not(#_):not(#__){-webkit-backdrop-filter:none;backdrop-filter:none}
 /* no blur support: solid look */
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){html body{--g-bg:#101a2b}}
-/* ===== step B: chips/buttons + joined tile strips (no blur on chips or cells) ===== */
+/* ===== chips/buttons + joined tile strips (no blur on chips or cells) ===== */
 html body{--g-bg-hi:rgba(255,255,255,.11);--g-div:rgba(255,255,255,.08);--g-on:rgba(22,140,255,.28);--g-chip-top:rgba(255,255,255,.2)}
 /* chip/button base: glass fill, thin border, soft top edge. Variants (danger, reboot, band states, switches, section heads) are left out and styled below. */
 html body :is(#home,header,.liv,#dash_radio,#dash_cell,#guardCard) :is(button,.mt-pick):not(.g-sw):not(.liv-sw):not(.hd-reboot):not(.danger):not(.lc-go):not(.mm-head):not(.dr-b):not(.mt-tip-btn):not([role=switch]):not(#_):not(#__){background:var(--g-bg)!important;border:1px solid var(--g-bd)!important;border-top-color:var(--g-chip-top)!important;box-shadow:none!important;color:var(--fg)}
@@ -993,7 +992,7 @@ html body #home .liv-tiles:not(.liv-cards) .liv-tile:not(#_):not(#__){background
 html body #home .liv-tiles:not(.liv-cards):not(#_) .liv-tl{color:var(--mut)}
 /* disabled chips stay readable */
 html body :is(#home,header,.liv,#dash_radio,#dash_cell,#guardCard) button:disabled:not(#_):not(#__){opacity:.5}
-/* ===== step C: modals / popups / windows ===== */
+/* ===== modals / popups / windows ===== */
 html body{--g-pop:rgba(14,24,44,.55);--g-pop-bar:rgba(14,24,44,.78);--g-dim:rgba(2,7,16,.55);--g-blur-pop:blur(22px) saturate(1.35);--g-blur-dim:blur(8px) saturate(1.2)}
 /* the dim layers blur the page behind the popup (this is the visible background blur). The panel keeps its own blur too. */
 html body :is(#popbg.show,.modal-bg,.mt-bg,.mt-layer):not(#_):not(#__):not(#___):not(#____):not(#_____){background:var(--g-dim)!important;-webkit-backdrop-filter:var(--g-blur-dim)!important;backdrop-filter:var(--g-blur-dim)!important}
@@ -1008,18 +1007,18 @@ html body :is(.popfoot,.modal .mfoot,.modal .st-foot,.modal .mt-foot,.mt-foot,.m
 html body :is(.popx,.card.pop .popfoot button,.modal .mfoot button,.modal .st-foot button):not(.danger):not(#_):not(#__):not(#___){background:rgba(255,255,255,.08)!important;border:1px solid var(--g-bd)!important;border-top-color:var(--g-chip-top)!important}
 /* no blur support: solid panels, darker dim */
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){html body{--g-pop:#101a2b;--g-pop-bar:#101a2b;--g-dim:rgba(2,7,16,.72)}}
-/* ===== step D: header + toasts ===== */
+/* ===== header + toasts ===== */
 html body{--g-head:rgba(10,18,38,.45);--g-toast:rgba(14,24,44,.62)}
 /* header: one blur layer (it sticks over scrolling cards, so the blur is what keeps the chips readable) */
 html body header:not(#_):not(#__):not(#___){background:var(--g-head)!important;-webkit-backdrop-filter:blur(18px) saturate(1.35);backdrop-filter:blur(18px) saturate(1.35);border-bottom:1px solid var(--g-bd)!important;box-shadow:0 6px 20px rgba(0,0,0,.18)!important}
 /* toasts: color stays on the border (--tc per kind), body becomes glass with a faint tint of that color */
 html body .toast:not(#_):not(#__){background:linear-gradient(rgba(var(--tc),.12),rgba(var(--tc),.12)),var(--g-toast)!important;-webkit-backdrop-filter:blur(14px) saturate(1.35);backdrop-filter:blur(14px) saturate(1.35);border:1px solid rgba(var(--tc),.5)!important;border-top-color:rgba(var(--tc),.75)!important;box-shadow:0 6px 18px rgba(0,0,0,.3)!important}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){html body{--g-head:rgba(10,18,38,.94);--g-toast:#101b2e}}
-/* ===== step E: glass off = solid colors, same compact layout, no blur anywhere ===== */
+/* ===== glass off = solid colors, same compact layout, no blur anywhere ===== */
 html[data-glass=off] body{--g-bg:#111b2e;--g-bg-hi:#1a2740;--g-pop:#101a2b;--g-pop-bar:#101a2b;--g-dim:rgba(2,7,16,.72);--g-head:rgba(10,18,38,.96);--g-toast:#101b2e;--g-shadow:none}
 html[data-glass=off] body::before{display:none}
 html[data-glass=off] *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
-/* ===== step F: contrast. Darker glass under the white sheen, lighter muted and status text ===== */
+/* ===== contrast. Darker glass under the white sheen, lighter muted and status text ===== */
 html[data-glass=on] body{--g-bg:linear-gradient(180deg,rgba(255,255,255,.085),rgba(255,255,255,.045)),linear-gradient(rgba(10,18,38,.4),rgba(10,18,38,.4))}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){html[data-glass=on] body{--g-bg:#101a2b}}
 html body{--mut:#b4c4dd;--acc2:#8ac8ff;--good:#4ceba9;--danger:#ff9daa}
@@ -1504,7 +1503,7 @@ btn.onclick=function(){v=v!=='classic'&&on()?'off':'glass';try{localStorage.setI
   }
   function setNoAt(on) {
     const root = document.getElementById(MODAL); if (!root) return;
-    root.querySelectorAll('[data-run], #at_send, #at_imei, #at_in').forEach((e) => { e.disabled = on; });
+    root.querySelectorAll('[data-run], #at_send, #at_imei, #at_save, #at_restore, #at_in').forEach((e) => { e.disabled = on; });
     if (on) { lockSwitches(true); for (const d of A.SWITCHES) { const s = stEl(d.id); if (s) s.textContent = 'no AT port'; } }
   }
   async function simInfo() {
@@ -1534,7 +1533,7 @@ btn.onclick=function(){v=v!=='classic'&&on()?'off':'glass';try{localStorage.setI
     try {
       const raw = String(await at(d.write(on)) || '');
       if (!raw.includes('OK')) {
-        const why = raw.trim() ? ' (modem said: ' + raw.replace(/\s+/g, ' ').trim().slice(0, 80) + ')' : ': the modem did not answer AT (sendat printed nothing). Run Full diagnose';
+        const why = raw.trim() ? ' (modem said: ' + raw.replace(/\s+/g, ' ').trim().slice(0, 80) + ')' : ': the modem did not answer AT (skat printed nothing). Run Full diagnose';
         createToast(d.label + ' change failed' + why, 'red');
       } else {
         await sleep(1500);
@@ -1592,7 +1591,7 @@ btn.onclick=function(){v=v!=='classic'&&on()?'off':'glass';try{localStorage.setI
   }
   function applyMatchiUserMode() {
     const root = document.getElementById(MODAL); if (!root) return;
-    root.querySelectorAll('#at_imei, [data-slot="1"]').forEach((e) => { e.disabled = true; e.title = 'Needs root'; e.classList.add('at-nr'); });
+    root.querySelectorAll('#at_imei, #at_save, #at_restore, [data-slot="1"]').forEach((e) => { e.disabled = true; e.title = 'Needs root'; e.classList.add('at-nr'); });
     const n = document.getElementById('at_need'); if (n) n.textContent = 'Needs root: IMEI change and SIM 1.';
     refreshSwitches();
   }
@@ -1652,7 +1651,7 @@ btn.onclick=function(){v=v!=='classic'&&on()?'off':'glass';try{localStorage.setI
         '<div class="at-top"><div class="at-seg" role="group" aria-label="SIM slot"><button type="button" data-slot="0" aria-pressed="true">SIM 0</button><button type="button" data-slot="1" aria-pressed="false">SIM 1</button></div></div>' +
         '<div class="at-need" id="at_need"></div>' +
         `<div class="at-sec at-voice"><div class="at-h">Voice</div>${switches}</div>` + groups +
-        '<div class="at-sec"><div class="at-h">Actions</div><div class="at-chips"><button type="button" id="at_restart">Restart modem</button><button type="button" id="at_report">Radio report</button><button type="button" id="at_imei">Change IMEI…</button></div></div>' +
+        '<div class="at-sec"><div class="at-h">Actions</div><div class="at-chips"><button type="button" id="at_restart">Restart modem</button><button type="button" id="at_report">Radio report</button><button type="button" id="at_imei">Change IMEI…</button><button type="button" id="at_save">Save original IMEI</button><button type="button" id="at_restore">Restore IMEI</button></div></div>' +
         '<div class="at-bar"><input id="at_in" placeholder="AT command, e.g. AT+CSQ" autocomplete="off" autocapitalize="characters" spellcheck="false"><button type="button" id="at_send">Send</button></div>' +
         '<div class="at-tools"><span class="at-h" style="margin:0">Output</span><span class="at-chips"><button type="button" id="at_copy">Copy</button><button type="button" id="at_clear">Clear</button></span></div>' +
         '<pre id="at_out"></pre>',
@@ -1683,6 +1682,20 @@ btn.onclick=function(){v=v!=='classic'&&on()?'off':'glass';try{localStorage.setI
     document.getElementById('at_imei').onclick = () => {
       box.value = 'AT+SPIMEI=' + slot() + ',"NEW"'; box.focus();
       const p = box.value.indexOf('NEW'); try { box.setSelectionRange(p, p + 3); } catch (_) { /* not fatal */ }
+    };
+    const imeiCall = async (body) => {
+      try {
+        const res = await fetch('/api/imei/original', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const d = await res.json();
+        log(d.result || d.error || 'failed');
+        return !!d.success;
+      } catch (e) { log(String(e.message || e)); return false; }
+    };
+    document.getElementById('at_save').onclick = async () => {
+      for (const n of [0, 1]) await imeiCall({ action: 'save', slot: n });
+    };
+    document.getElementById('at_restore').onclick = async () => {
+      if (await askConfirm('Restore the saved original IMEI?\n\nReboot the F50 after to finish.', 'Restore IMEI', true)) await imeiCall({ action: 'restore' });
     };
     document.getElementById('at_report').onclick = radioReport;
     document.getElementById('at_restart').onclick = rebootModem;
@@ -2123,10 +2136,10 @@ rm -f $P.g $P.4 $P.4b $P.4c $P.6 $P.6b $P.d $P.h
     return `<div class="liv-box"><h4>${antIcon}${title}${has(r.band) ? `<span class="liv-badge">${esc(r.band)}</span>` : ''}<span class="liv-kv">PCI <b>${esc(r.pci)}</b> · Ch <b>${esc(r.chan)}</b>${r.src ? ` · <span class="liv-src" title="${r.src === 'router' ? 'PCI, channel and band as the router reports them' : 'PCI, channel and band read from Android telephony (the router left them empty). They can differ from the router\'s own values.'}">${r.src === 'router' ? 'router' : 'Android'}</span>` : ''}</span></h4>
       <div class="liv-ms">${metric('RSRP', 'rsrp', r.rsrp, 'dBm')}${metric('RSRQ', 'rsrq', r.rsrq, 'dB')}${metric('SINR', 'sinr', r.sinr, 'dB')}</div></div>`;
   }
-  let liveMatchiUserMode = null;
+  let liveMatchiUserMode = false, liveRootAt = 0;
   const ROOT_TILES = ['Battery', 'System max', 'Modem', 'CPU', 'Memory', 'Load', 'Uptime'];
   function tile(icon, label, value, sub, attrs) {
-    if (liveMatchiUserMode === null && window.MatchiRadio) { liveMatchiUserMode = false; window.MatchiRadio.matchiUserMode().then((v) => { liveMatchiUserMode = v === true; }, () => {}); }
+    if (Date.now() - liveRootAt > 5000 && window.MatchiRadio) { liveRootAt = Date.now(); window.MatchiRadio.matchiUserMode().then((v) => { liveMatchiUserMode = v === true; }, () => {}); }
     if (liveMatchiUserMode && ROOT_TILES.includes(label) && value === '—') value = 'Needs root';
     return `<div class="liv-tile"${attrs || ''}><div class="liv-ti">${icon}</div><div><div class="liv-tl">${label}</div><div class="liv-tv">${value}</div>${sub ? `<div class="liv-ts">${esc(sub)}</div>` : ''}</div></div>`;
   }
@@ -2293,7 +2306,7 @@ rm -f $P.g $P.4 $P.4b $P.4c $P.6 $P.6b $P.d $P.h
   let inl = null;
   if (home) {
     inl = document.createElement('div'); inl.id = INL; inl.className = 'liv';
-    inl.innerHTML = '<div class="liv-head"><div class="liv-title">Live device status</div><div class="liv-live"><span class="liv-pulse off"></span><span class="liv-when">Connecting…</span></div><div class="liv-auto" title="Turn automatic live refresh on or off"><span class="liv-autolbl">Live refresh: On</span><button type="button" class="liv-sw" role="switch" aria-checked="true" aria-label="Automatic refresh"></button></div></div><div class="liv-body"><div class="empty-state">Reading modem…</div></div><div class="liv-foot"></div><div class="liv-opts"><span>Refresh</span><span class="liv-chips"></span><label>Pause below <select class="liv-bp" aria-label="Pause live refresh when the battery is below"></select></label><button type="button" class="liv-chip liv-eng" hidden title="Read the numbers with the small bundled program (matchi-sampler) instead of a shell loop. Uses less CPU. Off by default.">Fast sampler: Off</button></div>';
+    inl.innerHTML = '<div class="liv-head"><div class="liv-title">Live device status</div><div class="liv-live stale"><span class="liv-pulse off"></span><span class="liv-when">Connecting…</span></div><div class="liv-auto" title="Turn automatic live refresh on or off"><span class="liv-autolbl">Live refresh: On</span><button type="button" class="liv-sw" role="switch" aria-checked="true" aria-label="Automatic refresh"></button></div></div><div class="liv-body"><div class="empty-state">Reading modem…</div></div><div class="liv-foot"></div><div class="liv-opts"><span>Refresh</span><span class="liv-chips"></span><label>Pause below <select class="liv-bp" aria-label="Pause live refresh when the battery is below"></select></label><button type="button" class="liv-chip liv-eng" hidden title="Read the numbers with the small bundled program (matchi-sampler) instead of a shell loop. Uses less CPU. Off by default.">Fast sampler: Off</button></div>';
     home.appendChild(inl);
   }
   const modalRoot = () => { const m = document.getElementById(ID); return m && m.classList.contains('show') ? m : null; };
@@ -2339,6 +2352,7 @@ rm -f $P.g $P.4 $P.4b $P.4c $P.6 $P.6b $P.d $P.h
       const w = root.querySelector('.liv-when'), p = root.querySelector('.liv-pulse');
       if (w) w.textContent = (rb || paused || cs >= 0 ? t : stale && s >= 0 ? 'Stale · ' + s + ' s ago' : t) + (heatLevel() >= 2 && !rb ? ' · cooling' : '') + (liveFresh() && !rb && !paused && LS.rxAt ? ' · device ' + (Math.max(0, Date.now() - LS.rxAt) / 1000).toFixed(1) + ' s ago' : '');
       if (p) p.classList.toggle('off', stale || cs >= 0 || !!rb);
+      if (p) p.parentNode.classList.toggle('stale', stale || cs >= 0 || !!rb);   // the line shows only when readings are not live
       const old = !!(last && last.cpuAt && Date.now() - last.cpuAt > 45000);
       for (const cc of root.querySelectorAll('.liv-cards')) cc.classList.toggle('stale', old);
     }
@@ -3381,12 +3395,12 @@ rm -f $P.g $P.4 $P.4b $P.4c $P.6 $P.6b $P.d $P.h
         : R.setRouter(N.dataCall('on'), true, Math.min(onTry++, 2)),
     };
     const cyc = await C.cycleRouter(io);
-    if (!cyc.sent) { toast('Router did not take the command, try again', 'red'); return; }
     if (!cyc.enabled) {
       let on = false;
       try { await R.setRouter(N.dataCall('on'), true, 1); await sleep(4000); on = (await readState()) === 'connected'; } catch (_) {}
       if (!on) { toast('Could not turn data back on - open Network > Data and turn mobile data on', 'red'); return; }
     }
+    if (!cyc.sent) { toast('Router did not take the command, try again', 'red'); return; }
     await sleep(2000);
     let pub = await pubUser(false);
     if (!pub) { await sleep(3000); pub = await pubUser(false); }
@@ -3549,7 +3563,7 @@ rm -f $P.g $P.4 $P.4b $P.4c $P.6 $P.6b $P.d $P.h
           cur.text += (cur.text ? '\n' : '') + line.trim();
         }
       }
-      for (const m of out) if (m.store === store) m.text = decodeBody(ucs ? strictHex(m.text) : m.text);
+      for (const m of out) if (m.store === store) m.text = dec(m.text);
       if (!scanAll && out.some((m) => m.store === store)) break;
     }
     out.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
@@ -3681,7 +3695,7 @@ rm -f $P.g $P.4 $P.4b $P.4c $P.6 $P.6b $P.d $P.h
     if (!atGood(await at('AT+CMGF=0'))) throw new Error('Modem rejected PDU mode');
     try {
       for (const p of parts) {
-        const F = "F=/data/data/com.matchi.tool/files/sendat; [ -x \"$F\" ] || F=/data/user/0/com.matchi.tool/files/sendat; ";
+        const F = "F=/data/data/com.matchi.tool/files/skat; [ -x \"$F\" ] || F=/data/user/0/com.matchi.tool/files/skat; ";
         const sa = (arg) => F + "\"$F\" -n 0 -c " + arg;
         const lit = (term) => sa("'AT+CMGS=" + p.len + "\\r" + p.pdu + term + "'");
         const variants = [
@@ -3698,7 +3712,7 @@ rm -f $P.g $P.4 $P.4b $P.4c $P.6 $P.6b $P.d $P.h
           if (/\+CMGS:\s*\d+/.test(r) || atGood(r)) { sent = true; break; }
           if (!/escape|unsupported|invalid|\b500\b|usage|flag/i.test(r)) break;
         }
-        if (!sent) throw new Error('Modem did not accept the message (sendat cannot pass the Ctrl-Z that AT+CMGS needs). ' + tried.join(' | '));
+        if (!sent) throw new Error('Modem did not accept the message (skat cannot pass the Ctrl-Z that AT+CMGS needs). ' + tried.join(' | '));
       }
     } finally { try { await at('AT+CMGF=1'); } catch (_) {} }   // back to text mode for reading
   }
@@ -3795,21 +3809,32 @@ rm -f $P.g $P.4 $P.4b $P.4c $P.6 $P.6b $P.d $P.h
 
   async function providerFetch(q) {
     const raw = await sh('content query --uri content://sms --projection _id:address:date:body:type --sort "date DESC" 2>&1 | head -c 400000', 20000, q);
-    const out = [];
-    const starts = [];
-    for (const mm of raw.matchAll(/^Row: (\d+) (?=_id=\d+, address=)/gm)) {
-      if (Number(mm[1]) !== starts.length) continue;
-      if (starts.length && !/, type=\d+\s*$/.test(raw.slice(Math.max(0, mm.index - 40), mm.index))) continue;
-      starts.push(mm);
+    // A body may hold text that looks like the next row, so rows are located with a listing that has no bodies.
+    // Read it second: a message that arrives in between is then only skipped until the next refresh.
+    const index = await sh('content query --uri content://sms --projection _id:address:date:type --sort "date DESC" 2>&1 | head -c 400000', 20000, q);
+    const found = [];
+    let from = 0;
+    for (const [, id, address, date, type] of index.matchAll(/^Row: \d+ _id=(\d+), address=([\s\S]*?), date=(\d+), type=(\d+)[ \t\r]*$/gm)) {
+      const head = `_id=${id}, address=${address}, date=${date}, body=`;
+      for (let at = raw.indexOf(head, from); at >= 0; at = raw.indexOf(head, at + 1)) {
+        const row = raw.slice(Math.max(0, at - 16), at).match(/(?:^|\n)(Row: \d+ )$/);
+        if (!row) continue;
+        found.push({ id, address, date, type, start: at - row[1].length, body: at + head.length });
+        from = at + head.length;
+        break;
+      }
     }
-    const rows = starts.map((mm, i) => raw.slice(mm.index + mm[0].length, i + 1 < starts.length ? starts[i + 1].index : raw.length));
+    if (!found.length && /^Row: 0 /m.test(raw)) throw new Error('Could not read the message list. Press Refresh.');
+    const out = [];
+    const rows = found.map((r, i) => ({ ...r, rest: raw.slice(r.body, i + 1 < found.length ? found[i + 1].start : raw.length) }));
     if (rows.length && new TextEncoder().encode(raw).length >= 399900) rows.pop();
     for (const row of rows) {
-      const m = row.match(/^_id=(\d+), address=(.*?), date=(\d+), body=([\s\S]*), type=(\d+)\s*$/);
-      if (!m) continue;
+      const end = row.rest.match(new RegExp(`^([\\s\\S]*), type=${row.type}\\s*$`));
+      if (!end) continue;
+      const m = [null, row.id, row.address, row.date, end[1], row.type];
       const d = new Date(parseInt(m[3], 10)), z = (v) => String(v).padStart(2, '0');
       const rid = m[1];
-      out.push({ out: m[5] !== '1', number: m[2], text: decodeBody(m[4]), key: 'p' + rid,
+      out.push({ out: m[5] !== '1', number: m[2], text: m[4], key: 'p' + rid,
         date: `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`,
         del: async () => {
           const W = 'content query --uri content://sms --projection _id --where "_id=' + rid + '" 2>&1 | grep -q Row';
@@ -3975,7 +4000,7 @@ html body #matchi_sms_modal .sx-cbox textarea:focus:not(#n0):not(#n1):not(#n2):n
     return n <= 0 ? 'Today' : n === 1 ? 'Yesterday' : d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
   }
 
-  let newMode = false, search = '', hidCount = 0, busyOn = false, sending = false, curMode = 'inbox', menuOff = null;
+  let newMode = false, search = '', hidCount = 0, busyOn = false, sending = false, curMode = 'inbox', menuOff = null, draftFor = '';
   const showEl = (id, on, disp) => { const e = el(id); if (e) e.style.display = on ? (disp || '') : 'none'; };
 
   function closeMenu() {
@@ -4135,6 +4160,8 @@ html body #matchi_sms_modal .sx-cbox textarea:focus:not(#n0):not(#n1):not(#n2):n
     if (!open) openKey = null;
     const mode = newMode ? 'new' : open ? 'thread' : 'inbox';
     curMode = mode;
+    const draft = open ? open.key : mode;
+    if (draft !== draftFor) { draftFor = draft; const x = el('matchi_sms_text'); if (x) { x.value = ''; updateComposer(); } }
     setHead(mode, open);
     box.className = 'sx-list ' + mode;
     showEl('matchi_sms_tools', mode === 'inbox', 'flex');
@@ -4192,7 +4219,7 @@ html body #matchi_sms_modal .sx-cbox textarea:focus:not(#n0):not(#n1):not(#n2):n
           const d = await zte('set', { goformId: 'SEND_SMS', notCallback: 'true', Number: num, sms_time: smsTime(), MessageBody: textToHex(text), ID: '-1', encode_type: isGsm7(text) ? 'GSM7_default' : 'UNICODE' });
           ok = !!(d && typeof d === 'object' && d.result === 'success');
           if (!ok) { apiErr = 'router said ' + (d && d.result ? d.result : 'nothing') + (lastInfo ? ' [' + lastInfo + ']' : ''); if (!(d && d.result)) markRouterDead(); }
-        } catch (e) { apiErr = e.message; if (UNREACH.test(e.message)) markAt(); }
+        } catch (e) { if (/before resending/.test(e.message)) throw e; apiErr = e.message; if (UNREACH.test(e.message)) markAt(); }
       }
       if (!ok) {
         let aErr = '', aPartial = false;
@@ -4706,7 +4733,7 @@ function createToast(msg,color,ms,fn){
   if(COLORS[color])t.dataset.k=color;
   else{t.dataset.k='green';if(typeof color==='string'&&color&&window.CSS&&CSS.supports('color',color))t.style.color=color}
   document.getElementById('toasts').appendChild(t);
-  setTimeout(()=>{t.remove();if(typeof fn==='function'){try{fn()}catch(_){}}},TOAST_MS);
+  setTimeout(()=>{t.remove();if(typeof fn==='function'){try{fn()}catch(_){}}},ms||TOAST_MS);
 }
 function askDialog(o){
   return new Promise(resolve=>{
@@ -4761,7 +4788,7 @@ document.addEventListener('click',async(e)=>{
   if(!e.target||e.target.id!=='rebootbtn')return;
   if(!(await askConfirm('Reboot the device now?','Reboot',true)))return;
   const R=window.MatchiRadio;let viaRouter=false;
-  try{viaRouter=!!(R&&await R.matchiUserMode())}catch(_){}
+  try{if(R)R.recheckRoot();viaRouter=!!(R&&await R.matchiUserMode())}catch(_){}
   if(viaRouter){
     try{await R.setRouter({goformId:'REBOOT_DEVICE'},true);createToast('Rebooting…','orange')}
     catch(err){if(/refused/i.test(String(err&&err.message)))createToast('Router refused the reboot','red');else createToast('Rebooting…','orange')}
@@ -4819,8 +4846,9 @@ function pluginTraceInit(url,init,stack){
     const mem = new Map();
     const area = () => { try { return open(); } catch (_) { return null; } };
     function get(k) {
+      if (mem.has(k)) return mem.get(k);   // newer than what a failed write left in storage
       try { const a = area(); if (a) { const v = a.getItem(k); if (v !== null && v !== undefined) return v; } } catch (_) { /* use memory */ }
-      return mem.has(k) ? mem.get(k) : null;
+      return null;
     }
     function set(k, v) {
       const s = String(v);
@@ -5083,9 +5111,9 @@ window.MatchiRadio = (() => {
   ];
   const netLabel = (v) => (NET_MODES.find((m) => m[0] === v) || [v, v])[1];
   const clean = (v) => (v === undefined || v === null || String(v).trim() === '' ? null : String(v).trim());
-  let rootAsked = null;
+  let rootAsked = null, rootAt = 0;
   async function rootGranted() {
-    if (rootAsked === null) rootAsked = api('/api/root/status').then((r) => (r && typeof r.granted === 'boolean' ? r.granted : null), () => null);
+    if (rootAsked === null || Date.now() - rootAt > 30000) rootAt = Date.now(), rootAsked = api('/api/root/status').then((r) => (r && typeof r.granted === 'boolean' ? r.granted : null), () => null);
     const v = await rootAsked;
     if (v === null) rootAsked = null;
     return v;
@@ -5224,8 +5252,8 @@ window.MatchiRadio = (() => {
   }
 
   const CYCLE_SH = [
-    'SA=/data/data/com.matchi.tool/files/sendat',
-    '[ -x "$SA" ] || { echo NOSENDAT; exit 0; }',
+    'SA=/data/data/com.matchi.tool/files/skat',
+    '[ -x "$SA" ] || { echo NOSKAT; exit 0; }',
     'tx() { "$SA" -n "$1" -c "$2" 2>&1 | tr "\\n\\r" "  "; }',
     'p0=$(tx 0 AT); p1=$(tx 1 AT)',
     'case "$p0$p1" in *OK*) ;; *) echo "NOAT:$p0$p1"; exit 0;; esac',
@@ -5288,17 +5316,19 @@ window.MatchiRadio = (() => {
     const probe = await matchiAt('AT', 0);
     if (probe === null || !/OK/.test(probe)) return radioResend(ui);
     log('> Radio restart (AT+SFUN=5 radio off, then AT+SFUN=4 radio on, SIM slot 0)');
-    const off = tidy(await matchiAt('AT+SFUN=5', 0));
+    let off = '';
+    try { off = tidy(await matchiAt('AT+SFUN=5', 0)); } catch (e) { off = e.message; }
     log('slot 0 off: ' + (off || '(no output)'));
-    if (!/OK/.test(off)) { log('Radio-off step failed. Nothing was changed.'); toast('Radio restart failed, nothing changed', 'red'); return false; }
+    const confirmed = /OK/.test(off);   // a lost reply can still mean the radio is off
     await pause(100);
     let on = '';
     for (let i = 0; i < 20; i++) {
-      on = tidy(await matchiAt('AT+SFUN=4', 0));
+      try { on = tidy(await matchiAt('AT+SFUN=4', 0)); } catch (e) { on = e.message; }
       if (/OK/.test(on)) break;
       if (i < 19) await pause(2000);
     }
     log('slot 0 on: ' + (on || '(no output)'));
+    if (/OK/.test(on) && !confirmed) { log('Radio-off was not confirmed. AT+SFUN=4 was sent and the radio is on, but it may not have restarted.'); toast('Restart not confirmed, radio is on', 'red'); return false; }
     if (/OK/.test(on)) { log('Radio is back on. Registration can take about 30 s, then check Live Status.'); toast('Radio restarted', 'green'); return true; }
     log('WARNING: the radio may still be OFF. Run AT+SFUN=4 here now, or reboot the device.'); toast('Radio may still be off: run AT+SFUN=4', 'red'); return false;
   }
@@ -5311,7 +5341,7 @@ window.MatchiRadio = (() => {
     catch (e) { lost = true; log('The page lost the host while the radio was off (' + e.message + '). The restart keeps going on the device; waiting for the host to come back...'); }
     const get = (k) => { const m = text.match(new RegExp('^' + k + ':(.*)$', 'm')); return m ? m[1].trim() : ''; };
     if (!lost) {
-      if (/NOSENDAT/.test(text)) { log('The AT tool (sendat) was not found on the device. Nothing was changed.'); toast('Radio restart failed, nothing changed', 'red'); return false; }
+      if (/NOSKAT/.test(text)) { log('The AT tool (skat) was not found on the device. Nothing was changed.'); toast('Radio restart failed, nothing changed', 'red'); return false; }
       if (/^NOAT:/m.test(text)) { log('Modem didn\'t answer AT. Radio unchanged. Run Full diagnose.'); toast('Modem does not answer AT, nothing changed', 'red'); return false; }
       for (const sl of [0, 1]) { if (/NOSLOT/.test(get('OFF' + sl))) { log('slot ' + sl + ': not present on this device, skipped'); continue; } log('slot ' + sl + ' off: ' + (get('OFF' + sl) || '(no output)')); const o = get('ON' + sl); log('slot ' + sl + ' on: ' + (o ? o.replace(/^[01]:/, '') : '(no output)')); }
       const dataMsg = { ok: 'Mobile data: the internet works (ping answered).', toggled: 'Mobile data: no internet after the restart, so mobile data was switched off and on (svc data). The internet works again.', none: 'Mobile data: no internet (ping failed) after switching mobile data off and on. Check Live Status; run "svc data disable; sleep 3; svc data enable" by hand if there is still no internet.', off: 'Mobile data is switched off in Android, so it was left alone.' }[get('DATA')];
@@ -5419,24 +5449,25 @@ html body button.mt-tip-btn.mt-tip-btn.mt-tip-btn.mt-tip-btn.mt-tip-btn.mt-dock{
 .mt-tip-warning{--tc:#f2b13a;--tb:rgba(242,177,58,.16);--th:rgba(242,177,58,.3)}
 .mt-tip-danger{--tc:#ff6b7d;--tb:rgba(255,107,125,.16);--th:rgba(255,107,125,.3)}
 .mt-tip-restart{--tc:#a98bff;--tb:rgba(169,139,255,.16);--th:rgba(169,139,255,.3)}
-.mt-tip-body{box-sizing:border-box;margin:4px 0 8px!important;padding:8px 11px!important;border:1px solid rgba(255,255,255,.13)!important;border-radius:8px;background:rgba(255,255,255,.03)!important;color:var(--mut,#aab6c8)!important;font-size:12.5px!important;line-height:1.45!important}`;
+.mt-tip-body{box-sizing:border-box;margin:4px 0 8px!important;padding:8px 11px!important;border:1px solid rgba(255,255,255,.13)!important;border-radius:8px;background:rgba(255,255,255,.03)!important;color:var(--mut,#aab6c8)!important;font-size:12.5px!important;line-height:1.45!important}\n.mt-tip-body.mt-tip-warning,.mt-tip-body.mt-tip-danger{color:var(--tc)!important;border-color:var(--tc)!important}`;
     document.head.appendChild(s);
   }
   function attach(panel, kind) {
     addStyle();
-    const k = KINDS.info, kk = 'info';
+    const loud = kind === 'warning' || kind === 'danger';
+    const kk = loud ? kind : 'info', k = KINDS[kk];
     const id = 'mt_tip_' + (++seq);
     panel.id = panel.id || id;
     panel.className = (panel.className ? panel.className + ' ' : '') + 'mt-tip-body mt-tip-' + kk;
-    panel.style.display = 'none';
+    panel.style.display = loud ? '' : 'none';
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'mt-tip-btn mt-tip-' + kk;
-    btn.appendChild(document.createTextNode('Info'));   // the only word on it
-    const caret = document.createElement('span'); caret.className = 'mt-caret'; caret.setAttribute('aria-hidden', 'true'); caret.textContent = '\u25BE'; btn.appendChild(caret);   // \u25BE closed, \u25B4 open
+    btn.appendChild(document.createTextNode(k.short));
+    const caret = document.createElement('span'); caret.className = 'mt-caret'; caret.setAttribute('aria-hidden', 'true'); caret.textContent = loud ? '\u25B4' : '\u25BE'; btn.appendChild(caret);
     btn.setAttribute('aria-label', k.label);
     btn.setAttribute('title', k.label);
-    btn.setAttribute('aria-expanded', 'false');
+    btn.setAttribute('aria-expanded', loud ? 'true' : 'false');
     btn.setAttribute('aria-controls', panel.id);
     btn.addEventListener('click', (ev) => {
       if (ev && ev.preventDefault) ev.preventDefault();
@@ -5857,7 +5888,7 @@ function mountDashCell() {
     const ok = await askConfirm('Lock to this cell?\n\n' + ratLabel(rat) + ' \u00b7 EARFCN ' + earfcn + ' \u00b7 PCI ' + pci +
       (tele ? '\n\nCell from Android, not the router. It may differ. If unsure, cancel or pick a neighbor cell.' : '') +
       '\n\nWARNING: a wrong cell can leave the phone with no signal or an unstable one. "Unlock all cells" stays on this card. ' +
-      (R.cellAutoOn() ? 'Lock auto-removes if not registered after 60 s.' : 'Automatic unlock is OFF: you must unlock by hand.'), 'Lock cell', true);
+      (R.cellAutoOn() ? 'Lock auto-removes if not registered after 60 s. Keep this page open.' : 'Automatic unlock is OFF: you must unlock by hand.'), 'Lock cell', true);
     if (!ok) return;
     st.working = true; sync(); logEl.textContent = '';
     let sent = false;
@@ -5876,6 +5907,7 @@ function mountDashCell() {
     } catch (e) { addLog('Cell lock failed: ' + e.message); setStatus('Cell lock failed: ' + e.message); toast(e.message, 'red'); }
     finally { st.working = false; sync(); }
     if (sent && R.cellAutoOn()) { setMark(); addLog('Auto-unlock check in 60 s (switch it off with the tick box if you do not want it).'); watch(60000); }
+    else if (!sent) resume();   // a failed lock cancels the earlier check
   }
   async function unlock(auto) {
     if (st.unlocking) return;
@@ -5923,18 +5955,20 @@ function mountDashCell() {
   document.addEventListener('matchi:bands-dirty', (e) => { st.bandsDirty = !!(e.detail && e.detail.dirty); sync(); });
   R.onBusy(() => sync());
 
-  (async () => {
+  async function resume() {
     const t = +MatchiStore.get(MARK) || 0;
     if (!t) return;
     const age = Date.now() - t;
     if (age > 600000 || age < 0 || !R.cellAutoOn()) { clearMark(); return; }
-    try {
-      const c = await R.readCells();
-      if (!c.locked.length) { clearMark(); return; }
-      take(c); addLog('Page reloaded. Auto-unlock check resumed.'); setStatus('Cell lock active, auto-unlock check resumed.');
-      watch(Math.max(0, 60000 - age));
-    } catch (_) { clearMark(); }
-  })();
+    let c = null;
+    try { c = await R.readCells(); } catch (_) { /* retried below */ }
+    if (+MatchiStore.get(MARK) !== t || st.working) return;   // replaced by a newer lock or unlock
+    if (!c) { setTimeout(resume, 5000); return; }
+    if (!c.locked.length) { clearMark(); return; }
+    take(c); addLog('Auto-unlock check resumed.'); setStatus('Cell lock active, auto-unlock check resumed.');
+    watch(Math.max(0, 60000 - age));
+  }
+  resume();
   sync();
 }
 
@@ -6671,7 +6705,7 @@ function mountPerfMode() {
   const isAuthError = (msg) => /\b(401|403)\b|unauthori[sz]ed|sign[- ]?in|log[- ]?in|session/i.test(String(msg == null ? '' : msg));
 
   const LIMIT_MIN = 8, LIMIT_MAX = 125000;
-  const LIMIT_IP = /^192\.168\.0\.(?:[2-9]|[1-9]\d|1\d\d|2[0-4]\d|25[0-4])$/;
+  const LIMIT_IP = /^(?:10\.(?:25[0-5]|2[0-4]\d|1?\d?\d)|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.(?:25[0-5]|2[0-4]\d|1?\d?\d)\.(?:[2-9]|[1-9]\d|1\d\d|2[0-4]\d|25[0-4])$/;
   const limitIp = (ip) => { const t = plainIp(ip); return LIMIT_IP.test(t) ? t : null; };
   const limitMac = (m) => { if (!isMac(m)) return null; const n = normMac(m); return (parseInt(n.slice(0, 2), 16) & 1) === 0 && n !== '00:00:00:00:00:00' ? n : null; };
   function limitField(text, name) {
@@ -6688,7 +6722,7 @@ function mountPerfMode() {
   }
   function limitCall(mac, ip, downText, upText) {
     const m = limitMac(mac); if (!m) throw new Error('This device has no usable MAC address: ' + mac);
-    const a = limitIp(ip); if (!a) throw new Error('A limit needs a device address 192.168.0.2 to 192.168.0.254 (this device: ' + (plainIp(ip) || 'none') + ').');
+    const a = limitIp(ip); if (!a) throw new Error('A limit needs a private device address ending in .2 to .254 (this device: ' + (plainIp(ip) || 'none') + ').');
     const c = limitCheck(downText, upText); if (c.error) throw new Error(c.error);
     return { mac: m, ip: a, down: c.down, up: c.up };
   }
@@ -6908,9 +6942,14 @@ function netViews(c) {
       blocked.push(h('ul', { class: 'net-ul' }, acl.black.map((b) => h('li', {}, (b.name || '(no name)') + ' · ' + b.mac + ' ',
         refusal ? null : act('Unblock', () => A.devUnblock(b, acl))))));
     }
+    const offline = !st.user && st.lim ? st.lim.rows.filter((x) => !x.online && (x.down !== null || x.up !== null)) : [];
+    if (offline.length) {
+      blocked.push(h('h4', {}, 'Limits on offline devices'));
+      blocked.push(h('ul', { class: 'net-ul' }, offline.map((x) => h('li', {}, x.mac + ' · ' + N.limitShort(x.down, x.up) + ' ', act('Remove', () => A.limRemove(x))))));
+    }
     if (refusal) extra.push(note(refusal, 'net-mut'));
     if (!st.me) extra.push(note('Your device wasn\'t identified. Don\'t block your own device.', 'net-mut'));
-    if (noLimit) extra.push(note('Limit speed needs a device address 192.168.0.2 to 192.168.0.254 and a normal MAC address. ' + noLimit + (noLimit === 1 ? ' device has' : ' devices have') + ' none, so it has no Limit button.', 'net-mut'));
+    if (noLimit) extra.push(note('Limit speed needs a private device address ending in .2 to .254 and a normal MAC address. ' + noLimit + (noLimit === 1 ? ' device has' : ' devices have') + ' none, so it has no Limit button.', 'net-mut'));
     if (!st.user && st.limErr) extra.push(note('Speed limits not read: ' + N.maskSecrets(st.limErr) + '. Press Refresh to try again.', 'net-mut'));
     else if (!st.user && st.lim && st.lim.note) extra.push(note('Speed limits: ' + st.lim.note + '.', st.lim.rootBusy ? 'net-warn' : 'net-mut'));
     return h('div', {}, head, msg, limMsg, table, st.limForm ? A.limitFormView(st.limForm) : null, blocked, extra);
@@ -7349,13 +7388,24 @@ function mountNetTools() {
     errEl.textContent = '';
     return limApply(f, call);
   }
+  async function limRemove(x) {
+    if (anyAct() || !(await askConfirm('Remove the speed limit?\n\n' + x.mac, 'Remove limit'))) return;
+    st.limAct = true; st.limMsg = null; syncButtons(); paint('devices');
+    try {
+      const r = await api('/api/net/limit', { method: 'POST', body: JSON.stringify({ mac: x.mac, ip: '', down: null, up: null }) });
+      const p = N.parseLimits(r);
+      if (!p) throw new Error((r && r.error) || 'the phone gave no usable answer');
+      limSeq++; st.lim = p; st.limMsg = { bad: false, text: 'Limit removed from ' + x.mac + '.' };
+    } catch (e) { st.limMsg = { bad: true, text: 'Not removed: ' + N.maskSecrets(e.message) }; }
+    finally { st.limAct = false; paint('devices'); syncButtons(); }
+  }
   async function limApply(f, call) {
     const none = call.down === null && call.up === null, cur = N.limitFor(st.lim, call.mac);
     if (none && !cur && st.lim) { st.limForm = null; st.limMsg = { bad: false, text: 'No limit is set for ' + call.mac + '.' }; paint('devices'); return; }
     const self = N.isSelf(call.ip, st.me);
     const warn = self ? '\n\nThis is the device you are using: this console slows down too.' : !st.me ? '\n\nThis page could not tell which device you are using. If this is it, this console slows down too.' : '';
     const ok = await askConfirm((none ? 'Remove the speed limit?' : 'Limit the speed of this device?') + '\n\n' + (f.name || '(no name)') + '\n' + call.mac + '\n' + call.ip + '\n\n'
-      + (none ? 'Download and Upload go back to Unlimited.' : N.limitText(call.down, call.up) + '.\nOnly IPv4 traffic is limited.') + warn + '\n\nThe phone does this with root (tc).', none ? 'Remove limit' : 'Apply', !none && self);
+      + (none ? 'Download and Upload go back to Unlimited.' : N.limitText(call.down, call.up) + '.\nIPv4 and IPv6 traffic are limited.') + warn + '\n\nThe phone does this with root (tc).', none ? 'Remove limit' : 'Apply', !none && self);
     if (!ok) return;
     st.limAct = true; st.limMsg = null; syncButtons(); paint('devices'); setStatus('Applying…');
     const my = ++actId;
@@ -7867,7 +7917,7 @@ function mountNetTools() {
     } catch (e) { st.root = null; st.rootErr = e.message; }
     st.rootBusy = false; paint('mtu');
   }
-  Object.assign(A, { progNote, paint, select, dataSwitch, lightApply, devRename, devBlock, devUnblock, limCell, limOpen, limitFormView, apnToAuto, apnUse, apnDelete, apnOpenForm, apnCloseForm, apnSubmit, mtuSubmit, mtuRestore, mtuForget, lanIpSubmit, lanDhcpOn, lanSubmit, lanRestore, lanForget, wifiBandSubmit, wifiSubmit, wifiRestore, wifiForget, rootRead });
+  Object.assign(A, { progNote, paint, select, dataSwitch, lightApply, devRename, devBlock, devUnblock, limCell, limOpen, limRemove, limitFormView, apnToAuto, apnUse, apnDelete, apnOpenForm, apnCloseForm, apnSubmit, mtuSubmit, mtuRestore, mtuForget, lanIpSubmit, lanDhcpOn, lanSubmit, lanRestore, lanForget, wifiBandSubmit, wifiSubmit, wifiRestore, wifiForget, rootRead });
   function release() { if (st.release) { try { st.release(); } catch (_) { /* not fatal */ } st.release = null; } }
 
   function netStyle() {
@@ -8197,15 +8247,17 @@ html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not
       }
       return (await state()) === want;
     };
-    try { await io.send('off'); } catch (e) { return { enabled: false, sent: false, error: e && e.message ? e.message : String(e) }; }
-    await waitFor('disconnected', o.downChecks, o.downEvery);
+    let error = '';
+    try { await io.send('off'); } catch (e) { error = e && e.message ? e.message : String(e); }
+    if (!error) await waitFor('disconnected', o.downChecks, o.downEvery);
     await io.sleep(o.downEvery);
+    const sent = !error;
     for (let t = 0; t < o.tries; t++) {
       try { await io.send('on'); } catch (_) { /* try again below */ }
-      if (await waitFor('connected', o.upChecks, o.upEvery)) return { enabled: true, sent: true };
+      if (await waitFor('connected', o.upChecks, o.upEvery)) return { enabled: true, sent, error };
       await io.sleep(o.upEvery);
     }
-    return { enabled: false, sent: true };
+    return { enabled: false, sent, error };
   }
 
   function verdict(before, after) {
@@ -8513,7 +8565,7 @@ html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not
     const NOSEE = 'skipped (not visible without root)';
     const seen = async (cmd, ms) => { const r = (await runShellAuto(cmd, ms)) || {}; const t = String(r.content == null ? '' : r.content).trim(); return r.success === false || !t ? NOSEE : t; };
     const cpuNow = () => seen("top -b -n 1 -m 6 2>&1 | head -n 12 | cut -c1-110", 12000);
-    const cleanup = () => seen("P=$(pgrep -f '[f]iles/iperf3' 2>/dev/null); if [ -n \"$P\" ]; then echo \"STILL RUNNING pid $P: stopped\"; kill $P 2>/dev/null; sleep 1; kill -9 $P 2>/dev/null; else echo none; fi", 12000);
+    const cleanup = () => seen("P=$(pgrep -f '[f]iles/iperf3|[m]atchitool/bin/iperf3' 2>/dev/null); if [ -n \"$P\" ]; then echo \"STILL RUNNING pid $P: stopped\"; kill $P 2>/dev/null; sleep 1; kill -9 $P 2>/dev/null; else echo none; fi", 12000);
     const onRaw = (x) => T('iperf3 ' + (x.download ? 'download' : 'upload') + ' try ' + x.try + ' port ' + x.port, { ok: x.ok, error: x.error, raw: String(x.raw == null ? '' : x.raw).slice(0, 700) });
     const SAVE_MAX = 60000;
     const newTrace = (title) => {
@@ -8543,8 +8595,10 @@ html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not
       tile(k, { state: 'ok', v: num(r.mbps), u: unitOf(r.mbps), s: [i.streams + (i.streams > 1 ? ' streams' : ' stream'), 'port ' + r.port, r.retrans > 0 ? r.retrans + ' retransmits' : ''].filter(Boolean).join(' · ') });
     };
 
+    const radioBusy = () => { if (!R || !R.isBusy()) return false; setOut(R.busyReason() + '. Wait for it to finish.', ERR); return true; };
+
     $('sp_run').onclick = async () => {
-      if (st.busy) return;
+      if (st.busy || radioBusy()) return;
       let i; try { i = inputs(); } catch (e) { setOut(e.message, ERR); return; }
       st.stop = false; busy(true); setOut('');
       tile('dl', { state: 'run', v: '...', u: 'Mbps' }); tile('ul', { u: 'Mbps' }); tile('ping', { u: 'ms' });
@@ -8643,10 +8697,11 @@ html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not
       box.append(t);
     }
     $('sp_btest').onclick = async () => {
-      if (st.busy || !st.tick.size) return;
+      if (st.busy || !st.tick.size || radioBusy()) return;
       let i; try { i = inputs(); } catch (e) { setOut(e.message, ERR); return; }
       const bands = [...st.tick].sort((a, b) => a - b), n = bands.length;
-      if (!(await askConfirm('Test ' + bands.map((b) => (st.type === 'nr' ? 'n' : 'B') + b).join(' ') + '?\n\n~' + Math.ceil(n * 1) + ' min. Internet is off during radio restarts. Old lock is restored at the end. If it fails: Unlock all in Radio settings.', 'Start test', true))) return;
+      if (!(await askConfirm('Test ' + bands.map((b) => (st.type === 'nr' ? 'n' : 'B') + b).join(' ') + '?\n\n~' + Math.ceil(n * 1) + ' min. Internet is off during radio restarts. Old lock is restored at the end. If it fails: Unlock all in Radio settings.', 'Start test', true)) || radioBusy()) return;
+      const hold = R.beginBusy('Band test running');
       st.stop = false; st.best = null; $('sp_log').textContent = ''; $('sp_table').textContent = ''; $('sp_last').textContent = ''; busy(true);
       setOut('Band test running. Keep this open.');
       const tr = newTrace('Band test ' + (st.type === 'nr' ? 'n' : 'B') + bands.join(' '));
@@ -8667,12 +8722,12 @@ html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not
         else if (out.aborted) showResult('warn', 'Stopped' + (out.aborted !== 'stopped' ? ': ' + out.aborted : '') + (top ? ' \u00B7 best ' + bestTxt : ''), 'Lock restored');
         else if (top) showResult('ok', 'Fastest: ' + bestTxt, 'Lock restored');
         else showResult('warn', 'No band gave a result', 'Lock restored');
-      } catch (e) { tr.err('band test', e); setOut('Band test failed: ' + e.message + '. Copy report shows the step.', ERR); } finally { endTrace(); $('sp_last').textContent = 'Report ready: Copy report.'; busy(false); }
+      } catch (e) { tr.err('band test', e); setOut('Band test failed: ' + e.message + '. Copy report shows the step.', ERR); } finally { hold(); endTrace(); $('sp_last').textContent = 'Report ready: Copy report.'; busy(false); }
     };
     $('sp_lockbest').onclick = async () => {
-      if (st.busy || st.best == null) return;
+      if (st.busy || st.best == null || radioBusy()) return;
       const b = st.best, lte = st.type === 'lte', n = (lte ? 'B' : 'n') + b;
-      if (!(await askConfirm('Lock ' + n + ' only?\n\nRadio restarts (~30 s). Undo: Unlock all in Radio settings.', 'Lock', true))) return;
+      if (!(await askConfirm('Lock ' + n + ' only?\n\nRadio restarts (~30 s). Undo: Unlock all in Radio settings.', 'Lock', true)) || radioBusy()) return;
       busy(true); const done = R.beginBusy('Locking best band');
       try {
         setOut('Locking ' + n + '…');
@@ -8692,7 +8747,7 @@ html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not
     }
 
     $('sp_diag').onclick = async () => {
-      if (st.busy) return;
+      if (st.busy || radioBusy()) return;
       st.stop = false; busy(true); $('sp_log').textContent = ''; $('sp_last').textContent = '';
       const tr = newTrace('Diagnose'); setOut('Diagnose running (read-only)…');
       const step = async (name, fn, ms) => { const t0 = Date.now(); tr('> ' + name); try { const v = await withTimeout(fn(), ms || 40000, name); tr(name + ' [' + (Date.now() - t0) + ' ms]', v); return v; } catch (e) { tr.err(name + ' [' + (Date.now() - t0) + ' ms]', e); return undefined; } };
@@ -8700,7 +8755,7 @@ html body #matchi_net_modal.modal-bg:not(#a):not(#b):not(#c):not(#d):not(#e):not
         tr('page', { radio: !!R, live: !!(window.MatchiLive && window.MatchiLive.fresh), shell: typeof runShellWithRoot, confirm: typeof askConfirm, busyNow: R && R.isBusy ? R.isBusy() : null });
         if (!R) { setOut('Radio tools not available on this page.', ERR); return; }
         await step('root shell', async () => String(await R.sh('id; echo ROOT_OK', 15000)).trim());
-        await step('tools on the device', async () => String(await R.sh('for c in sendat timeout ping dumpsys svc; do printf "%s=" $c; command -v $c || echo MISSING; done', 15000)).trim());
+        await step('tools on the device', async () => String(await R.sh('for c in skat timeout ping dumpsys svc; do printf "%s=" $c; command -v $c || echo MISSING; done', 15000)).trim());
         await step('iperf3 binary', async () => String(await run(FIND.concat(['ls -l "$B" 2>&1', '"$B" --version 2>&1 | head -n 2']).join('\n'), 15000)).trim());
         await step('router password saved', async () => { const c = await api('/api/zte/config'); return { passwordSet: c && c.passwordSet }; });
         await step('router read (bands)', async () => { const b = await R.readBands(); return { lteRaw: b.lteRaw, nrRaw: b.nrRaw, lte: b.lte, nr: b.nr }; });
@@ -8911,16 +8966,6 @@ cat > ${P.curl} <<'MATCHI_CURL_EOF'
 #!/system/bin/sh
 for c in /data/local/matchitool/bin/curl.real /data/data/com.matchi.tool/files/curl /data/local/tmp/curl /system/bin/curl /system/xbin/curl /vendor/bin/curl; do
   if [ -x "$c" ]; then
-    # The bundled curl (OpenSSL 3) cannot read Android's hashed cacerts folder, so https failed with (60). Give it the system
-    # roots as one PEM file (same certs, checked on the F50: https 200 with no -k). A caller's own --cacert / -k / env wins.
-    if [ -z "$CURL_CA_BUNDLE" ] && [ -z "$SSL_CERT_FILE" ]; then
-      B=/data/local/matchitool/bin/cacert.pem
-      D=/apex/com.android.conscrypt/cacerts; [ -d "$D" ] || D=/system/etc/security/cacerts
-      if [ ! -s "$B" ] || [ "$D" -nt "$B" ]; then
-        cat "$D"/* > "$B.$$" 2>/dev/null && [ -s "$B.$$" ] && chmod 644 "$B.$$" && mv -f "$B.$$" "$B" || rm -f "$B.$$"
-      fi
-      [ -s "$B" ] && export CURL_CA_BUNDLE="$B"
-    fi
     exec "$c" "$@"
   fi
 done
@@ -8968,12 +9013,50 @@ echo started`,15000);
     const n=parseInt(r.content.trim(),10);
     return r.success&&Number.isFinite(n)?n:-1;
   };
+  // Own SHA-256: crypto.subtle is missing over plain HTTP.
+  const sha256=async(file)=>{
+    const K=[],H=[];
+    for(let n=2;K.length<64;n++){
+      let prime=true;for(let d=2;d*d<=n;d++)if(n%d===0){prime=false;break}
+      if(!prime)continue;
+      if(H.length<8)H.push((Math.sqrt(n)%1*4294967296)|0);
+      K.push((Math.cbrt(n)%1*4294967296)|0);
+    }
+    const w=new Int32Array(64),ror=(x,n)=>(x>>>n)|(x<<(32-n));
+    const block=(v,at)=>{
+      for(let i=0;i<16;i++)w[i]=v.getInt32(at+i*4);
+      for(let i=16;i<64;i++){const x=w[i-15],y=w[i-2];w[i]=(w[i-16]+(ror(x,7)^ror(x,18)^(x>>>3))+w[i-7]+(ror(y,17)^ror(y,19)^(y>>>10)))|0}
+      let [a,b,c,d,e,f,g,h]=H;
+      for(let i=0;i<64;i++){
+        const t1=(h+(ror(e,6)^ror(e,11)^ror(e,25))+((e&f)^(~e&g))+K[i]+w[i])|0;
+        const t2=((ror(a,2)^ror(a,13)^ror(a,22))+((a&b)^(a&c)^(b&c)))|0;
+        h=g;g=f;f=e;e=(d+t1)|0;d=c;c=b;b=a;a=(t1+t2)|0;
+      }
+      [a,b,c,d,e,f,g,h].forEach((x,i)=>{H[i]=(H[i]+x)|0});
+    };
+    const STEP=4*MB,full=file.size-file.size%64;
+    for(let off=0;off<full;off+=STEP){
+      const v=new DataView(await file.slice(off,Math.min(off+STEP,full)).arrayBuffer());
+      for(let at=0;at<v.byteLength;at+=64)block(v,at);
+    }
+    const rest=new Uint8Array(await file.slice(full).arrayBuffer());
+    const end=new Uint8Array(rest.length<56?64:128),v=new DataView(end.buffer);
+    end.set(rest);end[rest.length]=128;
+    v.setUint32(end.length-8,Math.floor(file.size/536870912));v.setUint32(end.length-4,(file.size*8)>>>0);
+    for(let at=0;at<end.length;at+=64)block(v,at);
+    return H.map((x)=>(x>>>0).toString(16).padStart(8,'0')).join('');
+  };
+  const sameContent=async(path,file)=>{
+    if(await sizeOf(path)!==file.size)return false;
+    const r=await hr(`sha256sum ${q(path)} 2>/dev/null`,120000);
+    return r.success&&r.content.trim().split(/\s+/)[0]===await sha256(file);
+  };
   const upload=async(file,o={})=>{
     const maxMB=o.maxMB||64,onProgress=o.onProgress||(()=>{});
     const name=String(o.name||file.name).replace(/[^A-Za-z0-9._-]/g,'_');
     await prepare();
     const dest=`${P.uploads}/${name}`;
-    if(await sizeOf(dest)===file.size){onProgress(100);return name}
+    if(await sameContent(dest,file)){onProgress(100);return name}
     if(file.size>maxMB*MB)throw new Error(`This file is larger than ${maxMB} MB, which is too slow to push through the browser. Copy it to ${dest} yourself (adb push, then su -c cp), then select the same file again; it is detected and the upload is skipped.`);
     const chk=await hr('command -v base64 >/dev/null 2>&1 && echo yes || echo no',8000);
     if(!chk.content.includes('yes'))throw new Error('This device has no base64 tool, so the browser cannot upload files. Copy the file to '+dest+' by hand.');
@@ -9011,6 +9094,8 @@ echo started`,15000);
       for(let k=0;k<bin.length;k++)u[k]=bin.charCodeAt(k);
       parts.push(u);onProgress(Math.min(99,Math.round(((off+CH)/total)*100)));
     }
+    const got=parts.reduce((n,u)=>n+u.length,0);
+    if(got!==total)throw new Error(`Download size mismatch (${got} of ${total} bytes)`);
     const url=URL.createObjectURL(new Blob(parts));
     const a=document.createElement('a');a.href=url;a.download=saveAs;document.body.appendChild(a);a.click();a.remove();
     setTimeout(()=>URL.revokeObjectURL(url),4000);onProgress(100);return total;
@@ -9140,7 +9225,7 @@ function plugScan(code){
   const s=String(code),uniq=(a)=>[...new Set(a)];
   const direct=/matchi\.root|matchi\.sh\b|runShellWithRoot|\/api\/shell\b/.test(s),callsAdb=/matchi\.adb\b|runShellViaAdb|\/api\/adb_shell\b/.test(s);
   const adb=callsAdb||plugMeta(s).requires.includes('adb'),hasRoot=direct||callsAdb,hasUser=/matchi\.user|runShellWithUser|\/api\/user_shell\b/.test(s);
-  const tools=['curl','jq','sendat','sha256','zreq'].filter(t=>new RegExp('(^|[^A-Za-z0-9_-])'+t+'([^A-Za-z0-9_]|$)').test(s));
+  const tools=['curl','jq','skat','sha256','zreq'].filter(t=>new RegExp('(^|[^A-Za-z0-9_-])'+t+'([^A-Za-z0-9_]|$)').test(s));
   const riskyRx=[['deletes files (rm -r)',/\brm\s+-[a-zA-Z]*[rR]/],['raw disk access (dd / block devices)',/\bdd\s+if=|\/dev\/block\//],['mounts or remounts',/\bmount\b/],['changes system properties',/\bsetprop\b/],['reboots',/\breboot\b|\bsvc\s+power\b/],['uninstalls or disables apps',/\bpm\s+(?:uninstall|disable)/],['writes the boot script',/matchitool\/boot\.sh/],['pipes a download into a shell',/(?:curl|wget)\b[^\n]*\|\s*(?:sh|bash)\b/],['formats storage',/\bmkfs\b/],['builds code at run time (eval / new Function)',/\beval\s*\(|new\s+Function\s*\(/]];
   const risky=riskyRx.filter(([,rx])=>rx.test(s)).map(([l])=>l);
   const endpoints=uniq((s.match(/\/api\/[A-Za-z0-9_./-]+/g)||[]).map(x=>x.replace(/[./-]+$/,''))).slice(0,12);
@@ -9222,15 +9307,42 @@ function sbxGrants(grant){
 }
 function sbxDescribe(cap){
   const s=String(cap);
-  if(s==='sbx:at.read')return 'reads the modem with read-only AT commands';
+  if(s==='sbx:at.read')return 'reads the modem with read-only AT commands, including IMEI, IMSI, ICCID and SIM number';
   if(s.startsWith('sbx:router:'))return 'reads router field '+s.slice(11);
   if(s.startsWith('sbx:shell:'))return 'runs this root command: '+s.slice(10);
   if(s.startsWith('sbx:net:'))return 'contacts '+s.slice(8);
   return s;
 }
-function sbxCsp(g){
+/* SHA-256 as base64, for the script hashes in the frame policy. Synchronous, and crypto.subtle is missing over plain HTTP. */
+function sbxHash(text){
+  const K=[],H=[];
+  for(let n=2;K.length<64;n++){
+    let prime=true;for(let d=2;d*d<=n;d++)if(n%d===0){prime=false;break}
+    if(!prime)continue;
+    if(H.length<8)H.push((Math.sqrt(n)%1*4294967296)|0);
+    K.push((Math.cbrt(n)%1*4294967296)|0);
+  }
+  const d=new TextEncoder().encode(text),len=((d.length+72)>>6)<<6,v=new DataView(new ArrayBuffer(len));
+  new Uint8Array(v.buffer).set(d);v.setUint8(d.length,128);
+  v.setUint32(len-8,Math.floor(d.length/536870912));v.setUint32(len-4,(d.length*8)>>>0);
+  const w=new Int32Array(64),ror=(x,n)=>(x>>>n)|(x<<(32-n));
+  for(let at=0;at<len;at+=64){
+    for(let i=0;i<16;i++)w[i]=v.getInt32(at+i*4);
+    for(let i=16;i<64;i++){const x=w[i-15],y=w[i-2];w[i]=(w[i-16]+(ror(x,7)^ror(x,18)^(x>>>3))+w[i-7]+(ror(y,17)^ror(y,19)^(y>>>10)))|0}
+    let [a,b,c,e0,e,f,g,h]=H;
+    for(let i=0;i<64;i++){
+      const t1=(h+(ror(e,6)^ror(e,11)^ror(e,25))+((e&f)^(~e&g))+K[i]+w[i])|0;
+      const t2=((ror(a,2)^ror(a,13)^ror(a,22))+((a&b)^(a&c)^(b&c)))|0;
+      h=g;g=f;f=e;e=(e0+t1)|0;e0=c;c=b;b=a;a=(t1+t2)|0;
+    }
+    [a,b,c,e0,e,f,g,h].forEach((x,i)=>{H[i]=(H[i]+x)|0});
+  }
+  return btoa(H.map((x)=>String.fromCharCode(x>>>24,(x>>>16)&255,(x>>>8)&255,x&255)).join(''));
+}
+function sbxCsp(g,scripts){
   const hosts=g.net.map(h=>'https://'+h).join(' ');
-  return "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:"+(hosts?' '+hosts:'')+"; media-src data: blob:; font-src data:; connect-src "+(hosts||"'none'")+"; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
+  const run=(scripts||[]).map(t=>"'sha256-"+sbxHash(t)+"'").join(' ')||"'none'";
+  return "default-src 'none'; script-src "+run+"; style-src 'unsafe-inline'; img-src data: blob:"+(hosts?' '+hosts:'')+"; media-src data: blob:; font-src data:; connect-src "+(hosts||"'none'")+"; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
 }
 function sbxPreludeMain(){
   'use strict';
@@ -9253,6 +9365,11 @@ function sbxPreludeMain(){
     var ok=true,err='';
     Promise.resolve().then(function(){return hookFn?hookFn():undefined}).then(function(){},function(e){ok=false;err=String((e&&e.message)||e)}).then(function(){post({id:0,op:'hook.done',args:[token,ok,err.slice(0,200)]})});
   }
+  var blocked=false;
+  document.addEventListener('securitypolicyviolation',function(e){
+    if(blocked||String(e.effectiveDirective).indexOf('script-src')!==0)return;
+    blocked=true;post({id:0,op:'error',args:['Blocked by the sandbox: inline handlers and added scripts do not run. Use addEventListener.']});
+  });
   window.addEventListener('error',function(e){post({id:0,op:'error',args:[String((e&&e.message)||'error')]})});
   window.addEventListener('unhandledrejection',function(e){post({id:0,op:'error',args:[String((e&&e.reason&&e.reason.message)||(e&&e.reason)||'rejected')]})});
   var api={
@@ -9272,15 +9389,23 @@ function sbxPreludeMain(){
   };
   Object.defineProperty(window,'matchi',{value:Object.freeze(api),enumerable:true});
 }
-const SBX_PRELUDE='('+sbxPreludeMain.toString()+')();';
+/* WebRTC ignores connect-src, so its constructors are removed. Every script the policy allows starts with this, so a child frame cannot bring them back. */
+const SBX_NO_RTC="for(const k of ['RTCPeerConnection','webkitRTCPeerConnection'])Object.defineProperty(window,k,{value:void 0,writable:false,configurable:false});";
+const SBX_PRELUDE=SBX_NO_RTC+'('+sbxPreludeMain.toString()+')();';
 function sbxEscCode(code){return String(code).replace(/<\/(script)/gi,'<\\/$1').replace(new RegExp('<'+'!--','g'),'<\\!'+'--')}
 function sbxSafeName(n){return String(n).replace(/[^A-Za-z0-9._-]/g,'_').slice(0,80)||'plugin'}
+function sbxScript(code,name){
+  const text=String(code).replace(/\r\n?/g,'\n').replace(/\0/g,'\uFFFD');   /* as the HTML parser reads it, or the hash differs */
+  const strict=/^(?:\s|\/\/.*\n|\/\*[\s\S]*?\*\/)*(['"])use strict\1/.test(text)?"'use strict';":'';
+  return strict+SBX_NO_RTC+sbxEscCode(text)+'\n//# sourceURL=matchi-sandbox/'+sbxSafeName(name);
+}
 function sbxDoc(code,name,g,theme){
+  const script=sbxScript(code,name);
   const col=(v)=>/^[#a-zA-Z0-9(),.% -]{1,40}$/.test(String(v||''))?String(v):'';
   const fg=col(theme&&theme.fg)||'#e8eefc';
-  return '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+sbxCsp(g)+'">'
+  return '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+sbxCsp(g,[SBX_PRELUDE,script])+'">'
     +'<meta name="viewport" content="width=device-width,initial-scale=1"><style>html{color-scheme:dark light}body{margin:8px;font:13px/1.45 system-ui,sans-serif;color:'+fg+';background:transparent}button,input,select,textarea{font:inherit}</style></head><body>'
-    +'<scr'+'ipt>'+SBX_PRELUDE+'</scr'+'ipt><scr'+'ipt>'+sbxEscCode(code)+'\n//# sourceURL=matchi-sandbox/'+sbxSafeName(name)+'</scr'+'ipt></body></html>';
+    +'<scr'+'ipt>'+SBX_PRELUDE+'</scr'+'ipt><scr'+'ipt>'+script+'</scr'+'ipt></body></html>';
 }
 function sbxAuthorize(g,op,args,atIsRead){
   args=Array.isArray(args)?args:[];
@@ -9759,8 +9884,8 @@ function renderPlugins(list){
         for(const k of lsKeys){try{localStorage.removeItem(k)}catch(_){}}
         sbxPurge(p.name);
         for(const k of ssKeys){try{sessionStorage.removeItem(k)}catch(_){}}
-        try{const pre=pluginLsPrefixes(p);if(window.indexedDB&&indexedDB.databases){for(const db of await indexedDB.databases()){if(db.name&&pluginKeyMine(db.name,pre))indexedDB.deleteDatabase(db.name)}}}catch(_){}
-        try{const pre=pluginLsPrefixes(p);if(window.caches){for(const k of await caches.keys()){if(pluginKeyMine(k,pre))await caches.delete(k)}}}catch(_){}
+        try{if(window.indexedDB&&indexedDB.databases){for(const db of await indexedDB.databases()){if(db.name&&pluginKeyMine(db.name,p))indexedDB.deleteDatabase(db.name)}}}catch(_){}
+        try{if(window.caches){for(const k of await caches.keys()){if(pluginKeyMine(k,p))await caches.delete(k)}}}catch(_){}
         const failed=r&&r.erase&&r.erase.success===false;
         const stopped=r&&r.stop&&r.stop.success===true;
         createToast(failed?'Deleted '+p.name+', but some data could not be erased':(stopped?'Stopped and deleted ':'Deleted ')+p.name+undoToastText(un,stopped)+(present.length||lsKeys.length||ssKeys.length||ups.length?' and its data':'')+(hookDone&&!stopped?'. Its stop code ran and a scan found nothing left running':''),failed?'orange':undefined);
@@ -9822,15 +9947,19 @@ function pluginLsPrefixes(p){
   if(bare!==slug&&!/^(matchi|liv)_/.test(bare+'_')&&bare.length>=4&&!'matchi_'.startsWith(bare)&&!out.includes(bare))out.push(bare);
   return out;
 }
-function pluginKeyMine(k,pre){const nk=pluginNorm(k);if(nk.startsWith('matchi_')||nk.startsWith('liv_'))return false;return pre.some(x=>nk.startsWith(pluginNorm(x)))}
+// A key belongs to a prefix only as the whole name or up to a "_".
+function pluginKeyLen(k,pre){const nk=pluginNorm(k);if(nk.startsWith('matchi_')||nk.startsWith('liv_'))return 0;
+  return pre.reduce((n,x)=>{const px=pluginNorm(x).replace(/_+$/,'');return nk===px||nk.startsWith(px+'_')?Math.max(n,px.length):n},0)}
+function pluginKeyMine(k,p){const mine=pluginKeyLen(k,pluginLsPrefixes(p));
+  return mine>0&&!pluginCache.some(o=>o.name!==p.name&&pluginKeyLen(k,pluginLsPrefixes(o))>=mine)}
 function pluginLsKeys(p){
   const pre=pluginLsPrefixes(p);const keys=[];if(!pre.length)return keys;
-  try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&pluginKeyMine(k,pre))keys.push(k)}}catch(_){}
+  try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&pluginKeyMine(k,p))keys.push(k)}}catch(_){}
   return keys;
 }
 function pluginSsKeys(p){
   const pre=pluginLsPrefixes(p);const keys=[];if(!pre.length)return keys;
-  try{for(let i=0;i<sessionStorage.length;i++){const k=sessionStorage.key(i);if(k&&k!=='matchi_token'&&pluginKeyMine(k,pre))keys.push(k)}}catch(_){}
+  try{for(let i=0;i<sessionStorage.length;i++){const k=sessionStorage.key(i);if(k&&k!=='matchi_token'&&pluginKeyMine(k,p))keys.push(k)}}catch(_){}
   return keys;
 }
 (function(){const b=document.getElementById('plugin_net');if(!b)return;
@@ -9879,8 +10008,10 @@ async function refreshPluginList(){
   const clean=list.filter(p=>!BUILTIN.has(p.name));renderPlugins(clean);return clean;
 }
 const pluginSrcUrl=n=>'\n//# sourceURL=matchi-plugin/'+(String(n).replace(/[^A-Za-z0-9._-]/g,'_').slice(0,80)||'plugin');
+let pluginsLoaded=false;
 async function loadPlugins(){
   const list=await refreshPluginList();
+  pluginsLoaded=list.some(p=>p.enabled);
   for(const p of list){
     if(!p.enabled)continue;
     if(p.mode==='sandbox'&&p.kind==='js'){try{sbxMount(p)}catch(e){createToast('Could not start sandboxed plugin: '+p.name,'red')}continue}
@@ -10161,10 +10292,10 @@ async function runSelfTest(onStep){
 
   /* 4. Modem / AT */
   const S4='4. Modem / AT';
-  add(S4,'sendat binary',async()=>{
+  add(S4,'skat binary',async()=>{
     const n=needRoot();if(n)return n;
-    const r=await stSh('for f in /data/data/com.matchi.tool/files/sendat /data/user/0/com.matchi.tool/files/sendat; do [ -x "$f" ] && { echo "EXEC_OK $(ls -l "$f")"; exit 0; }; done; echo NOT_FOUND');
-    return /EXEC_OK/.test(r.text)?R.ok(r.text.replace('EXEC_OK ','')):R.fail('sendat missing or not executable. Reinstall the app.');
+    const r=await stSh('for f in /data/data/com.matchi.tool/files/skat /data/user/0/com.matchi.tool/files/skat; do [ -x "$f" ] && { echo "EXEC_OK $(ls -l "$f")"; exit 0; }; done; echo NOT_FOUND');
+    return /EXEC_OK/.test(r.text)?R.ok(r.text.replace('EXEC_OK ','')):R.fail('skat missing or not executable. Reinstall the app.');
   });
   add(S4,'AT command, SIM slot 0',async()=>{
     const r=await stAt('AT',0);X.atOk=r.ok;
@@ -10278,7 +10409,16 @@ async function runSelfTest(onStep){
   }),30000);
 
   add(S7,'Change IP',()=>toolCheck(ST_TOOLS[4],async()=>{
-    if(!X.rootOk)return R.fail('this tool needs the root shell, which is not working');
+    if(!X.rootOk){
+      const su=await runShellWithRoot('id -u',8000);
+      if(!(su&&su.matchiUserMode))return R.fail('root access needed');
+      if(!window.MatchiRadio||!window.MatchiNetCore)return R.fail('radio tools not loaded, reload the page');
+      if(!X.zteOk)return R.fail('the router web API is not reachable, data cannot be switched without root');
+      if(!X.pwSet)return R.warn('router admin password not saved yet, data cannot be switched without root');
+      const c=await runShellWithUser('for c in /data/data/com.matchi.tool/files/curl /data/user/0/com.matchi.tool/files/curl "$(command -v curl)"; do [ -x "$c" ] && echo "$c" && exit 0; done; exit 1',15000);
+      if(!c.success)return R.fail('curl is missing, the public IP cannot be read');
+      return R.ok('no root: router API and curl ready; not run (it drops and restores mobile data)');
+    }
     const r=await stSh('for x in svc ip curl; do p=$(command -v $x 2>/dev/null); if [ -z \"$p\" ] && [ $x = curl ]; then for c in /data/local/matchitool/bin/curl /data/data/com.matchi.tool/files/curl /data/user/0/com.matchi.tool/files/curl; do [ -x \"$c\" ] && p=$c && break; done; fi; echo \"$x=${p:-MISSING}\"; done');
     const k=stKV(r.text),miss=['svc','ip','curl'].filter(x=>k[x]==='MISSING'||!k[x]);
     if(miss.length)return R.fail('commands it needs are missing: '+miss.join(', '),'Change IP toggles mobile data with svc and reads the address with curl/ip; without them it cannot work.');
@@ -10481,21 +10621,21 @@ async function runSelfTest(onStep){
     if(!/SYNTAX_OK/.test(r.text))return R.fail('boot.sh has a syntax error: '+r.text.slice(0,160),'Fix or delete /data/local/matchitool/boot.sh by hand (su -c); a broken script stops every boot rule.');
     return /not completed/i.test(r.text)?R.warn('last boot run did not complete: '+r.text.split('log=')[1],'Root manager may have denied MatchiTOOL at boot: keep its grant permanent.'):R.ok('boot.sh syntax valid');
   });
-  add(S13,'sendat architecture & execution',async()=>{
+  add(S13,'skat architecture & execution',async()=>{
     const n=needRoot();if(n)return n;
-    const r=await sh('F=/data/data/com.matchi.tool/files/sendat; [ -x $F ] || F=/data/user/0/com.matchi.tool/files/sendat; echo "abi=$(getprop ro.product.cpu.abi)"; echo "hdr=$(head -c 20 $F 2>/dev/null | od -An -tx1 | tr "\\n" " ")"; echo "size=$(wc -c < $F 2>/dev/null)"; echo "sha=$(sha256sum $F 2>/dev/null | cut -c1-16)"; o=$(timeout 8 $F -n 0 -c AT </dev/null 2>&1); echo "rc=$?"; echo "out=$(echo "$o" | head -3 | tr "\\n\\r" "  ")"; echo "ps=$(ps -A 2>/dev/null | grep -i sendat | grep -v grep | wc -l)"');
+    const r=await sh('F=/data/data/com.matchi.tool/files/skat; [ -x $F ] || F=/data/user/0/com.matchi.tool/files/skat; echo "abi=$(getprop ro.product.cpu.abi)"; echo "hdr=$(head -c 20 $F 2>/dev/null | od -An -tx1 | tr "\\n" " ")"; echo "size=$(wc -c < $F 2>/dev/null)"; echo "sha=$(sha256sum $F 2>/dev/null | cut -c1-16)"; o=$(timeout 8 $F -n 0 -c AT </dev/null 2>&1); echo "rc=$?"; echo "out=$(echo "$o" | head -3 | tr "\\n\\r" "  ")"; echo "ps=$(ps -A 2>/dev/null | grep -i skat | grep -v grep | wc -l)"');
     const k=stKV(r.text),h=(k.hdr||'').trim().split(/\s+/).filter(Boolean);
-    raw('sendat check','abi='+k.abi+'\nheader bytes: '+(k.hdr||'(unreadable)')+'\nsize='+k.size+' sha256(first 16)='+k.sha+'\nAT test exit='+k.rc+' output='+(k.out||'(none)')+'\nsendat processes still running='+k.ps);
+    raw('skat check','abi='+k.abi+'\nheader bytes: '+(k.hdr||'(unreadable)')+'\nsize='+k.size+' sha256(first 16)='+k.sha+'\nAT test exit='+k.rc+' output='+(k.out||'(none)')+'\nskat processes still running='+k.ps);
     const want=/arm64/.test(k.abi||'')?0xb7:/armeabi|arm/.test(k.abi||'')?0x28:/x86_64/.test(k.abi||'')?0x3e:0x03;
-    if(h.length&&h.every(x=>x==='00'||x==='*'))return R.fail('sendat is damaged: the file has the right size ('+k.size+' bytes) but every byte is zero','Restart MatchiTOOL (it checks the file against the bundled copy and copies it again), or reinstall the app. Then run Full diagnose again.');
+    if(h.length&&h.every(x=>x==='00'||x==='*'))return R.fail('skat is damaged: the file has the right size ('+k.size+' bytes) but every byte is zero','Restart MatchiTOOL (it checks the file against the bundled copy and copies it again), or reinstall the app. Then run Full diagnose again.');
     if(h.length>=20){
-      if(h.slice(0,4).join('')!=='7f454c46')return R.fail('sendat is not an ELF file (header '+h.slice(0,8).join(' ')+', size '+k.size+')','The copy is damaged: force-stop MatchiTOOL and reinstall the app so sendat is copied again.');
+      if(h.slice(0,4).join('')!=='7f454c46')return R.fail('skat is not an ELF file (header '+h.slice(0,8).join(' ')+', size '+k.size+')','The copy is damaged: force-stop MatchiTOOL and reinstall the app so skat is copied again.');
       const m=parseInt(h[19]+h[18],16);
-      if(m!==want)return R.fail('sendat is built for ELF machine 0x'+m.toString(16)+' but the device ABI is '+k.abi,'Wrong CPU build: AT features cannot work; use a build for '+k.abi+'.');
+      if(m!==want)return R.fail('skat is built for ELF machine 0x'+m.toString(16)+' but the device ABI is '+k.abi,'Wrong CPU build: AT features cannot work; use a build for '+k.abi+'.');
     }
-    if(/not found|exec format|permission denied|cannot link/i.test(k.out||''))return R.fail('sendat does not run: '+k.out,'Reinstall the app (restores sendat and its permissions).');
-    if(!/OK/.test(k.out||''))return R.warn('sendat is the right build and starts, but the modem gave no OK (exit '+k.rc+', output: '+(k.out||'none')+'; '+k.ps+' sendat still running)','The binary is fine; the AT channel is silent. See the sendat check text above and send it with the log.');
-    return R.ok('sendat matches '+k.abi+' and the modem answered: '+k.out);
+    if(/not found|exec format|permission denied|cannot link/i.test(k.out||''))return R.fail('skat does not run: '+k.out,'Reinstall the app (restores skat and its permissions).');
+    if(!/OK/.test(k.out||''))return R.warn('skat is the right build and starts, but the modem gave no OK (exit '+k.rc+', output: '+(k.out||'none')+'; '+k.ps+' skat still running)','The binary is fine; the AT channel is silent. See the skat check text above and send it with the log.');
+    return R.ok('skat matches '+k.abi+' and the modem answered: '+k.out);
   },30000);
   add(S13,'Plugin and tool code compiles',async()=>{
     const bad=[];let n=0;
@@ -10571,7 +10711,7 @@ function buildSelfTestReport(run,final){
   if(bad.length){L.push('','Needs attention:');bad.forEach(r=>L.push('  ['+r.s+'] '+r.name+' - '+String(r.d||'').split('\n')[0]+(r.f?'\n        Fix: '+r.f:'')))}
   if(final&&run.causes&&run.causes.length)L.push('','Probable root causes: '+[...new Set(run.causes)].join('; '));
   if(final){try{const prev=JSON.parse(MatchiStore.get('matchi_lastdiag')||'null'),now=bad.map(r=>r.name);if(prev&&prev.length){const nw=now.filter(x=>!prev.includes(x)),fx=prev.filter(x=>!now.includes(x));L.push('','Since last run: '+(nw.length?'NEW problems: '+nw.join(', ')+'. ':'no new problems. ')+(fx.length?'Fixed: '+fx.join(', ')+'.':''))}MatchiStore.set('matchi_lastdiag',JSON.stringify(now))}catch(_){}}
-  else if(final)L.push('','Everything checked is working.');
+  if(final&&!bad.length)L.push('','Everything checked is working.');
   let sec='';
   run.results.forEach(r=>{if(r.sec!==sec){sec=r.sec;L.push('','== '+sec+' ==')}L.push(fmt(r))});
   if(final){
@@ -10852,7 +10992,7 @@ async function usbAction(action){
 }
 async function adbAction(action){
   const on=action==='adb_enable',label=on?'Enable USB debugging':'Disable USB debugging';
-  if(!(await askConfirm(label+'This changes the router\'s USB setting.','Apply')))return;
+  if(!(await askConfirm(label+'? This changes the router\'s USB setting.','Apply')))return;
   const zset=async(params)=>{const r=await api('/api/zte',{method:'POST',body:JSON.stringify({op:'set',params,retry:0})});if(r.error)throw new Error(r.error);const d=r.data;const res=d&&typeof d==='object'?d.result:d;if(String(res===undefined||res===null?'':res).trim()!=='success')throw new Error('Router refused the change ('+(res===undefined?'no answer':String(res).slice(0,80))+')');};
   try{
     let stockErr='';
@@ -11054,7 +11194,7 @@ document.getElementById('tok').addEventListener('keydown',function(ev){if((ev.ke
 document.getElementById('tokbtn').onclick=async()=>{
   const pw=document.getElementById('tok').value;
   document.getElementById('tokerr').textContent='Connecting…';
-  try{const lr=await api('/api/login',{method:'POST',body:JSON.stringify({password:pw})});if(!lr||lr.ok!==true)throw new Error('Sign-in failed');TOKEN=SESSION_MARK;await api('/api/ping');setHostStatus(true,'Host connected');tokSet();await start()}
+  try{const lr=await api('/api/login',{method:'POST',body:JSON.stringify({password:pw})});if(!lr||lr.ok!==true)throw new Error('Sign-in failed');TOKEN=SESSION_MARK;await api('/api/ping');setHostStatus(true,'Host connected');tokSet();if(pluginsLoaded){location.reload();return}await start()}
   catch(e){document.getElementById('tokerr').textContent=e.message}
 };
 start();
@@ -11431,6 +11571,7 @@ setInterval(function(){if(!document.hidden)hostPing()},30000);
   const emit = () => { for (const f of subs) { try { f(st); } catch (e) { /* a bad listener must not stop the rest */ } } };
   function put(s, wait) {
     st = { on: !!(s && s.sambaBootstrapActive), wait: !!wait, granted: !!(s && s.granted), manager: String((s && s.manager) || '').slice(0, 24), fota: !!(s && s.fotaDisabled), err: String((s && s.lastError) || '').slice(0, 200), errAt: Number(s && s.lastErrorAt) || 0 };
+    if (window.MatchiRadio) window.MatchiRadio.recheckRoot();
     emit();
   }
   async function load(quiet) {
@@ -11487,12 +11628,11 @@ setInterval(function(){if(!document.hidden)hostPing()},30000);
       ['Guard version', F + '/matchi-guard version'],
     ]],
     ['Binaries', [
-      ['Set the folder once', 'F=' + F],
-      ['Health check of the device', '$F/matchi-doctor -pretty'],
-      ['Health check with TLS', '$F/matchi-doctor -pretty -tls example.com:443'],
-      ['One sample line', '$F/matchi-sampler -rounds 1'],
-      ['Check the modem answers', '$F/sendat -n 0 -c AT'],
-      ['Router API, no sign-in', "$F/zreq -v -params 'cmd=LD'"],
+      ['Health check of the device', F + '/matchi-doctor -pretty'],
+      ['Health check with TLS', F + '/matchi-doctor -pretty -tls example.com:443'],
+      ['One sample line', F + '/matchi-sampler -rounds 1'],
+      ['Check the modem answers', F + '/skat -n 0 -c AT'],
+      ['Router API, no sign-in', F + "/zreq -v -params 'cmd=LD'"],
     ]],
     ['CPU, heat, memory', [
       ['Load', 'cat /proc/loadavg'],
@@ -11546,7 +11686,7 @@ setInterval(function(){if(!document.hidden)hostPing()},30000);
   function build() {
     const c = el('div', 'card pop'); c.id = 'cmdpop';
     const t = el('div', 'cc-title', 'Device commands'); c.appendChild(t);
-    c.appendChild(el('div', 'cc-note', 'Run as root (AT console or adb). They only read, except Kill all copies.'));
+    c.appendChild(el('div', 'cc-note', 'Run as root (Terminal or adb). They only read, except Kill all copies.'));
     for (const [name, rows] of GROUPS) {
       const g = el('div', 'cc-grp'), s = el('div', 'cc-sum'), body = el('div'); s.setAttribute('role', 'button'); s.tabIndex = 0; body.hidden = true;
       s.appendChild(el('span', '', name)); s.appendChild(el('span', 'cc-n', String(rows.length)));
@@ -11847,7 +11987,7 @@ setInterval(function(){if(!document.hidden)hostPing()},30000);
   if(refreshBusy || document.hidden || !panelOpen()) return;
   refreshBusy=true;
   try{
-   const status=await api('/api/logs/status'); $('lcstate').textContent=status.running?'● Logging active':'Logging stopped'; $('lcstate').style.color=status.running?'#35d6a0':'var(--muted)'; $('lcsession').textContent=status.session||'No active session'; $('lcstart').disabled=!!status.running; $('lcstop').disabled=!status.running;
+   const status=await api('/api/logs/status'); $('lcstate').textContent=status.running?'● Logging active':'Logging stopped'; $('lcstate').style.color=status.running?'#35d6a0':'var(--mut)'; $('lcsession').textContent=status.session||'No active session'; $('lcstart').disabled=!!status.running; $('lcstop').disabled=!status.running;
    dropped=status.droppedWrites||0;
    const behind=typeof status.lastId==='number'&&status.lastId!==lastId;
    if(!historyMode && !paused && (force===true || !streamOk || behind)){
@@ -11897,11 +12037,11 @@ setInterval(function(){if(!document.hidden)hostPing()},30000);
 const RD_SMS_AT=/\+(CMGR|CMGL|CMT|CDS|CMGS|CMGW)\s*[:=]|\bAT\+(CMGS|CMGW|CMGR|CMGL)\b\s*=?/i;
 const RD_SMS_BODY=/\b(sms_?body|sms_?text|message_?body|body)\s*[=:]\s*\S/i;
 const RD_BEARER=/\b(Bearer|Basic)\s+[A-Za-z0-9._~+\/=-]{8,}/gi;
-const RD_SECRET=/\b(\w*_passwd|\w*_password|\w*_passphrase|password(?:show)?|passwd|pwd|passphrase|secret|token|api[_-]?key|authorization|cookie|x-token|session[_-]?id|access[_-]?key)("?\s*[:=]\s*)(?:(?:Bearer|Basic)\s+)?("[^"]*"|'[^']*'|[^\s,;&"']+)/gi;
+const RD_SECRET=/\b(\w*_passwd|\w*password(?:show)?|\w*_passphrase|\w*psk\d?|passwd|pwd|passphrase|secret|token|api[_-]?key|authorization|cookie|x-token|session[_-]?id|access[_-]?key)("?\s*[:=]\s*)(?:(?:Bearer|Basic)\s+)?("[^"]*"|'[^']*'|[^\s,;&"']+)/gi;
 const RD_ID_KV=/\b(imei(?:sv)?|imsi|iccid|meid|msisdn|serial(?:no)?)(\s*[:=]\s*)([0-9A-Za-z]{6,})/gi;
 const RD_IMEI=/(^|[^0-9A-Za-z])(\d{15})(?![0-9A-Za-z])/g;
 const RD_ICCID=/(^|[^0-9A-Za-z])(89\d{17,18})(?![0-9A-Za-z])/g;
-const RD_PHONE=/(^|[^\w.+])\+\d{8,15}(?!\d)/g;
+const RD_PHONE=/(^|[^\w.+])(?:\+\d{8,15}|639\d{9}|09\d{9})(?!\d)/g;
 const RD_HEX=/(^|[^0-9A-Fa-f])([0-9A-Fa-f]{40,})(?![0-9A-Fa-f])/g;
 const RD_PDU_CTX=/pdu|sms|cmg|cmt|cds/i;
 function rdLuhn(d){if(!d||/[^0-9]/.test(d))return false;let sum=0,alt=false;for(let i=d.length-1;i>=0;i--){let n=d.charCodeAt(i)-48;if(alt){n*=2;if(n>9)n-=9}sum+=n;alt=!alt}return sum%10===0}
@@ -11946,7 +12086,7 @@ function maybeRedact(text){const box=$('lcredact');if(!box||!box.checked)return{
  ['lclevel','lcsource','lcfunction','lcsearch','lcregex','lcfrom','lcuntil','lcgroup','lcbm'].forEach(id=>$(id).addEventListener('input',()=>{clearTimeout(filterTimer);filterTimer=setTimeout(()=>render(true),150)}));
  ['lcalerterr','lcalert'].forEach(id=>$(id).addEventListener('input',()=>{clearAlerts();syncStream()}));
  $('lcpause').onclick=()=>{paused=!paused;$('lcpause').textContent=paused?'Resume':'Pause';syncStream();if(paused)render(true);else refresh(true)};
- $('lccopy').onclick=async()=>{if(historyMode.startsWith('boot:')&&vFile){const pos=$('lcvpos'),keep=pos.textContent;try{const t=await bootWholeFile(vFile,(a,b)=>{pos.textContent='Reading '+cnum(a)+' of '+cnum(b)+' lines\u2026'});pos.textContent=keep;await copyText(t,vFile+' ('+cnum(t.split('\n').length)+' lines)')}catch(e){pos.textContent=keep;createToast('Copy failed: '+e.message,'red')}return}const rv=maybeRedact($('lcout').innerText);const text=rv.text;try{await navigator.clipboard.writeText(text);createToast('Copied the visible log'+(rv.total?' (private data hidden in '+rv.total+' line(s))':''))}catch(e){const r=document.createRange();r.selectNodeContents($('lcout'));const sel=getSelection();sel.removeAllRanges();sel.addRange(r);askNotice('Auto-copy needs HTTPS. Log selected: use your browser\'s Copy.')}};
+ $('lccopy').onclick=async()=>{if(historyMode.startsWith('boot:')&&vFile){const pos=$('lcvpos'),keep=pos.textContent;try{const t=await bootWholeFile(vFile,(a,b)=>{pos.textContent='Reading '+cnum(a)+' of '+cnum(b)+' lines\u2026'});pos.textContent=keep;await copyText(t,vFile+' ('+cnum(t.split('\n').length)+' lines)')}catch(e){pos.textContent=keep;createToast('Copy failed: '+e.message,'red')}return}await copyText($('lcout').innerText,'the visible log')};
  $('lcdelete').onclick=async()=>{if(!historyMode||!(await askConfirm('Delete '+historyMode+' (.log and .txt) permanently?','Delete',true)))return;try{await api('/api/logs/delete',{method:'POST',body:JSON.stringify({name:historyMode})});historyMode='';lastKey='';$('lchistory').value='';$('lcdelete').disabled=true;await loadHistory();rows=[];lastId=0;await refresh()}catch(e){askNotice('Could not delete: '+e.message)}};
 
  $('lcsearchall').onclick=async()=>{
@@ -12014,7 +12154,7 @@ function maybeRedact(text){const box=$('lcredact');if(!box||!box.checked)return{
  $('lcvgo').onclick=viewGuard(()=>{const v=$('lcvjump').value.trim();if(v)return viewBoot(vFile,1,v)});
  $('lchistory').onchange=async()=>{searchMode=false;$('lcsearchclose').style.display='none';historyMode=$('lchistory').value;lastKey='';const isBoot=historyMode.startsWith('boot:');$('lcbootnav').style.display=isBoot?'flex':'none';$('lcbootnav').classList.toggle('on',isBoot);$('lcdelete').disabled=!historyMode||isBoot;syncStream();if(isBoot){await viewBootLatest(historyMode.slice(5));return}$('lccounters').textContent='';if(!historyMode){rows=[];lastId=0;await refresh();loadCounters();return}try{const d=await api('/api/logs/session/'+encodeURIComponent(historyMode));rows=(d.lines||[]).map((line,i)=>{const m=line.match(/^(.*?) \[(.*?)\] \[(.*?)\] (.*)$/);return m?{id:i,timestamp:m[1],level:m[2],function:m[3],message:m[4]}:{id:i,timestamp:'',level:'INFO',function:'Session',message:line}});render(true)}catch(e){$('lcout').textContent='Unable to read session: '+e.message}};
 
- async function loadDevice(){try{const d=await api('/api/logs/device');$('lcdevlogcat').checked=!!d.logcat;$('lcdevdmesg').checked=!!d.dmesg;$('lcdevlevel').value=d.level||'W';$('lcdevkeepall').checked=!!d.keepAll;$('lcdevstate').textContent=d.active?'Running: capturing the whole device while this session logs.':(d.logcat||d.dmesg)?'Enabled: starts with the next logging session.':'Off. Logs all processes. Root required. Without root, Diagnostics and the report export include logcat over ADB.'}catch(e){}}
+ async function loadDevice(){try{const d=await api('/api/logs/device');$('lcdevlogcat').checked=!!d.logcat;$('lcdevdmesg').checked=!!d.dmesg;$('lcdevlevel').value=d.level||'W';$('lcdevkeepall').checked=!!d.keepAll;$('lcdevstate').textContent=d.active?'Running: capturing the whole device while this session logs.':(d.logcat||d.dmesg)?d.logging?'Enabled, but not capturing. See the DeviceLogs lines in the log.':'Enabled: starts with the next logging session.':'Off. Logs all processes. Needs su or Advanced root. Without root, Diagnostics and the report export include logcat over ADB.'}catch(e){}}
  $('lcdevapply').onclick=async()=>{try{await api('/api/logs/device',{method:'POST',body:JSON.stringify({logcat:$('lcdevlogcat').checked,dmesg:$('lcdevdmesg').checked,level:$('lcdevlevel').value,keepAll:$('lcdevkeepall').checked})});createToast('Device capture settings saved');await loadDevice()}catch(e){askNotice('Could not save device capture: '+e.message)}};
 
 

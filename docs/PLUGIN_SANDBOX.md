@@ -7,7 +7,9 @@ A plugin normally runs in the console page with your session. A plugin switched 
 ## What the sandbox is
 
 - `<iframe sandbox="allow-scripts">` without `allow-same-origin`: opaque origin. No page, variables, DOM, cookie, `localStorage` or `/api` access (the host also refuses `Origin: null`).
-- Own Content-Security-Policy on top of the page's: no `eval`, frames, forms or workers; connections only to approved `net:` hosts over https.
+- Own Content-Security-Policy on top of the page's: no `eval`, forms or workers; connections only to approved `net:` hosts over https.
+- Only the two scripts in the frame document run (allowed by hash). Inline handlers such as `onclick="..."` and script elements added later are blocked; use `addEventListener`.
+- WebRTC is removed, because the policy does not limit where it connects.
 - Only exit: the message bridge `window.matchi`. The page checks each call against what you approved, then relays device calls to `POST /api/plugins/call`, where the host checks the stored approval **again on every call**.
 - Runs in the background from page load. Its window opens from the **Plugin actions** menu; **Close** only hides it.
 
@@ -23,7 +25,7 @@ Only when declared in the first 80 lines **and** approved:
 
 | Header | Gives |
 | --- | --- |
-| `// @matchi-needs at.read` | `matchi.at('AT+CSQ')`: pure AT reads only |
+| `// @matchi-needs at.read` | `matchi.at('AT+CSQ')`: pure AT reads only, including IMEI, IMSI, ICCID and SIM number |
 | `// @matchi-needs router: signalbar,lan_ipaddr` | `matchi.router.get([...])`: those fields, read-only (max 20) |
 | `// @matchi-needs shell: cat /proc/uptime` | `matchi.shell('cat /proc/uptime')`: **that exact text** (max 10, 300 chars, must pass `shellDanger`) |
 | `// @matchi-needs net: api.example.com` | frame may contact `https://api.example.com`; host must also be in **Plugins > Network rules** |

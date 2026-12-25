@@ -34,6 +34,7 @@ object LogCatcher {
     private const val MAX_PENDING_WRITES = 4096
     private const val MAX_SESSION_BYTES = 8L * 1024L * 1024L
     private const val MAX_SESSIONS = 30
+    private const val MAX_PARTS = 8
     private const val TAIL_READ_BYTES = 1024L * 1024L
 
     private val ids = AtomicLong()
@@ -169,7 +170,7 @@ object LogCatcher {
             sessionId = null
             sessionFile = null
             app?.getSharedPreferences("matchi_log_catcher", Context.MODE_PRIVATE)?.edit()
-                ?.putBoolean("session_active", false)?.apply()
+                ?.putBoolean("session_active", false)?.commit()
         }
         stopLogcatCapture()
         DeviceLogs.stop()
@@ -178,10 +179,6 @@ object LogCatcher {
                 val ending = "${now()} [INFO] [LogCatcher] Logging session stopped ($id)\n# Stopped: ${now()}\n"
                 listOf(file, SessionFiles.textOf(file)).forEach { SessionFiles.appendIfPresent(it, ending) }
             } catch (e: Exception) { Log.e(TAG, "Unable to finalize log session ${file.name}", e) }
-            finally {
-                app?.getSharedPreferences("matchi_log_catcher", Context.MODE_PRIVATE)?.edit()
-                    ?.putBoolean("session_active", false)?.commit()
-            }
         }
     }
 
@@ -209,7 +206,10 @@ object LogCatcher {
                         val rotated = File(target.parentFile, target.nameWithoutExtension + "_part" + now().replace(Regex("[^0-9]"), "") + ".log")
                         val header = "# MatchiTOOL Log Catcher (continued)\n# Session: ${entry.session}\n"
                         if (!SessionFiles.rotatePair(target, rotated, header)) Log.w(TAG, "Log rotation failed for ${target.name}; continuing current file")
-                        else pruneSessions(target.parentFile ?: return@enqueueWrite, target)
+                        else {
+                            SessionFiles.pruneParts(target, MAX_PARTS)
+                            pruneSessions(target.parentFile ?: return@enqueueWrite, target)
+                        }
                     }
                     val line = entry.line() + "\n"
                     SessionFiles.appendIfPresent(target, line)

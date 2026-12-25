@@ -10,18 +10,19 @@ object ImeiGuard {
     private val slotLine = Regex("^SLOT ([01]) (ok|fail)$")
 
     fun applyResult(ctx: Context, waitSteps: Int, force: Boolean): Result {
-        BinaryCheck.problem(ctx, "sendat")?.let { return Result(false, it, emptyMap()) }
-        val sendat = File(ctx.filesDir, "sendat").absolutePath
-        val script = ctx.assets.open("bin/imei_apply.sh").bufferedReader().use { it.readText() }.replace("__SENDAT__", sendat)
+        BinaryCheck.problem(ctx, "skat")?.let { return Result(false, it, emptyMap()) }
+        val skat = File(ctx.filesDir, "skat").absolutePath
+        val script = ctx.assets.open("bin/imei_apply.sh").bufferedReader().use { it.readText() }.replace("__SKAT__", skat)
         val steps = waitSteps.coerceIn(0, 60)
-        val r = RootShell.run(ctx, "WAIT=$steps\nFORCE=${if (force) 1 else 0}\n$script", 150_000)
+        val budget = (steps * 3 + 50).coerceAtMost(130)
+        val r = RootShell.run(ctx, "WAIT=$steps\nBUDGET=$budget\nFORCE=${if (force) 1 else 0}\n$script", 180_000)
         val slots = linkedMapOf<Int, Boolean>()
         val text = r.content.lines().filter { line ->
             val m = slotLine.matchEntire(line.trim())
             if (m != null) { slots[m.groupValues[1].toInt()] = m.groupValues[2] == "ok"; false } else true
         }.joinToString("\n").trim()
-        val skipped = r.success && slots.isEmpty()
-        val ok = r.success && !skipped && slots.values.all { it }
+        val skipped = r.success && slots.isEmpty() && text.contains("no saved IMEI")
+        val ok = r.success && slots.isNotEmpty() && slots.values.all { it }
         return Result(ok, text, slots, skipped)
     }
 

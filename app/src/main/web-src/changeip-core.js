@@ -61,15 +61,17 @@
       }
       return (await state()) === want;
     };
-    try { await io.send('off'); } catch (e) { return { enabled: false, sent: false, error: e && e.message ? e.message : String(e) }; }
-    await waitFor('disconnected', o.downChecks, o.downEvery);
+    let error = '';
+    try { await io.send('off'); } catch (e) { error = e && e.message ? e.message : String(e); }
+    if (!error) await waitFor('disconnected', o.downChecks, o.downEvery);
     await io.sleep(o.downEvery);
+    const sent = !error;
     for (let t = 0; t < o.tries; t++) {
       try { await io.send('on'); } catch (_) { /* try again below */ }
-      if (await waitFor('connected', o.upChecks, o.upEvery)) return { enabled: true, sent: true };
+      if (await waitFor('connected', o.upChecks, o.upEvery)) return { enabled: true, sent, error };
       await io.sleep(o.upEvery);
     }
-    return { enabled: false, sent: true };
+    return { enabled: false, sent, error };
   }
 
   function verdict(before, after) {

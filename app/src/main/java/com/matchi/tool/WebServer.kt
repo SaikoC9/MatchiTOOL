@@ -55,10 +55,11 @@ class WebServer(internal val ctx: Context) {
         @Suppress("DEPRECATION")
         val ver = try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionCode } catch (e: Exception) { Quiet.note("WebServer.seedPlugins.version", e); 0 }
         val refresh = Prefs.seededVersion(ctx) != ver
-        val sendat = File(ctx.filesDir, "sendat")
+        val skat = File(ctx.filesDir, "skat")
         var copied = true
-        if (refresh || !intact("sendat", sendat)) copied = installSendat(sendat)
-        try { sendat.setExecutable(true, false) } catch (e: Exception) { Quiet.note("WebServer.seedPlugins", e) }
+        File(ctx.filesDir, "sendat").delete() // remove the legacy alias; IMEI now uses skat directly
+        if (refresh || !intact("skat", skat)) copied = installSkat(skat) && copied
+        try { skat.setExecutable(true, false) } catch (e: Exception) { Quiet.note("WebServer.seedPlugins", e) }
         val curl = File(ctx.filesDir, "curl")
         if (refresh || !intact("curl", curl)) installBundledBinary("bin/curl", curl)
         try { curl.setExecutable(true, false) } catch (e: Exception) { Quiet.note("WebServer.seedPlugins", e) }
@@ -94,16 +95,16 @@ class WebServer(internal val ctx: Context) {
         }
     }
 
-    private fun installSendat(dest: File): Boolean {
-        val tmp = File(dest.parentFile, "sendat.new")
+    private fun installSkat(dest: File): Boolean {
+        val tmp = File(dest.parentFile, "skat.new")
         return try {
-            copyAsset("bin/sendat", tmp)
+            copyAsset("bin/skat", tmp)
             tmp.setExecutable(true, false)
-            if (!tmp.renameTo(dest)) throw java.io.IOException("could not move sendat into place")
+            if (!tmp.renameTo(dest)) throw java.io.IOException("could not move skat into place")
             true
         } catch (e: Exception) {
-            LogCatcher.log("WARNING", "WebServer", "sendat copy failed, keeping the existing binary: ${e.message}")
-            try { tmp.delete() } catch (e: Exception) { Quiet.note("WebServer.installSendat", e) }
+            LogCatcher.log("WARNING", "WebServer", "skat copy failed, keeping the existing binary: ${e.message}")
+            try { tmp.delete() } catch (e: Exception) { Quiet.note("WebServer.installSkat", e) }
             false
         }
     }

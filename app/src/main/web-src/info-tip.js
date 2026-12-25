@@ -44,24 +44,25 @@ html body button.mt-tip-btn.mt-tip-btn.mt-tip-btn.mt-tip-btn.mt-tip-btn.mt-dock{
 .mt-tip-warning{--tc:#f2b13a;--tb:rgba(242,177,58,.16);--th:rgba(242,177,58,.3)}
 .mt-tip-danger{--tc:#ff6b7d;--tb:rgba(255,107,125,.16);--th:rgba(255,107,125,.3)}
 .mt-tip-restart{--tc:#a98bff;--tb:rgba(169,139,255,.16);--th:rgba(169,139,255,.3)}
-.mt-tip-body{box-sizing:border-box;margin:4px 0 8px!important;padding:8px 11px!important;border:1px solid rgba(255,255,255,.13)!important;border-radius:8px;background:rgba(255,255,255,.03)!important;color:var(--mut,#aab6c8)!important;font-size:12.5px!important;line-height:1.45!important}`;
+.mt-tip-body{box-sizing:border-box;margin:4px 0 8px!important;padding:8px 11px!important;border:1px solid rgba(255,255,255,.13)!important;border-radius:8px;background:rgba(255,255,255,.03)!important;color:var(--mut,#aab6c8)!important;font-size:12.5px!important;line-height:1.45!important}\n.mt-tip-body.mt-tip-warning,.mt-tip-body.mt-tip-danger{color:var(--tc)!important;border-color:var(--tc)!important}`;
     document.head.appendChild(s);
   }
   function attach(panel, kind) {
     addStyle();
-    const k = KINDS.info, kk = 'info';
+    const loud = kind === 'warning' || kind === 'danger';
+    const kk = loud ? kind : 'info', k = KINDS[kk];
     const id = 'mt_tip_' + (++seq);
     panel.id = panel.id || id;
     panel.className = (panel.className ? panel.className + ' ' : '') + 'mt-tip-body mt-tip-' + kk;
-    panel.style.display = 'none';
+    panel.style.display = loud ? '' : 'none';
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'mt-tip-btn mt-tip-' + kk;
-    btn.appendChild(document.createTextNode('Info'));   // the only word on it
-    const caret = document.createElement('span'); caret.className = 'mt-caret'; caret.setAttribute('aria-hidden', 'true'); caret.textContent = '\u25BE'; btn.appendChild(caret);   // \u25BE closed, \u25B4 open
+    btn.appendChild(document.createTextNode(k.short));
+    const caret = document.createElement('span'); caret.className = 'mt-caret'; caret.setAttribute('aria-hidden', 'true'); caret.textContent = loud ? '\u25B4' : '\u25BE'; btn.appendChild(caret);
     btn.setAttribute('aria-label', k.label);
     btn.setAttribute('title', k.label);
-    btn.setAttribute('aria-expanded', 'false');
+    btn.setAttribute('aria-expanded', loud ? 'true' : 'false');
     btn.setAttribute('aria-controls', panel.id);
     btn.addEventListener('click', (ev) => {
       if (ev && ev.preventDefault) ev.preventDefault();

@@ -91,7 +91,7 @@ The updater (upload or https link, max 120 MB, redirects stay https) accepts an 
 
 ## Bundled binaries
 
-`sendat`, `curl`, `jq`, `zreq` (arm64) run as root; `sha256` is a script around `sha256sum`. Hashes are pinned in `NOTICE.md`. At run time the app compares each file with the hash it was built with (`BinaryHashes.kt`); a differing file is not run and is deleted, then re-copied from the APK at next start. This catches damaged or replaced files, not someone who already has root. Origins and unknowns: [`BINARIES.md`](BINARIES.md).
+`skat`, `curl`, `jq`, `iperf3`, `zreq`, `saikorootd`, `saikohookd`, `matchi-guard`, `matchi-sampler`, `matchi-doctor` (arm64) and the script `hook.sh` run as root; `sha256` is a script around `sha256sum`. Hashes are pinned in `NOTICE.md`. At run time the app compares each file with the hash it was built with (`BinaryHashes.kt`); a differing file is not run and is deleted, then re-copied from the APK at next start. This catches damaged or replaced files, not someone who already has root. Origins and unknowns: [`BINARIES.md`](BINARIES.md).
 
 ## Uninstall wipe
 

@@ -80,19 +80,28 @@ internal fun WebServer.pluginDataPlan(name: String): Pair<List<String>, List<Pai
     val code = if (f.isFile) try { f.readText() } catch (_: Exception) { "" } else ""
     val ok = ArrayList<String>()
     val bad = ArrayList<Pair<String, String>>()
-    ok.add(pluginDataDir(name))
+    val mine = pluginBaseNames(name).toSet()
+    val twin = pluginDir.listFiles { x -> x.isFile && x.name != name && (x.name.endsWith(".js") || x.name.endsWith(".html")) }
+        ?.firstOrNull { x -> pluginBaseNames(x.name).any { it in mine } }?.name
+    if (twin == null) ok.add(pluginDataDir(name)) else bad.add(pluginDataDir(name) to "also used by $twin, so it is kept")
     val others = pluginOtherPaths(name)
     fun shareNote(d: String): String? = pluginsUsingPath(d, others).takeIf { it.isNotEmpty() }?.let { "also used by " + it.joinToString(", ") + ", so it is kept" }
-    for (d in implicitPluginPaths(name)) if (!d.startsWith("/sdcard/") && checkPluginDataPath(d, name) == null && d !in ok) ok.add(d)
+    fun addDefault(d: String) {
+        if (twin != null || d.startsWith("/sdcard/") || checkPluginDataPath(d, name) != null || d in ok) return
+        val shared = shareNote(d)
+        if (shared == null) ok.add(d) else bad.add(d to shared)
+    }
+    implicitPluginPaths(name).forEach(::addDefault)
     for (d in pluginDataDeclarations(code)) {
         val why = checkPluginDataPath(d, name) ?: shareNote(d)
         if (why == null) { if (d !in ok) ok.add(d) } else bad.add(d to why)
     }
     for (d in traceStore.read(name).paths) if (checkPluginDataPath(d, name) == null && d !in ok) {
-        val shared = shareNote(d)
+        val dir = pluginDataDir(name)
+        val shared = if (twin != null && (d == dir || d.startsWith("$dir/"))) "also used by $twin, so it is kept" else shareNote(d)
         if (shared == null) ok.add(d) else if (bad.none { it.first == d }) bad.add(d to shared)
     }
-    for (d in implicitPluginFiles(name)) if (!d.startsWith("/sdcard/") && checkPluginDataPath(d, name) == null && d !in ok) ok.add(d)
+    implicitPluginFiles(name).forEach(::addDefault)
     val pruned = ok.filter { p -> ok.none { q -> q != p && p.startsWith("$q/") } }.take(100)
     return pruned to bad
 }

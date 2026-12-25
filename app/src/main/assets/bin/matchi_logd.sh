@@ -244,7 +244,7 @@ while :; do
   if [ "$fm" -lt "$MIN_FREE_MB" ] && [ "$fm" -gt 0 ]; then
     if [ "$LOW_SPACE" = 0 ]; then
       STEP=pause
-      # Note each step first, so an interrupted run can be traced.
+      # Log each action before it runs, so an interrupted run can be traced.
       note "low space: ${fm} MB free on /data (minimum ${MIN_FREE_MB} MB), pausing capture (pid $$)"
       LOW_SPACE=1; touch "$L/.paused"
       STEP=pause-kill

@@ -16,7 +16,7 @@ Android deletes only the app's own folder on uninstall. A small root watcher (th
 Home button **Wipe on uninstall**, ON by default.
 
 - OFF removes the reaper and its boot script. Uninstalling then leaves everything below behind.
-- Without a Magisk or KernelSU boot folder it works only until the next reboot.
+- Without a Magisk, KernelSU or APatch boot folder it works only until the next reboot.
 
 ## Removed
 
@@ -24,7 +24,7 @@ Home button **Wipe on uninstall**, ON by default.
 | --- | --- |
 | `/data/local/matchitool/` (all) | removed |
 | `/data/adb/service.d/matchi_logd.sh`, `matchi_reaper.sh` | removed |
-| `/data/adb/service.d/matchi_samba.sh` | removed |
+| `/data/adb/service.d/matchi_samba.sh` (earlier versions) | removed |
 | `/data/local/tmp/`: `matchi_jobs`, `matchi_memory_clean`, `mt_isms.sh`, `matchi_update.log`, `.matchi_out_prev.apk` | removed |
 | `/data/local/tmp/`: `scrcpy-server.jar`, `scrcpy-server.pid`, `scrcpy-server.log` | removed |
 | `/data/local/tmp/matchi_scrdbg` | removed |
@@ -35,7 +35,7 @@ Home button **Wipe on uninstall**, ON by default.
 | Chain `AGH_UI` and its jump | removed |
 | Plugin chains and plugin rules in built-in chains (ledger `C`, `R`) | removed |
 | Speed limits: `br0` root qdisc only if it reads `htb 1:`; ingress filters on `wlan0`, `usb0` (prio 1000-1255, 1300-1555) | removed |
-| `matchi-guard`, `matchi-sampler`, `matchi-doctor`, `sendat`, `zreq`, `AdGuardHome` | stopped |
+| `matchi-guard`, `matchi-sampler`, `matchi-doctor`, `skat`, `zreq`, `AdGuardHome` | stopped |
 | Boot log capture loop and children | stopped |
 | Plugin processes (`MATCHI_PLUGIN` tag) | stopped |
 | Plugin paths in the ledger under `/data/local` | removed |

@@ -18,13 +18,14 @@ Optional header lines at the top:
 matchi.toast('Hello from my plugin');
 ```
 
-The list shows name, version and author. The install dialog shows what the plugin asks for (root, ADB or user shell, bundled tools such as `curl`, `jq`, `sendat`, `sha256`, `zreq`). This is a text search; it cannot see commands built at run time.
+The list shows name, version and author. The install dialog shows what the plugin asks for (root, ADB or user shell, bundled tools such as `curl`, `jq`, `skat`, `sha256`, `zreq`). This is a text search; it cannot see commands built at run time.
 
 All header lines and limits: [`PLUGIN_HEADERS.md`](PLUGIN_HEADERS.md).
 
 ## API (`window.matchi`)
 
 - UI: `toast`, `modal`, `menu`, `copy`, `panel`, `switch`, `loading`, `form`
+- `curl` is MatchiTOOL's own small client: no FTP, HTTP/3 or Digest auth ([options](../tools/mcurl/README.md))
 - Shell: `root(cmd)` (root), `adb(cmd, timeout)` (ADB shell user), `user(cmd)` (app user), `hasRoot`, `sh` (curl wrapper, background jobs, paths)
 - `router.get`, `router.set`: router API at `/api/zte`
 - `status(el, on)`: mark a menu button running, not running or unknown (`true`, `false`, `null`)
@@ -46,7 +47,7 @@ const r = await matchi.adb('id', 8000);  // {success, content, ready}
 
 Routes `/api/shell` (root), `/api/adb_shell` (ADB) and `/api/user_shell` (app user) return `{success, content}`. Source: `web-src/plugin-host-api.js`.
 
-Old names still work: `runShellWithRoot`, `createToast`, `createModal`, `showModal`, `.actions-buttons`. Plugins for other tools may need changes if they use their own helpers, upload routes or paths. The bundled `sendat` must match the CPU architecture.
+Old names still work: `runShellWithRoot`, `createToast`, `createModal`, `showModal`, `.actions-buttons`. Plugins for other tools may need changes if they use their own helpers, upload routes or paths. The bundled `skat` must match the CPU architecture.
 
 ## Delete a plugin
 

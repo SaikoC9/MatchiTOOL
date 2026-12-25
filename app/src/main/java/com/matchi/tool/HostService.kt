@@ -184,6 +184,7 @@ class HostService : Service() {
     private fun refreshBootHelpers() {
         try { BootLogd.ensureCurrent(this) } catch (e: Exception) { LogCatcher.log("ERROR", "HostService", "Boot capture check failed: ${e.message}") }
         try { Reaper.ensureCurrent(this) } catch (e: Exception) { LogCatcher.log("ERROR", "HostService", "Reaper check failed: ${e.message}") }
+        try { hookBoot() } catch (e: Exception) { LogCatcher.log("ERROR", "HostService", "Hook update failed: ${e.message}") }
     }
 
     private fun startWebHost() {
@@ -266,12 +267,22 @@ class HostService : Service() {
         }
     }
 
+    private fun hookBoot() {
+        if (!Prefs.hookOn(this)) return
+        try { SaikoRoot.rearm(this) } catch (e: Exception) { Quiet.note("HostService.hookBoot", e) }
+        SambaHook.ensureJobsDir(filesDir)
+        for (i in 0 until SAMBA_TRIES) {
+            val h = SambaHook.reapplyWhile({ Prefs.hookOn(this) }, HookAsset.body(this), { HookAsset.bin(this) }) { RootShell.run(this, it, 60_000L) }
+            LogCatcher.log("INFO", "HostService", "Hook boot: ${if (h?.ok == true) "ok" else h?.error}")
+            // Root can come a little after the app does.
+            if (h == null || h.ok || h.error != SambaShares.NEEDS_ROOT) break
+            if (i < SAMBA_TRIES - 1) Thread.sleep(SAMBA_WAIT_MS)
+        }
+    }
+
     private fun sambaBoot() {
         try { SaikoRoot.rearm(this) } catch (e: Exception) { Quiet.note("HostService.sambaBoot", e) }
-        if (Prefs.hookOn(this)) {
-            val h = SambaHook.reapplyWhile({ Prefs.hookOn(this) }, HookAsset.body(this), HookAsset.loopBody(this)) { RootShell.run(this, it, 60_000L) }
-            LogCatcher.log("INFO", "HostService", "Hook boot: ${if (h?.ok == true) "ok" else h?.error}")
-        }
+        hookBoot()
         if (!Prefs.sambaOn(this)) return
         repeat(SAMBA_TRIES) { i ->
             val r = SambaShares.reapplyWhile({ Prefs.sambaOn(this) }, { Prefs.sambaRo(this) }, { Prefs.hookOn(this) }) { RootShell.run(this, it, 60_000L) }

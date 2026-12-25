@@ -33,10 +33,11 @@ Commands: 1 byte to 128 KB, no NUL. Timeout 1 to 120 s.
 | `/api/matchi_shell` | POST | root | Root shell command. Body `{command, timeout}`. Reply `{result}` or `{error}`. |
 | `/api/user_shell` | POST | root | Command as the app user. Body `{command, timeout}`. |
 | `/api/adb_shell` | POST | root | Command through local ADB. |
-| `/api/at` | POST | writes root | AT command through `sendat`. Read-only queries skip the gate. |
+| `/api/at` | POST | writes root | AT command through `skat`. Read-only queries skip the gate. |
 | `/api/at/batch` | POST | writes root | Several AT commands in one call. |
 | `/api/matchi_at` | POST | writes root | AT command through the app, with the Android service fallback (`matchiUserMode`). |
 | `/api/imei/apply` | POST | root | Apply the saved IMEI. |
+| `/api/imei/original` | POST | root | Save each SIM's original IMEI, or restore it. |
 
 ## Device and live status
 

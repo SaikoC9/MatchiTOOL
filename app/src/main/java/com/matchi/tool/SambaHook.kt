@@ -7,41 +7,29 @@ import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 
 object SambaHook {
-    const val SAMBA_SH = "/data/samba/samba.sh"
     const val DIR = "/data/local/matchitool"
     const val HOOK_SH = "$DIR/hook.sh"
-    const val LOOP_DIR = "/data/adb/service.d"
-    const val LOOP_SH = "$LOOP_DIR/matchi_samba.sh"
-    const val PID = "$DIR/samba_loop.pid"
+    const val HOOKD = "$DIR/saikohookd"
+    const val HOOKD_PID = "$DIR/hookd.pid"
+    const val JOBS = "/data/data/com.matchi.tool/files/hook/jobs"
     const val APK_NAME = "pending.apk"
-    const val NO_SH = "No samba.sh"
     const val MAX_JOBS = 20
+    const val OLD_SAMBA_SH = "/data/samba/samba.sh"
+    const val OLD_LOOP_SH = "/data/adb/service.d/matchi_samba.sh"
+    const val OLD_PID = "$DIR/samba_loop.pid"
     private const val DELIM = "MATCHI_HOOK_EOF"
-    private const val LOOP_DELIM = "MATCHI_LOOP_EOF"
     private val SHA = Regex("^[0-9a-f]{64}$")
     private val ID = Regex("^[0-9]{1,20}$")
 
     enum class Job(val id: String) { MOUNTS_ON("mounts_on"), MOUNTS_OFF("mounts_off"), INSTALL_APK("install_apk") }
 
     data class Parsed(val job: Job, val apk: String?, val sha: String?)
-    data class Status(val root: Boolean, val sh: Boolean, val block: Int, val hook: Boolean, val sha: String, val loop: Boolean, val lsha: String, val running: Boolean)
+    data class Status(val root: Boolean, val sh: Boolean, val block: Int, val hook: Boolean, val sha: String, val bsha: String, val running: Boolean, val old: Boolean)
+    data class Bin(val path: String, val sha: String)
 
-    fun block(): String = "${SambaShares.BEGIN}\n[ -f $HOOK_SH ] && /system/bin/sh $HOOK_SH </dev/null >/dev/null 2>&1\n${SambaShares.END}\n"
-
-    fun check(text: String): String? {
-        val l = text.split("\n").map { it.trim() }
-        val b = l.count { it == SambaShares.BEGIN }
-        val e = l.count { it == SambaShares.END }
-        if (b != e || SambaShares.strip(text) == null) return "Markers unbalanced"
-        if (b > 1) return "More than one block"
-        return null
-    }
-
-    fun apply(text: String, on: Boolean): SambaShares.Edit {
+    fun dropBlock(text: String): SambaShares.Edit {
         val base = SambaShares.strip(text) ?: return SambaShares.Edit(null, "Markers unbalanced")
-        if (!on) return SambaShares.Edit(base, null)
-        val head = if (base.isEmpty() || base.endsWith("\n")) base else base + "\n"
-        return SambaShares.Edit(head + block(), null)
+        return SambaShares.Edit(base, null)
     }
 
     fun sha256(text: String): String = hex(MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8)))
@@ -137,51 +125,55 @@ object SambaHook {
         return f?.readText()?.trim()?.take(200).orEmpty()
     }
 
-    fun clearJobs(files: File) {
-        synchronized(fileLock) { hookDir(files).deleteRecursively() }
+    // Keeps the jobs folder unless all: the daemon watches it.
+    fun clearJobs(files: File, all: Boolean = false) {
+        synchronized(fileLock) {
+            if (all) { hookDir(files).deleteRecursively(); return }
+            jobsDir(files).listFiles()?.forEach { it.delete() }
+            File(hookDir(files), APK_NAME).delete()
+        }
     }
+
+    fun ensureJobsDir(files: File) { jobsDir(files).mkdirs() }
 
     fun statusScript(): String = """
         echo "h_uid=§(id -u)"
-        [ -f ${SambaShares.q(SAMBA_SH)} ] && echo h_sh=1 || echo h_sh=0
-        echo "h_block=§(grep -c '^${SambaShares.BEGIN}§' ${SambaShares.q(SAMBA_SH)} 2>/dev/null)"
+        [ -f ${SambaShares.q(OLD_SAMBA_SH)} ] && echo h_sh=1 || echo h_sh=0
+        echo "h_block=§(grep -c '^${SambaShares.BEGIN}§' ${SambaShares.q(OLD_SAMBA_SH)} 2>/dev/null)"
         [ -f ${SambaShares.q(HOOK_SH)} ] && echo h_hook=1 || echo h_hook=0
         echo "h_sha=§(sha256sum ${SambaShares.q(HOOK_SH)} 2>/dev/null | cut -d' ' -f1)"
-        [ -f ${SambaShares.q(LOOP_SH)} ] && echo h_loop=1 || echo h_loop=0
-        echo "h_lsha=§(sha256sum ${SambaShares.q(LOOP_SH)} 2>/dev/null | cut -d' ' -f1)"
-        p=§(head -n 1 ${SambaShares.q(PID)} 2>/dev/null)
-        case §p in ''|*[!0-9]*) echo h_run=0;; *) if kill -0 §p 2>/dev/null && ps -A -o pid,args 2>/dev/null | grep -q "^ *§p .*matchi_samba"; then echo h_run=1; else echo h_run=0; fi;; esac
+        echo "h_bsha=§(sha256sum ${SambaShares.q(HOOKD)} 2>/dev/null | cut -d' ' -f1)"
+        p=§(head -n 1 ${SambaShares.q(HOOKD_PID)} 2>/dev/null)
+        case §p in ''|*[!0-9]*) echo h_run=0;; *) [ "§(cat /proc/§p/comm 2>/dev/null)" = saikohookd ] && echo h_run=1 || echo h_run=0;; esac
+        [ -e ${SambaShares.q(OLD_LOOP_SH)} ] || [ -e ${SambaShares.q(OLD_PID)} ] && echo h_old=1 || echo h_old=0
         """.trimIndent().replace("§", "$")
 
     fun parseStatus(out: String): Status {
         val kv = out.lines().filter { it.startsWith("h_") && it.contains("=") }.associate { it.substringBefore("=") to it.substringAfter("=").trim() }
-        return Status(kv["h_uid"] == "0", kv["h_sh"] == "1", kv["h_block"]?.toIntOrNull() ?: 0, kv["h_hook"] == "1", kv["h_sha"].orEmpty(), kv["h_loop"] == "1", kv["h_lsha"].orEmpty(), kv["h_run"] == "1")
+        return Status(kv["h_uid"] == "0", kv["h_sh"] == "1", kv["h_block"]?.toIntOrNull() ?: 0, kv["h_hook"] == "1", kv["h_sha"].orEmpty(), kv["h_bsha"].orEmpty(), kv["h_run"] == "1", kv["h_old"] == "1")
     }
 
-    fun isOn(s: Status, sha: String, lsha: String): Boolean = s.block == 1 && s.hook && s.sha == sha && s.loop && s.lsha == lsha && s.running
+    fun isOn(s: Status, sha: String, bsha: String): Boolean = s.hook && s.sha == sha && s.bsha == bsha && s.running && !s.old
 
-    fun needsFix(want: Boolean, s: Status, sha: String, lsha: String): Boolean = want && s.root && s.sh && !isOn(s, sha, lsha)
+    fun needsFix(want: Boolean, s: Status, sha: String, bsha: String): Boolean = want && s.root && !isOn(s, sha, bsha)
 
-    private fun stopLoop(): String = "p=§(head -n 1 ${SambaShares.q(PID)} 2>/dev/null); case §p in ''|*[!0-9]*) ;; *) ps -A -o pid,args 2>/dev/null | grep -q \"^ *§p .*matchi_samba\" && kill §p 2>/dev/null;; esac; rm -f ${SambaShares.q(PID)}".replace("§", "$")
+    private fun stopDaemon(): String = """
+        p=§(head -n 1 ${SambaShares.q(HOOKD_PID)} 2>/dev/null)
+        case §p in ''|*[!0-9]*) ;; *) if [ "§(cat /proc/§p/comm 2>/dev/null)" = saikohookd ]; then kill §p 2>/dev/null; i=0; while kill -0 §p 2>/dev/null && [ §i -lt 5 ]; do sleep 1; i=§((i + 1)); done; kill -0 §p 2>/dev/null && alive=1; fi;; esac
+        [ -n "§alive" ] || rm -f ${SambaShares.q(HOOKD_PID)}
+        """.trimIndent().replace("§", "$")
 
-    // Some firmware has no samba.sh: create an empty one. Never follow a symlink.
-    fun createScript(): String = listOf(
-        "f=${SambaShares.q(SAMBA_SH)}",
-        "d=${SambaShares.q("/data/samba")}",
-        "[ -L \"\$f\" ] && { echo \"ERR samba.sh is a symlink\"; exit 1; }",
-        "[ -f \"\$f\" ] && { echo OK; exit 0; }",
-        ": > \"\$f\" || { echo \"ERR create failed\"; exit 1; }",
-        "chown --reference=\"\$d\" \"\$f\" 2>/dev/null || chown root:root \"\$f\" 2>/dev/null",
-        "chmod 755 \"\$f\" || { rm -f \"\$f\"; echo \"ERR chmod failed\"; exit 1; }",
-        "chcon --reference=\"\$d\" \"\$f\" 2>/dev/null",
-        "[ -f \"\$f\" ] && [ ! -L \"\$f\" ] && echo OK || echo \"ERR verify failed\""
-    ).joinToString("\n")
+    // Loop script of the earlier version.
+    private fun dropOldLoop(): String = """
+        p=§(head -n 1 ${SambaShares.q(OLD_PID)} 2>/dev/null)
+        case §p in ''|*[!0-9]*) ;; *) ps -A -o pid,args 2>/dev/null | grep -q "^ *§p .*matchi_samba" && kill §p 2>/dev/null;; esac
+        rm -f ${SambaShares.q(OLD_PID)} ${SambaShares.q(OLD_LOOP_SH)} ${SambaShares.q("$OLD_LOOP_SH.tmp")}
+        """.trimIndent().replace("§", "$")
 
-    fun installScript(body: String, loop: String): String {
+    fun installScript(body: String, bin: Bin): String {
         require(body.split("\n").none { it == DELIM }) { "content holds the here-doc marker" }
-        require(loop.split("\n").none { it == LOOP_DELIM }) { "content holds the here-doc marker" }
+        require(validSha(bin.sha)) { "bad sha" }
         val sha = sha256(body)
-        val lsha = sha256(loop)
         return """
         d=${SambaShares.q(DIR)}; f=${SambaShares.q(HOOK_SH)}; t="§f.tmp"
         mkdir -p "§d" || { echo "ERR No folder"; exit 1; }
@@ -191,53 +183,63 @@ object SambaHook {
         chcon --reference="§d" "§t" 2>/dev/null
         [ "§(sha256sum "§t" | cut -d' ' -f1)" = "$sha" ] || { rm -f "§t"; echo "ERR Hook copy failed"; exit 1; }
         mv "§t" "§f" || { rm -f "§t"; echo "ERR Rename failed"; exit 1; }
-        ld=${SambaShares.q(LOOP_DIR)}; l=${SambaShares.q(LOOP_SH)}; lt="§l.tmp"
-        """.trimIndent().replace("§", "$") + "\n" + stopLoop() + "\n" + """
-        mkdir -p "§ld" || { echo "ERR No service folder"; exit 1; }
-        cat > "§lt" <<'$LOOP_DELIM'
-        """.trimIndent().replace("§", "$") + "\n" + loop.removeSuffix("\n") + "\n$LOOP_DELIM\n" + """
-        chown 0:0 "§lt" 2>/dev/null; chmod 755 "§lt" || { rm -f "§lt"; echo "ERR chmod failed"; exit 1; }
-        chcon u:object_r:magisk_file:s0 "§lt" 2>/dev/null
-        [ "§(sha256sum "§lt" | cut -d' ' -f1)" = "$lsha" ] || { rm -f "§lt"; echo "ERR Loop copy failed"; exit 1; }
-        mv "§lt" "§l" || { rm -f "§lt"; echo "ERR Rename failed"; exit 1; }
+        b=${SambaShares.q(HOOKD)}; bt="§b.tmp"
+        """.trimIndent().replace("§", "$") + "\n" + dropOldLoop() + "\n" + stopDaemon() + "\n" + """
+        cp ${SambaShares.q(bin.path)} "§bt" || { rm -f "§bt"; echo "ERR Daemon copy failed"; exit 1; }
+        chown 0:0 "§bt" 2>/dev/null; chmod 700 "§bt" || { rm -f "§bt"; echo "ERR chmod failed"; exit 1; }
+        chcon --reference="§d" "§bt" 2>/dev/null
+        [ "§(sha256sum "§bt" | cut -d' ' -f1)" = "${bin.sha}" ] || { rm -f "§bt"; echo "ERR Daemon copy failed"; exit 1; }
+        mv "§bt" "§b" || { rm -f "§bt"; echo "ERR Rename failed"; exit 1; }
         if command -v setsid >/dev/null 2>&1; then ss=setsid; else ss=; fi
-        §ss nohup /system/bin/sh "§l" run </dev/null >/dev/null 2>&1 &
-        echo OK
+        §ss nohup "§b" ${SambaShares.q(JOBS)} "§f" "§d" </dev/null >/dev/null 2>&1 &
+        i=0; up=
+        while [ §i -lt 5 ] && [ -z "§up" ]; do
+          p=§(head -n 1 ${SambaShares.q(HOOKD_PID)} 2>/dev/null)
+          case §p in ''|*[!0-9]*) ;; *) [ "§(cat /proc/§p/comm 2>/dev/null)" = saikohookd ] && up=1;; esac
+          [ -n "§up" ] || sleep 1; i=§((i + 1))
+        done
+        [ -n "§up" ] && echo OK || echo "ERR Daemon did not start"
         """.trimIndent().replace("§", "$")
     }
 
-    fun removeScript(): String = "rm -f ${SambaShares.q(HOOK_SH)} ${SambaShares.q("$HOOK_SH.tmp")} ${SambaShares.q("$DIR/hook.log")}; ${stopLoop()}; rm -f ${SambaShares.q(LOOP_SH)} ${SambaShares.q("$LOOP_SH.tmp")}; rm -rf ${SambaShares.q("$DIR/hooktmp")} ${SambaShares.q("$DIR/hook.lock")}; echo OK"
+    fun removeScript(): String {
+        val files = listOf(HOOK_SH, "$HOOK_SH.tmp", "$DIR/hook.log", HOOKD, "$HOOKD.tmp", "$DIR/hookd.log", "$DIR/hookd.log.1", "$DIR/hookd.lock")
+            .joinToString(" ") { SambaShares.q(it) }
+        val dirs = listOf("$DIR/hooktmp", "$DIR/hook.lock").joinToString(" ") { SambaShares.q(it) }
+        return "alive=; left=\n" + stopDaemon() + "\n" + dropOldLoop() + "\n" +
+            "rm -f $files; rm -rf $dirs\n" +
+            "for f in $files $dirs; do [ -e \"\$f\" ] && left=1; done\n" +
+            "[ -z \"\$alive\$left\" ] && echo OK || echo 'ERR The hook could not be removed'"
+    }
+
+    // The earlier version put a block in samba.sh. Cut it out; remove the file if nothing is left.
+    private fun dropOldBlock(st: Status, run: (String) -> ShellResult) {
+        if (!st.sh || st.block == 0) return
+        val conf = SambaShares.parseConf(run(SambaShares.readScript(OLD_SAMBA_SH)).content) ?: return
+        val text = dropBlock(conf).text ?: return
+        val cmd = if (text.isBlank()) "rm -f ${SambaShares.q(OLD_SAMBA_SH)}; echo OK" else SambaShares.writeScript(OLD_SAMBA_SH, text, SambaShares.Check.SH, false)
+        run(cmd)
+    }
 
     @Synchronized
-    fun set(on: Boolean, body: String, loop: String, run: (String) -> ShellResult): SambaShares.Result {
-        var st = parseStatus(run(statusScript()).content)
+    fun set(on: Boolean, body: String, bin: Bin, run: (String) -> ShellResult): SambaShares.Result {
+        val st = parseStatus(run(statusScript()).content)
         if (!st.root) return SambaShares.Result(false, SambaShares.NEEDS_ROOT)
-        if (!st.sh && on) {
-            SambaShares.failure(run(createScript()).content)?.let { return SambaShares.Result(false, it) }
-            st = parseStatus(run(statusScript()).content)
-        }
-        if (!st.sh) return SambaShares.Result(false, NO_SH)
-        val conf = SambaShares.parseConf(run(SambaShares.readScript(SAMBA_SH)).content) ?: return SambaShares.Result(false, NO_SH)
-        val e = apply(conf, on)
-        val text = e.text ?: return SambaShares.Result(false, e.error)
-        if (on) SambaShares.failure(run(installScript(body, loop)).content)?.let { run(removeScript()); return SambaShares.Result(false, it) }
-        if (text != conf) SambaShares.failure(run(SambaShares.writeScript(SAMBA_SH, text, SambaShares.Check.SH, false)).content)?.let {
-            if (on) run(removeScript())
-            return SambaShares.Result(false, it)
-        }
-        if (!on) run(removeScript())
+        if (on) SambaShares.failure(run(installScript(body, bin)).content)?.let { run(removeScript()); return SambaShares.Result(false, it) }
+        else SambaShares.failure(run(removeScript()).content)?.let { return SambaShares.Result(false, it) }
+        dropOldBlock(st, run)
         return SambaShares.Result(true, null)
     }
 
     // Check inside the lock so a finished switch is not undone.
     @Synchronized
-    fun reapplyWhile(wanted: () -> Boolean, body: String, loop: String, run: (String) -> ShellResult): SambaShares.Result? =
-        if (wanted()) reapply(true, body, loop, run) else null
+    fun reapplyWhile(wanted: () -> Boolean, body: String, bin: () -> Bin, run: (String) -> ShellResult): SambaShares.Result? =
+        if (wanted()) reapply(true, body, bin(), run) else null
 
-    fun reapply(want: Boolean, body: String, loop: String, run: (String) -> ShellResult): SambaShares.Result? {
+    fun reapply(want: Boolean, body: String, bin: Bin, run: (String) -> ShellResult): SambaShares.Result? {
         if (!want) return null
         val st = parseStatus(run(statusScript()).content)
-        if (isOn(st, sha256(body), sha256(loop))) return SambaShares.Result(true, null)
-        return set(true, body, loop, run)
+        if (isOn(st, sha256(body), bin.sha)) return SambaShares.Result(true, null)
+        return set(true, body, bin, run)
     }
 }

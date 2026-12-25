@@ -14,6 +14,7 @@ object ZteClient {
     private const val IDLE_RELOGIN_MS = 120_000L
     private const val SLOW_CALL_MS = 1_500L
     private const val LOGIN_COOLDOWN_MS = 60_000L
+    private const val SMS_UNCONFIRMED = "The router did not confirm the SMS. Check the Sent box before resending."
 
     private val lock = Any()
     private var cookie = ""
@@ -79,11 +80,19 @@ object ZteClient {
             if (method == "POST") {
                 c.doOutput = true
                 c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
-                c.outputStream.use { it.write(q.toByteArray(Charsets.UTF_8)) }
             }
-            val code = c.responseCode
-            val stream = if (code >= 400) c.errorStream else c.inputStream
-            val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            c.connect()
+            val code: Int
+            val text: String
+            try {
+                if (method == "POST") c.outputStream.use { it.write(q.toByteArray(Charsets.UTF_8)) }
+                code = c.responseCode
+                val stream = if (code >= 400) c.errorStream else c.inputStream
+                text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            } catch (e: java.io.IOException) {
+                if (params["goformId"] != "SEND_SMS") throw e
+                throw IllegalStateException(SMS_UNCONFIRMED)
+            }
             val fresh = c.headerFields.entries
                 .filter { it.key != null && it.key.equals("Set-Cookie", ignoreCase = true) }
                 .flatMap { it.value }

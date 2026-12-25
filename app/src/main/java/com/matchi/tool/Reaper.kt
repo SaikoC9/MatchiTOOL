@@ -41,6 +41,7 @@ object Reaper {
         return JSONObject().put("ok", ok).put("error", if (ok) JSONObject.NULL else r.content.take(200))
     }
 
+    @Synchronized
     fun setEnabled(ctx: Context, on: Boolean): JSONObject {
         val res = if (on) install(ctx) else remove(ctx)
         if (res.optBoolean("ok")) {
@@ -63,6 +64,7 @@ object Reaper {
         return j
     }
 
+    @Synchronized
     fun ensureCurrent(ctx: Context): Boolean {
         if (!enabled(ctx)) return true
         return try {

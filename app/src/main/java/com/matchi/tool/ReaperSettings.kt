@@ -36,8 +36,9 @@ object ReaperSettings {
         "If Wi-Fi is off, turn it on from the router page."
 
     const val ON_TEXT = "A small root watcher runs outside the app, with a boot script. " +
-        "After you uninstall MatchiTOOL, it removes everything below in about a minute, then deletes itself."
-    const val OFF_TEXT = "Turn this off BEFORE uninstalling and the items below stay on the phone."
+        "After you uninstall MatchiTOOL, it removes everything below in about a minute, then deletes itself. " +
+        "Without Magisk, KernelSU or APatch it does not start after a reboot."
+    const val OFF_TEXT = "Turn this off BEFORE uninstalling and the items below stay on the phone. FOTA stays off if the watcher is off or not running."
 
     const val PLUGIN_NOTE = "Only installed plugins are cleaned. A plugin deleted without erasing its data keeps that data."
 }

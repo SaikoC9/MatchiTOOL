@@ -34,6 +34,8 @@ object GuardHost {
             "rm -f '${reportPath(dir)}'",
             "if command -v setsid >/dev/null 2>&1; then S=setsid; else S=; fi",
             "\$S nohup '$g' watch --interval $interval --report '${reportPath(dir)}'$extra </dev/null >/dev/null 2>&1 &",
+            "P=\$!; sleep 1",
+            "[ -d /proc/\$P ] && ! grep -q '^State:.*Z' /proc/\$P/status 2>/dev/null || { echo 'matchi-guard exited at once'; exit 1; }",
             "echo started",
         ).joinToString("\n")
     }

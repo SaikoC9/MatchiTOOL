@@ -88,7 +88,7 @@
   }
   function setNoAt(on) {
     const root = document.getElementById(MODAL); if (!root) return;
-    root.querySelectorAll('[data-run], #at_send, #at_imei, #at_in').forEach((e) => { e.disabled = on; });
+    root.querySelectorAll('[data-run], #at_send, #at_imei, #at_save, #at_restore, #at_in').forEach((e) => { e.disabled = on; });
     if (on) { lockSwitches(true); for (const d of A.SWITCHES) { const s = stEl(d.id); if (s) s.textContent = 'no AT port'; } }
   }
   async function simInfo() {
@@ -118,7 +118,7 @@
     try {
       const raw = String(await at(d.write(on)) || '');
       if (!raw.includes('OK')) {
-        const why = raw.trim() ? ' (modem said: ' + raw.replace(/\s+/g, ' ').trim().slice(0, 80) + ')' : ': the modem did not answer AT (sendat printed nothing). Run Full diagnose';
+        const why = raw.trim() ? ' (modem said: ' + raw.replace(/\s+/g, ' ').trim().slice(0, 80) + ')' : ': the modem did not answer AT (skat printed nothing). Run Full diagnose';
         createToast(d.label + ' change failed' + why, 'red');
       } else {
         await sleep(1500);
@@ -176,7 +176,7 @@
   }
   function applyMatchiUserMode() {
     const root = document.getElementById(MODAL); if (!root) return;
-    root.querySelectorAll('#at_imei, [data-slot="1"]').forEach((e) => { e.disabled = true; e.title = 'Needs root'; e.classList.add('at-nr'); });
+    root.querySelectorAll('#at_imei, #at_save, #at_restore, [data-slot="1"]').forEach((e) => { e.disabled = true; e.title = 'Needs root'; e.classList.add('at-nr'); });
     const n = document.getElementById('at_need'); if (n) n.textContent = 'Needs root: IMEI change and SIM 1.';
     refreshSwitches();
   }
@@ -236,7 +236,7 @@
         '<div class="at-top"><div class="at-seg" role="group" aria-label="SIM slot"><button type="button" data-slot="0" aria-pressed="true">SIM 0</button><button type="button" data-slot="1" aria-pressed="false">SIM 1</button></div></div>' +
         '<div class="at-need" id="at_need"></div>' +
         `<div class="at-sec at-voice"><div class="at-h">Voice</div>${switches}</div>` + groups +
-        '<div class="at-sec"><div class="at-h">Actions</div><div class="at-chips"><button type="button" id="at_restart">Restart modem</button><button type="button" id="at_report">Radio report</button><button type="button" id="at_imei">Change IMEI…</button></div></div>' +
+        '<div class="at-sec"><div class="at-h">Actions</div><div class="at-chips"><button type="button" id="at_restart">Restart modem</button><button type="button" id="at_report">Radio report</button><button type="button" id="at_imei">Change IMEI…</button><button type="button" id="at_save">Save original IMEI</button><button type="button" id="at_restore">Restore IMEI</button></div></div>' +
         '<div class="at-bar"><input id="at_in" placeholder="AT command, e.g. AT+CSQ" autocomplete="off" autocapitalize="characters" spellcheck="false"><button type="button" id="at_send">Send</button></div>' +
         '<div class="at-tools"><span class="at-h" style="margin:0">Output</span><span class="at-chips"><button type="button" id="at_copy">Copy</button><button type="button" id="at_clear">Clear</button></span></div>' +
         '<pre id="at_out"></pre>',
@@ -267,6 +267,20 @@
     document.getElementById('at_imei').onclick = () => {
       box.value = 'AT+SPIMEI=' + slot() + ',"NEW"'; box.focus();
       const p = box.value.indexOf('NEW'); try { box.setSelectionRange(p, p + 3); } catch (_) { /* not fatal */ }
+    };
+    const imeiCall = async (body) => {
+      try {
+        const res = await fetch('/api/imei/original', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const d = await res.json();
+        log(d.result || d.error || 'failed');
+        return !!d.success;
+      } catch (e) { log(String(e.message || e)); return false; }
+    };
+    document.getElementById('at_save').onclick = async () => {
+      for (const n of [0, 1]) await imeiCall({ action: 'save', slot: n });
+    };
+    document.getElementById('at_restore').onclick = async () => {
+      if (await askConfirm('Restore the saved original IMEI?\n\nReboot the F50 after to finish.', 'Restore IMEI', true)) await imeiCall({ action: 'restore' });
     };
     document.getElementById('at_report').onclick = radioReport;
     document.getElementById('at_restart').onclick = rebootModem;

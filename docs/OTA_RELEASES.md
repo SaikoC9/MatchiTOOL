@@ -8,8 +8,8 @@ In the repo: Settings > Secrets and variables > Actions > secrets `MATCHI_KEYSTO
 
 ## Each release
 
-1. In `version.properties` raise `VERSION_CODE` and `VERSION_NAME` (must be higher than installed). Run `node scripts/build-web.js`. Add `# MatchiTOOL <version>` to the top of `CHANGELOG.md`: it becomes "What's Changed". Push to `main`.
-2. Actions > **Publish APK to public releases repo** > Run workflow.
+1. In `version.properties` raise `VERSION_CODE` and `VERSION_NAME` (must be higher than installed). Run `node scripts/build-web.js`. Push to `main`.
+2. Actions > **Publish APK to public releases repo** > Run workflow. Then edit the release and paste the notes above the SHA-256 line.
 3. In the device console: Update, paste
    `https://github.com/SaikoC9/MatchiTOOL/releases/latest/download/MatchiTOOL.apk`
    > Check for update > Download & verify > compare the SHA-256 with the release notes > Install update.

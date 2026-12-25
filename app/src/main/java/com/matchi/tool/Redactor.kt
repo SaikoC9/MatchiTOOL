@@ -36,11 +36,11 @@ class Redactor {
         private val SMS_BODY = Regex("""(?i)\b(sms_?body|sms_?text|message_?body|body)\s*[=:]\s*\S""")
         private val BEARER = Regex("""(?i)\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}""")
         private val SECRET_KV = Regex(
-            """(?i)\b(\w*_passwd|\w*_password|\w*_passphrase|password(?:show)?|passwd|pwd|passphrase|secret|token|api[_-]?key|authorization|cookie|x-token|session[_-]?id|access[_-]?key)("?\s*[:=]\s*)(?:(?:Bearer|Basic)\s+)?("[^"]*"|'[^']*'|[^\s,;&"']+)""")
+            """(?i)\b(\w*_passwd|\w*password(?:show)?|\w*_passphrase|\w*psk\d?|passwd|pwd|passphrase|secret|token|api[_-]?key|authorization|cookie|x-token|session[_-]?id|access[_-]?key)("?\s*[:=]\s*)(?:(?:Bearer|Basic)\s+)?("[^"]*"|'[^']*'|[^\s,;&"']+)""")
         private val ID_KV = Regex("""(?i)\b(imei(?:sv)?|imsi|iccid|meid|msisdn|serial(?:no)?)(\s*[:=]\s*)([0-9A-Za-z]{6,})""")
         private val IMEI_BARE = Regex("""(?<![0-9A-Za-z])\d{15}(?![0-9A-Za-z])""")
         private val ICCID_BARE = Regex("""(?<![0-9A-Za-z])89\d{17,18}(?![0-9A-Za-z])""")
-        private val PHONE = Regex("""(?<![\w.+])\+\d{8,15}(?!\d)""")
+        private val PHONE = Regex("""(?<![\w.+])(?:\+\d{8,15}|639\d{9}|09\d{9})(?!\d)""")
         private val HEX_RUN = Regex("""(?<![0-9A-Fa-f])[0-9A-Fa-f]{40,}(?![0-9A-Fa-f])""")
         private val PDU_CONTEXT = Regex("""(?i)pdu|sms|cmg|cmt|cds""")
 

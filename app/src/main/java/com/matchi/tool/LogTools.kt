@@ -2,6 +2,8 @@ package com.matchi.tool
 
 import android.app.ActivityManager
 import android.content.Context
+import android.net.LocalSocket
+import android.net.LocalSocketAddress
 import android.os.Build
 import android.os.Process as AndroidProcess
 import android.util.Log
@@ -14,6 +16,7 @@ import java.io.FileOutputStream
 import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -21,6 +24,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.regex.Pattern
 import java.util.regex.PatternSyntaxException
@@ -104,8 +108,10 @@ object DeviceLogs {
     data class Settings(val logcat: Boolean, val dmesg: Boolean, val level: String, val keepAll: Boolean = false)
 
     private val gen = AtomicInteger()
-    private val procs = CopyOnWriteArrayList<Process>()
+    private val closers = CopyOnWriteArrayList<() -> Unit>()
     @Volatile private var running = false
+    private var alive = 0   // capture threads of this generation, guarded by this object
+    private const val TICK = "__MATCHI_TICK__"
 
     private val KERN_ERR = Regex("""(?i)\b(error|fail(ed|ure)?|panic|oops|fatal|segfault)\b""")
     private val KERN_WARN = Regex("""(?i)\b(warn(ing)?|timeout|timed out|retry)\b""")
@@ -135,93 +141,133 @@ object DeviceLogs {
         stop()
         val st = settings(ctx)
         if (!st.logcat && !st.dmesg) return
-        if (RootShell.inMatchiUserMode()) {
-            LogCatcher.log("WARNING", "DeviceLogs", "Root was refused recently; device capture not started")
-            return
-        }
+        val app = ctx.applicationContext
         val g = gen.incrementAndGet()
+        alive = (if (st.logcat) 1 else 0) + (if (st.dmesg) 1 else 0)
         running = true
-        if (st.logcat) Thread({ runLogcat(g, st.level) }, "MatchiTOOL-DevLogcat").apply { isDaemon = true; priority = Thread.MIN_PRIORITY; start() }
-        if (st.dmesg) Thread({ runDmesg(g) }, "MatchiTOOL-DevDmesg").apply { isDaemon = true; priority = Thread.MIN_PRIORITY; start() }
+        if (st.logcat) Thread({ runLogcat(app, g, st.level) }, "MatchiTOOL-DevLogcat").apply { isDaemon = true; priority = Thread.MIN_PRIORITY; start() }
+        if (st.dmesg) Thread({ runDmesg(app, g) }, "MatchiTOOL-DevDmesg").apply { isDaemon = true; priority = Thread.MIN_PRIORITY; start() }
         LogCatcher.log("INFO", "DeviceLogs", "Device capture started (logcat=${st.logcat}, dmesg=${st.dmesg}, level=${st.level})")
     }
 
     @Synchronized fun stop() {
         gen.incrementAndGet()
         running = false
-        procs.forEach { try { it.destroy() } catch (e: Exception) { Quiet.note("LogTools.stop", e) } }
-        procs.clear()
+        closers.forEach { try { it() } catch (e: Exception) { Quiet.note("LogTools.stop", e) } }
+        closers.clear()
     }
 
-    private fun runLogcat(g: Int, level: String) {
-        var p: Process? = null
-        val started = System.currentTimeMillis()
-        var lines = 0
+    private class Feed(val input: InputStream, val output: OutputStream, val close: () -> Unit)
+
+    private fun suFeed(command: String): Feed {
+        val p = ProcessBuilder("su", "-c", command).redirectErrorStream(true).start()
+        return Feed(p.inputStream, p.outputStream) { p.destroy() }
+    }
+
+    // Advanced root: saikorootd gives each connection its own shell and ends it when the client hangs up.
+    private fun socketFeed(ctx: Context, command: String): Feed {
+        val socket = LocalSocket()
+        // Shutdown first: close() alone does not wake a blocked read, so the daemon would not see the hang-up.
+        val close: () -> Unit = {
+            try { socket.shutdownInput(); socket.shutdownOutput() } catch (e: Exception) { Quiet.note("LogTools.socketFeed", e) }
+            socket.close()
+        }
         try {
-            val proc = ProcessBuilder("su", "-c", "logcat -v threadtime -T 1 '*:$level'").redirectErrorStream(true).start()
-            p = proc
-            procs.add(proc)
-            if (gen.get() == g) {
-                val myPid = AndroidProcess.myPid().toString()
-                val gate = NoiseGate { l, t, m -> LogCatcher.log(l, t, m) }.also { it.stats = SourceStats.device }
-                proc.inputStream.bufferedReader().useLines { seq ->
-                    for (line in seq) {
-                        if (gen.get() != g || !LogCatcher.isRunning()) break
-                        lines++
-                        SourceStats.device.seen()
-                        val parsed = CaptureLines.parseDevice(line, myPid)
-                        if (parsed == null) { SourceStats.device.dropped(); continue }
-                        val tag = parsed.tag; val lvl = parsed.level; val msg = parsed.message
-                        val shown = NoiseGate.levelFor(lvl, msg)
-                        if (gate.allow(shown, "device/$tag", msg)) LogCatcher.log(shown, "device/$tag", msg)
-                    }
-                }
-            }
+            socket.connect(LocalSocketAddress(SaikoRoot.socketFile(ctx).absolutePath, LocalSocketAddress.Namespace.FILESYSTEM))
+            socket.outputStream.write((command + "\n").toByteArray(Charsets.UTF_8))
+            socket.outputStream.flush()
+            return Feed(socket.inputStream, socket.outputStream, close)
         } catch (e: Exception) {
-            if (gen.get() == g) Log.w(TAG, "Device logcat stopped: ${e.message}")
-        } finally {
-            try { p?.destroy() } catch (e: Exception) { Quiet.note("LogTools.runLogcat", e) }
-            if (p != null) procs.remove(p)
-            if (gen.get() == g) SourceStats.device.gap()
-            if (gen.get() == g && System.currentTimeMillis() - started < 3000 && lines <= 1)
-                LogCatcher.log("WARNING", "DeviceLogs", "Device logcat ended immediately: root access refused or logcat unavailable")
+            close()
+            throw e
         }
     }
 
-    private fun runDmesg(g: Int) {
-        var p: Process? = null
+    // su first, then the Advanced socket. read() sets ran once the capture has really produced output.
+    private fun capture(ctx: Context, g: Int, name: String, suCommand: String, socketCommand: String,
+                        counters: SourceCounters, read: (Feed, AtomicBoolean) -> Unit) {
+        val ran = AtomicBoolean()
+        fun attempt(open: () -> Feed) {
+            var feed: Feed? = null
+            try {
+                val f = open()
+                feed = f
+                closers.add(f.close)
+                if (gen.get() == g) read(f, ran)
+            } catch (e: Exception) {
+                if (gen.get() == g) Log.w(TAG, "Device $name capture: ${e.message}")
+            } finally {
+                feed?.let {
+                    try { it.close() } catch (e: Exception) { Quiet.note("LogTools.capture", e) }
+                    closers.remove(it.close)
+                }
+            }
+        }
         try {
-            val proc = ProcessBuilder("su", "-c", "while read x; do dmesg | tail -n 200; echo __MATCHI_TICK__; done")
-                .redirectErrorStream(true).start()
-            p = proc
-            procs.add(proc)
-            val stdin = proc.outputStream
+            if (!RootShell.inMatchiUserMode()) attempt { suFeed(suCommand) }
+            if (!ran.get() && gen.get() == g) {
+                SaikoRoot.waitUntilActiveIfWanted(ctx, 15_000)
+                if (gen.get() == g && SaikoRoot.isActive(ctx)) attempt { socketFeed(ctx, socketCommand) }
+            }
+        } finally {
+            val current = synchronized(this) {
+                if (gen.get() == g && --alive == 0) running = false
+                gen.get() == g
+            }
+            if (current) {
+                counters.gap()
+                LogCatcher.log("WARNING", "DeviceLogs", if (ran.get()) "Device $name capture stopped"
+                    else "Device $name capture could not start: it needs su or Advanced root")
+            }
+        }
+    }
+
+    private fun runLogcat(ctx: Context, g: Int, level: String) {
+        val command = "logcat -v threadtime -T 1 '*:$level'"
+        val myPid = AndroidProcess.myPid().toString()
+        val gate = NoiseGate { l, t, m -> LogCatcher.log(l, t, m) }.also { it.stats = SourceStats.device }
+        capture(ctx, g, "logcat", command, "exec $command 2>&1", SourceStats.device) { feed, ran ->
+            var lines = 0
+            feed.input.bufferedReader().useLines { seq ->
+                for (line in seq) {
+                    if (gen.get() != g || !LogCatcher.isRunning()) break
+                    if (++lines > 1) ran.set(true)   // a refusal is a single line
+                    SourceStats.device.seen()
+                    val parsed = CaptureLines.parseDevice(line, myPid)
+                    if (parsed == null) { SourceStats.device.dropped(); continue }
+                    val tag = parsed.tag; val lvl = parsed.level; val msg = parsed.message
+                    val shown = NoiseGate.levelFor(lvl, msg)
+                    if (gate.allow(shown, "device/$tag", msg)) LogCatcher.log(shown, "device/$tag", msg)
+                }
+            }
+        }
+    }
+
+    private fun runDmesg(ctx: Context, g: Int) {
+        val command = "while read x; do dmesg 2>&1 | tail -n 200; echo $TICK; done"
+        val kgate = NoiseGate { l, t, m -> LogCatcher.log(l, t, m) }.also { it.stats = SourceStats.kernel }
+        capture(ctx, g, "kernel log", command, "$command; exit", SourceStats.kernel) { feed, ran ->
             val ticker = Thread({
-                try { while (gen.get() == g) { stdin.write(10); stdin.flush(); Thread.sleep(4000) } } catch (e: Exception) { Quiet.note("LogTools.runDmesg", e) }
+                try { while (gen.get() == g) { feed.output.write(10); feed.output.flush(); Thread.sleep(4000) } } catch (e: Exception) { Quiet.note("LogTools.runDmesg", e) }
             }, "MatchiTOOL-DevDmesgTick").apply { isDaemon = true; start() }
-            val kgate = NoiseGate { l, t, m -> LogCatcher.log(l, t, m) }.also { it.stats = SourceStats.kernel }
             val seen = LinkedHashSet<String>()
             val batch = ArrayList<String>()
             var baseline = true
-            proc.inputStream.bufferedReader().useLines { seq ->
-                for (line in seq) {
-                    if (gen.get() != g || !LogCatcher.isRunning()) break
-                    if (line == "__MATCHI_TICK__") {
-                        for (l in batch) if (seen.add(l) && !baseline) { SourceStats.kernel.seen(); emitKernel(l, kgate) }
-                        kgate.flush()
-                        while (seen.size > 1000) { val iter = seen.iterator(); iter.next(); iter.remove() }
-                        batch.clear()
-                        baseline = false
-                    } else if (line.isNotBlank()) batch.add(line)
+            try {
+                feed.input.bufferedReader().useLines { seq ->
+                    for (line in seq) {
+                        if (gen.get() != g || !LogCatcher.isRunning()) break
+                        if (line == TICK) {
+                            ran.set(true)
+                            for (l in batch) if (seen.add(l) && !baseline) { SourceStats.kernel.seen(); emitKernel(l, kgate) }
+                            kgate.flush()
+                            while (seen.size > 1000) { val iter = seen.iterator(); iter.next(); iter.remove() }
+                            batch.clear()
+                            baseline = false
+                        } else if (line.isNotBlank()) batch.add(line)
+                    }
                 }
-            }
-            ticker.interrupt()
-        } catch (e: Exception) {
-            if (gen.get() == g) Log.w(TAG, "Kernel log capture stopped: ${e.message}")
-        } finally {
-            try { p?.destroy() } catch (e: Exception) { Quiet.note("LogTools.runDmesg", e) }
-            if (p != null) procs.remove(p)
-            if (gen.get() == g) SourceStats.kernel.gap()
+            } finally { ticker.interrupt() }
         }
     }
 

@@ -10,6 +10,7 @@ object AghDoor {
     private class Door(val ip: String, val token: String, var until: Long)
     private val doors = LinkedHashMap<String, Door>()
     private var sweeper: Thread? = null
+    private val rules = Any()   // one firewall change at a time
 
     internal fun cleanIp(raw: String?): String? {
         val x = (raw ?: "").trim().substringBefore('%').lowercase().removePrefix("::ffff:")
@@ -28,7 +29,7 @@ object AghDoor {
 
     internal fun closeScript(ip: String): String {
         val t = tool(ip)
-        return "i=0; while [ \$i -lt 5 ] && $t -w 5 -D $CHAIN -s $ip -j ACCEPT 2>/dev/null; do i=\$((i+1)); done; echo OK"
+        return "i=0; while [ \$i -lt 5 ] && $t -w 5 -D $CHAIN -s $ip -j ACCEPT 2>/dev/null; do i=\$((i+1)); done; $t -w 5 -C $CHAIN -s $ip -j ACCEPT 2>/dev/null && { echo FAIL; exit 1; }; echo OK"
     }
 
     internal fun resetScript(): String = "for t in iptables ip6tables; do\n" +
@@ -40,25 +41,38 @@ object AghDoor {
     fun open(ctx: Context, rawIp: String?, token: String?): String? {
         val ip = cleanIp(rawIp) ?: return "not a usable client address"
         if (token.isNullOrEmpty()) return "no session"
-        val r = RootShell.run(ctx, openScript(ip), 10_000)
-        if (!r.content.contains("OK")) {
-            return if (r.content.contains("NOCHAIN")) "port 3000 is not protected yet (turn the AdGuard Home web page on LAN off and on again in the plugin)" else "the firewall refused the rule"
+        synchronized(rules) {
+            val r = RootShell.run(ctx, openScript(ip), 10_000)
+            if (!r.content.contains("OK")) {
+                return if (r.content.contains("NOCHAIN")) "port 3000 is not protected yet (turn the AdGuard Home web page on LAN off and on again in the plugin)" else "the firewall refused the rule"
+            }
+            synchronized(doors) { doors[ip] = Door(ip, token, System.currentTimeMillis() + DOOR_MS) }
         }
-        synchronized(doors) { doors[ip] = Door(ip, token, System.currentTimeMillis() + DOOR_MS) }
         startSweeper(ctx.applicationContext)
         return null
     }
 
     fun close(ctx: Context, rawIp: String?) {
         val ip = cleanIp(rawIp) ?: return
-        synchronized(doors) { doors.remove(ip) }
-        try { RootShell.run(ctx, closeScript(ip), 10_000) } catch (e: Exception) { Quiet.note("AghDoor.close", e) }
+        synchronized(rules) { drop(ctx, ip) }
     }
 
+    private fun drop(ctx: Context, ip: String) {
+        val closed = try { RootShell.run(ctx, closeScript(ip), 10_000).content.contains("OK") } catch (e: Exception) { Quiet.note("AghDoor.close", e); false }
+        if (closed) synchronized(doors) { doors.remove(ip) }
+    }
+
+    private fun dead(ctx: Context, door: Door) =
+        System.currentTimeMillis() > door.until || !Sessions.validate(ctx, door.token, touch = false)
+
     fun sweep(ctx: Context) {
-        val now = System.currentTimeMillis()
-        val dead = synchronized(doors) { doors.values.filter { now > it.until || !Sessions.validate(ctx, it.token, touch = false) }.map { it.ip } }
-        dead.forEach { close(ctx, it) }
+        val all = synchronized(doors) { doors.values.toList() }
+        all.filter { dead(ctx, it) }.forEach { old ->
+            synchronized(rules) {
+                val now = synchronized(doors) { doors[old.ip] }   // may have been reopened
+                if (now != null && dead(ctx, now)) drop(ctx, now.ip)
+            }
+        }
     }
 
     fun sweepAsync(ctx: Context) {
@@ -70,8 +84,10 @@ object AghDoor {
 
     fun closeAll(ctx: Context) {
         WebGate.closeAll()
-        synchronized(doors) { doors.clear() }
-        try { RootShell.run(ctx, resetScript(), 10_000) } catch (e: Exception) { Quiet.note("AghDoor.closeAll", e) }
+        synchronized(rules) {
+            synchronized(doors) { doors.clear() }
+            try { RootShell.run(ctx, resetScript(), 10_000) } catch (e: Exception) { Quiet.note("AghDoor.closeAll", e) }
+        }
     }
 
     private fun startSweeper(c: Context) {
@@ -81,7 +97,7 @@ object AghDoor {
                 while (true) {
                     try { Thread.sleep(SWEEP_MS) } catch (_: InterruptedException) { return@Thread }
                     try { sweep(c) } catch (e: Exception) { Quiet.note("AghDoor.sweeper", e) }
-                    if (synchronized(doors) { doors.isEmpty() }) { synchronized(doors) { sweeper = null }; return@Thread }
+                    if (synchronized(doors) { doors.isEmpty().also { if (it) sweeper = null } }) return@Thread
                 }
             }.also { it.isDaemon = true; it.start() }
         }

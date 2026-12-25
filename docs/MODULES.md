@@ -23,7 +23,7 @@ page (web-src, index.html) -> HTTP host (Ktor) -> routes -> root / modem / route
 | USB scripts | `UsbScripts` | Shell text for USB status, ADB and tethering switches, used by `WebRoutesDevice` |
 | Root | `RootShell`, `SaikoRoot`, `SaikoCore`, `SaikoConnect`, `SmbConf`, `BootBlock` | Root shell, Advanced root channel, boot re-arm |
 | Shells | `UserShell`, `ShellFallback`, `AdbShell`, `AdbFallback`, `AdbInstall`, `AdbStatus`, `AppLiveShell` | App user and ADB shells, install through ADB; `ShellFallback` runs the root shell first and the app user shell when root is refused |
-| Modem | `AtRoute`, `AtRun`, `AtBatch`, `MatchiAt`, `Cesq`, `ImeiGuard`, `LiveSignal` | AT calls, signal parsing, IMEI keeper |
+| Modem | `AtRoute`, `AtRun`, `AtBatch`, `MatchiAt`, `ImeiGuard` | AT calls, signal parsing, IMEI keeper |
 | Router | `ZteClient`, `RouterHost`, `RouterLogin`, `NetGoform`, `WifiGoform`, `LanPending`, `LanRevert`, `SpeedLimit`, `SpeedLimitHost` | Router API, IP change and revert, speed limits |
 | Wi-Fi auto-off | `WifiAuto*`, `WifiSwitch`, `TetherState` | Turn Wi-Fi off while tethering over USB |
 | Live status | `LiveEngine`, `LiveEngineSetting`, `LiveSampler`, `LiveStream`, `MatchiCpu`, `MatchiProbe`, `SysReader`, `Thermal` | CPU, memory, thermal and speed push stream; `SysReader` reads one `/sys` or `/proc` value and the thermal zone list; `Thermal` (screen stream FPS) reads through it |
@@ -53,16 +53,16 @@ Source files are joined into `app/src/main/assets/web/index.html` by `scripts/bu
 
 ## Tools (`tools/`)
 
-Go programs, built by workflows into `app/src/main/assets/bin/`.
+Sources of the bundled programs in `app/src/main/assets/bin/`. `guard`, `sampler` and `zreq` are Go, built by workflows. `doctor` and `skat` are C, built locally.
 
 | Tool | Job |
 | --- | --- |
 | `doctor` | Read-only report as JSON |
 | `guard` | Run, watch and size-limit plugin processes |
 | `sampler` | Live panel readings |
-| `sendat` | AT over modem ports |
+| `skat` | AT over modem ports |
 | `zreq` | Router HTTP client |
 
 ## Shell scripts (`app/src/main/assets/bin/`)
 
-`hook.sh` (root job runner for the Samba hook), `imei_apply.sh`, `matchi_logd.sh` (boot logs), `matchi_reaper.sh` (wipe watcher), `matchi_root_bootstrap.sh` (root listener), `matchi_samba.sh` (shares loop).
+`hook.sh` (root job runner for the Samba hook), `imei_apply.sh`, `matchi_logd.sh` (boot logs), `matchi_reaper.sh` (wipe watcher), `matchi_root_bootstrap.sh` (root listener), `saikohookd` (binary, runs `hook.sh`).

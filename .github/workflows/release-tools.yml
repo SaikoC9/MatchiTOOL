@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       check_native:
-        description: Build curl, jq, iperf3 and socat a second time and compare
+        description: Build jq and iperf3 a second time and compare
         type: boolean
         default: false
 
@@ -18,10 +18,6 @@ jobs:
     uses: ./.github/workflows/build-binaries.yml
     with:
       artifact_name: tools-native
-  sendat:
-    uses: ./.github/workflows/build-sendat.yml
-    with:
-      artifact_name: tools-sendat
   zreq:
     uses: ./.github/workflows/build-zreq.yml
     with:
@@ -30,18 +26,10 @@ jobs:
     uses: ./.github/workflows/build-guard.yml
     with:
       artifact_name: tools-guard
-  doctor:
-    uses: ./.github/workflows/build-doctor.yml
-    with:
-      artifact_name: tools-doctor
   sampler:
     uses: ./.github/workflows/build-sampler.yml
     with:
       artifact_name: tools-sampler
-  sendat_again:
-    uses: ./.github/workflows/build-sendat.yml
-    with:
-      artifact_name: tools-sendat-again
   zreq_again:
     uses: ./.github/workflows/build-zreq.yml
     with:
@@ -50,10 +38,6 @@ jobs:
     uses: ./.github/workflows/build-guard.yml
     with:
       artifact_name: tools-guard-again
-  doctor_again:
-    uses: ./.github/workflows/build-doctor.yml
-    with:
-      artifact_name: tools-doctor-again
   sampler_again:
     uses: ./.github/workflows/build-sampler.yml
     with:
@@ -63,19 +47,9 @@ jobs:
     uses: ./.github/workflows/build-binaries.yml
     with:
       artifact_name: tools-native-again
-  socat:
-    uses: ./.github/workflows/build-socat.yml
-    with:
-      artifact_name: tools-socat
-  socat_again:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.check_native }}
-    uses: ./.github/workflows/build-socat.yml
-    with:
-      artifact_name: tools-socat-again
-
   collect:
-    needs: [native, sendat, zreq, guard, doctor, sampler, socat,
-            sendat_again, zreq_again, guard_again, doctor_again, sampler_again, native_again, socat_again]
+    needs: [native, zreq, guard, sampler,
+            zreq_again, guard_again, sampler_again, native_again]
     if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -103,38 +77,24 @@ jobs:
             if cmp -s "parts/$1/$3" "parts/$2/$3"; then echo "same on both builds: $3"
             else show_diff "$@"; echo "::error::$3 is different on the second build; the build is not reproducible"; exit 1; fi
           }
-          # Same check, but a difference is only a warning. Used for socat, which is not known to be reproducible yet.
-          same_warn() {
-            if cmp -s "parts/$1/$3" "parts/$2/$3"; then echo "same on both builds: $3"
-            else show_diff "$@"; echo "::warning::$3 is different on the second build (not reproducible yet); check the build log before trusting the hash"; fi
-          }
-          same tools-sendat tools-sendat-again sendat
           same tools-zreq tools-zreq-again zreq
           same tools-guard tools-guard-again matchi-guard
-          same tools-doctor tools-doctor-again matchi-doctor
           same tools-sampler tools-sampler-again matchi-sampler
           if [ -d parts/tools-native-again ]; then
-            same tools-native tools-native-again curl
             same tools-native tools-native-again jq
             same tools-native tools-native-again iperf3
           else
-            echo "curl, jq and iperf3: not built a second time in this run"
-          fi
-          if [ -d parts/tools-socat-again ]; then
-            same_warn tools-socat tools-socat-again socat
-          else
-            echo "socat: not built a second time in this run"
+            echo "jq and iperf3: not built a second time in this run"
           fi
       - name: Collect
         run: |
           set -eu
           mkdir out
-          cp parts/tools-native/curl parts/tools-native/jq parts/tools-native/iperf3 \
-            parts/tools-sendat/sendat parts/tools-zreq/zreq \
-            parts/tools-guard/matchi-guard parts/tools-doctor/matchi-doctor parts/tools-sampler/matchi-sampler \
-            parts/tools-socat/socat out/
+          cp parts/tools-native/jq parts/tools-native/iperf3 \
+            parts/tools-zreq/zreq \
+            parts/tools-guard/matchi-guard parts/tools-sampler/matchi-sampler out/
           chmod 755 out/*
-          (cd out && sha256sum curl jq iperf3 sendat zreq matchi-guard matchi-doctor matchi-sampler socat > SHA256SUMS)
+          (cd out && sha256sum jq iperf3 zreq matchi-guard matchi-sampler > SHA256SUMS)
           {
             echo "## Binaries"
             echo "| file | SHA-256 |"
@@ -164,7 +124,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$BRANCH"
-          git add app/src/main/assets/bin app/src/main/java/com/matchi/tool/BinaryHashes.kt app/src/main/java/com/matchi/tool/SaikoRoot.kt NOTICE.md docs/BINARIES.md
+          git add app/src/main/assets/bin app/src/main/java/com/matchi/tool/BinaryHashes.kt NOTICE.md docs/BINARIES.md
           git commit -m "Rebuilt bundled binaries (workflow run ${GITHUB_RUN_NUMBER})"
           git push origin "$BRANCH"
           {
@@ -177,7 +137,7 @@ jobs:
             echo "Before merging:"
             echo
             echo "- [ ] Run on the F50 (docs/BUILD_BINARIES.md)"
-            echo "- [ ] The version words in NOTICE.md and docs/BINARIES.md (Go, curl, OpenSSL, jq, socat) are right; only the hashes were rewritten"
+            echo "- [ ] The version words in NOTICE.md and docs/BINARIES.md (Go, jq) are right; only the hashes were rewritten"
             echo
             echo "A pull request opened with the default token does not start other workflows. Run \"Build APK\" on this branch by hand."
           } > pr-body.md

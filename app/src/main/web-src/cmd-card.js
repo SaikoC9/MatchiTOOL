@@ -11,12 +11,11 @@
       ['Guard version', F + '/matchi-guard version'],
     ]],
     ['Binaries', [
-      ['Set the folder once', 'F=' + F],
-      ['Health check of the device', '$F/matchi-doctor -pretty'],
-      ['Health check with TLS', '$F/matchi-doctor -pretty -tls example.com:443'],
-      ['One sample line', '$F/matchi-sampler -rounds 1'],
-      ['Check the modem answers', '$F/sendat -n 0 -c AT'],
-      ['Router API, no sign-in', "$F/zreq -v -params 'cmd=LD'"],
+      ['Health check of the device', F + '/matchi-doctor -pretty'],
+      ['Health check with TLS', F + '/matchi-doctor -pretty -tls example.com:443'],
+      ['One sample line', F + '/matchi-sampler -rounds 1'],
+      ['Check the modem answers', F + '/skat -n 0 -c AT'],
+      ['Router API, no sign-in', F + "/zreq -v -params 'cmd=LD'"],
     ]],
     ['CPU, heat, memory', [
       ['Load', 'cat /proc/loadavg'],
@@ -70,7 +69,7 @@
   function build() {
     const c = el('div', 'card pop'); c.id = 'cmdpop';
     const t = el('div', 'cc-title', 'Device commands'); c.appendChild(t);
-    c.appendChild(el('div', 'cc-note', 'Run as root (AT console or adb). They only read, except Kill all copies.'));
+    c.appendChild(el('div', 'cc-note', 'Run as root (Terminal or adb). They only read, except Kill all copies.'));
     for (const [name, rows] of GROUPS) {
       const g = el('div', 'cc-grp'), s = el('div', 'cc-sum'), body = el('div'); s.setAttribute('role', 'button'); s.tabIndex = 0; body.hidden = true;
       s.appendChild(el('span', '', name)); s.appendChild(el('span', 'cc-n', String(rows.length)));

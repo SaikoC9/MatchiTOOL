@@ -5,10 +5,12 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -313,6 +315,30 @@ func protectedName(c cfg, comm string) bool {
 	return false
 }
 
+func cmdName(raw []byte) string {
+	s, _, _ := strings.Cut(string(raw), "\x00")
+	s, _, _ = strings.Cut(s, " ")
+	return s[strings.LastIndexByte(s, '/')+1:]
+}
+
+var sparedFn = spared // replaced by tests
+
+func spared(c cfg, pid int) bool {
+	dir := "/proc/" + strconv.Itoa(pid)
+	var st syscall.Stat_t
+	if syscall.Stat(dir, &st) != nil || st.Uid < 10000 {
+		return true
+	}
+	f, err := os.Open(dir + "/cmdline")
+	if err != nil {
+		return true
+	}
+	defer f.Close()
+	buf := make([]byte, 256)
+	n, _ := f.Read(buf)
+	return protectedName(c, cmdName(buf[:n]))
+}
+
 func (w *watcher) judgeRunaway(free []freeProc) {
 	if w.c.runawayPct <= 0 {
 		return
@@ -336,7 +362,7 @@ func (w *watcher) judgeRunaway(free []freeProc) {
 		}
 		for i := range free {
 			f := &free[i]
-			if f.p.Comm != comm || f.pct < othersMinPct {
+			if f.p.Comm != comm || f.pct < othersMinPct || sparedFn(w.c, f.p.PID) {
 				continue
 			}
 			if killFn(w.c.root, f.p.PID, f.p.Start, 9) {
@@ -444,6 +470,33 @@ func (w *watcher) release(name string, ps *plugState, u *usage) {
 	}
 	ps.touched, ps.state, ps.strikes = map[key]bool{}, "ok", 0
 	w.act("release", name, nil, "back under budget")
+}
+
+func (w *watcher) releaseAll() {
+	for name, ps := range w.plugins {
+		if ps.state == "ok" && len(ps.touched) == 0 {
+			continue
+		}
+		if w.c.cgOn {
+			w.c.cg.freeze(name, false)
+			w.c.cg.setShares(name, 1024)
+		}
+		for k := range ps.touched {
+			if sameProc(w.c.root, k) {
+				reniceFn(k.pid, 0)
+			}
+		}
+		ps.touched, ps.state = map[key]bool{}, "ok"
+	}
+}
+
+func sameProc(root string, k key) bool {
+	b, err := readCap(root+"/proc/"+strconv.Itoa(k.pid)+"/stat", maxStat)
+	if err != nil {
+		return false
+	}
+	p, ok := parseStat(b)
+	return ok && p.Start == k.start
 }
 
 func (w *watcher) escalate(name string, ps *plugState, u *usage, pct float64) {
@@ -569,9 +622,23 @@ func cmdWatch(args []string) int {
 	w := newWatcher(cfg{interval: time.Duration(*every) * time.Second, budgets: b, defBudget: *def, helperMax: time.Duration(*hmax) * time.Second,
 		throttleAt: roundsFor(20, *every, 2), escalateAt: roundsFor(*killAfter, *every, 3), calmAt: roundsFor(20, *every, 2), action: *act, freezeRounds: 2, runawayPct: *runPct, runawayAt: roundsFor(*runSecs, *every, 2), protect: parseProtect(*protect), cg: defaultCg(), cgOn: !*noCg})
 	reniceFn(0, 10) // the guard itself must be cheap
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGTERM, syscall.SIGINT)
+	if !signal.Ignored(syscall.SIGHUP) {
+		signal.Notify(sig, syscall.SIGHUP)
+	}
+	defer signal.Stop(sig)
+	if w.c.cgOn {
+		w.c.cg.recover()
+	}
 	for i := 0; *rounds == 0 || i < *rounds; i++ {
 		if i > 0 {
-			time.Sleep(w.c.interval)
+			select {
+			case <-sig:
+				w.releaseAll()
+				return 0
+			case <-time.After(w.c.interval):
+			}
 		}
 		r := w.round(time.Now())
 		if err := writeReport(*rep, r); err != nil {

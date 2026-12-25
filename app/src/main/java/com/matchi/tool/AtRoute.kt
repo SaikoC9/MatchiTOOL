@@ -1,7 +1,7 @@
 package com.matchi.tool
 
 object AtRoute {
-    enum class Route { USER_BINDER, ROOT_SENDAT, NONE }
+    enum class Route { USER_BINDER, ROOT_SKAT, NONE }
 
     private const val NEW_SERVICE = "vendor.sprd.hardware.tool.IToolControl/default"
     private const val OLD_SERVICE = "vendor.sprd.hardware.log.ILogControl/default"
@@ -52,7 +52,7 @@ object AtRoute {
 
     fun pick(binderRefused: Boolean?, rootUsable: Boolean): Route = when {
         binderRefused != true -> Route.USER_BINDER
-        rootUsable -> Route.ROOT_SENDAT
+        rootUsable -> Route.ROOT_SKAT
         else -> Route.NONE
     }
 }

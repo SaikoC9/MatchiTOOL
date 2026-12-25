@@ -122,6 +122,7 @@ internal class SweepResult(
     val overCap: Boolean,
     val complete: Boolean,
     val notes: List<String>,
+    val spared: Set<Int> = emptySet(),   // left running, with their children
 )
 
 private const val SWEEP_MAX_DEPTH = 64
@@ -275,7 +276,7 @@ internal fun classifySweep(
     val notes = ArrayList<String>()
     if (!probe.complete) notes.add("the process list was cut short, so the sweep may have missed some processes")
     if (over) notes.add("${found.size} processes found; more than $SWEEP_MAX_CANDIDATES, so they are not stopped automatically")
-    return SweepResult(found.take(SWEEP_MAX_CANDIDATES), notStopped, found.size, over, probe.complete, notes)
+    return SweepResult(found.take(SWEEP_MAX_CANDIDATES), notStopped, found.size, over, probe.complete, notes, guardedPids)
 }
 
 private val SWEEP_PIDFILE_SAFE = Regex("^/[A-Za-z0-9._/-]{1,199}$")
@@ -340,7 +341,7 @@ internal const val SWEEP_KILL_TIMEOUT_MS = 20_000L
 
 private val SWEEP_KILL_STATUSES = setOf("ended", "killed", "gone", "changed", "protected")
 
-internal fun sweepKillScript(candidates: List<SweepCandidate>): String? {
+internal fun sweepKillScript(candidates: List<SweepCandidate>, spared: Set<Int> = emptySet()): String? {
     val ok = candidates.filter { it.pid > SWEEP_INIT_PID && it.start.isNotEmpty() && it.start.all { c -> c in '0'..'9' } }
     if (ok.isEmpty() || ok.size != candidates.size) return null
     val pairs = ok.joinToString(" ") { "'${it.pid}:${it.start}'" }
@@ -365,6 +366,7 @@ tree() {
       case "^s" in *') '*) ;; *) continue ;; esac
       pid=^{s%% *}
       case "^all" in *" ^pid "*) continue ;; esac
+      case " @SPARE@ " in *" ^pid "*) continue ;; esac
       r=^{s##*) }; set -- ^r
       case "^all" in *" ^2 "*) all="^all^pid "; c=1 ;; esac
     done <<MTKILL_EOF
@@ -408,7 +410,7 @@ for p in ^set3; do kill -STOP ^p 2>/dev/null; done
 for p in ^set3; do kill -KILL ^p 2>/dev/null; done
 echo "MTKILL-END"
 """.trimIndent()
-    return template.replace('^', '$').replace("@PAIRS@", pairs).replace("@WAIT@", (SWEEP_TERM_WAIT_MS / 1000).toString())
+    return template.replace('^', '$').replace("@PAIRS@", pairs).replace("@SPARE@", spared.joinToString(" ")).replace("@WAIT@", (SWEEP_TERM_WAIT_MS / 1000).toString())
 }
 
 internal fun parseSweepKill(output: String): Map<Int, String> {
@@ -476,7 +478,7 @@ internal fun runSweepStop(
     }
     var killRan = false
     if (cands.isNotEmpty()) {
-        val script = sweepKillScript(cands)
+        val script = sweepKillScript(cands, view.result.spared)
         val t = timeLeft()
         if (script == null) {
             notes.add("sweep did not run: a process entry could not be used safely")

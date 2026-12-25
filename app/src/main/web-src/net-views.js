@@ -158,9 +158,14 @@ function netViews(c) {
       blocked.push(h('ul', { class: 'net-ul' }, acl.black.map((b) => h('li', {}, (b.name || '(no name)') + ' · ' + b.mac + ' ',
         refusal ? null : act('Unblock', () => A.devUnblock(b, acl))))));
     }
+    const offline = !st.user && st.lim ? st.lim.rows.filter((x) => !x.online && (x.down !== null || x.up !== null)) : [];
+    if (offline.length) {
+      blocked.push(h('h4', {}, 'Limits on offline devices'));
+      blocked.push(h('ul', { class: 'net-ul' }, offline.map((x) => h('li', {}, x.mac + ' · ' + N.limitShort(x.down, x.up) + ' ', act('Remove', () => A.limRemove(x))))));
+    }
     if (refusal) extra.push(note(refusal, 'net-mut'));
     if (!st.me) extra.push(note('Your device wasn\'t identified. Don\'t block your own device.', 'net-mut'));
-    if (noLimit) extra.push(note('Limit speed needs a device address 192.168.0.2 to 192.168.0.254 and a normal MAC address. ' + noLimit + (noLimit === 1 ? ' device has' : ' devices have') + ' none, so it has no Limit button.', 'net-mut'));
+    if (noLimit) extra.push(note('Limit speed needs a private device address ending in .2 to .254 and a normal MAC address. ' + noLimit + (noLimit === 1 ? ' device has' : ' devices have') + ' none, so it has no Limit button.', 'net-mut'));
     if (!st.user && st.limErr) extra.push(note('Speed limits not read: ' + N.maskSecrets(st.limErr) + '. Press Refresh to try again.', 'net-mut'));
     else if (!st.user && st.lim && st.lim.note) extra.push(note('Speed limits: ' + st.lim.note + '.', st.lim.rootBusy ? 'net-warn' : 'net-mut'));
     return h('div', {}, head, msg, limMsg, table, st.limForm ? A.limitFormView(st.limForm) : null, blocked, extra);

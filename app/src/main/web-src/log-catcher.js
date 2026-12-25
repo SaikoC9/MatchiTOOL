@@ -75,7 +75,7 @@
   if(refreshBusy || document.hidden || !panelOpen()) return;
   refreshBusy=true;
   try{
-   const status=await api('/api/logs/status'); $('lcstate').textContent=status.running?'● Logging active':'Logging stopped'; $('lcstate').style.color=status.running?'#35d6a0':'var(--muted)'; $('lcsession').textContent=status.session||'No active session'; $('lcstart').disabled=!!status.running; $('lcstop').disabled=!status.running;
+   const status=await api('/api/logs/status'); $('lcstate').textContent=status.running?'● Logging active':'Logging stopped'; $('lcstate').style.color=status.running?'#35d6a0':'var(--mut)'; $('lcsession').textContent=status.session||'No active session'; $('lcstart').disabled=!!status.running; $('lcstop').disabled=!status.running;
    dropped=status.droppedWrites||0;
    const behind=typeof status.lastId==='number'&&status.lastId!==lastId;
    if(!historyMode && !paused && (force===true || !streamOk || behind)){
@@ -125,11 +125,11 @@
 const RD_SMS_AT=/\+(CMGR|CMGL|CMT|CDS|CMGS|CMGW)\s*[:=]|\bAT\+(CMGS|CMGW|CMGR|CMGL)\b\s*=?/i;
 const RD_SMS_BODY=/\b(sms_?body|sms_?text|message_?body|body)\s*[=:]\s*\S/i;
 const RD_BEARER=/\b(Bearer|Basic)\s+[A-Za-z0-9._~+\/=-]{8,}/gi;
-const RD_SECRET=/\b(\w*_passwd|\w*_password|\w*_passphrase|password(?:show)?|passwd|pwd|passphrase|secret|token|api[_-]?key|authorization|cookie|x-token|session[_-]?id|access[_-]?key)("?\s*[:=]\s*)(?:(?:Bearer|Basic)\s+)?("[^"]*"|'[^']*'|[^\s,;&"']+)/gi;
+const RD_SECRET=/\b(\w*_passwd|\w*password(?:show)?|\w*_passphrase|\w*psk\d?|passwd|pwd|passphrase|secret|token|api[_-]?key|authorization|cookie|x-token|session[_-]?id|access[_-]?key)("?\s*[:=]\s*)(?:(?:Bearer|Basic)\s+)?("[^"]*"|'[^']*'|[^\s,;&"']+)/gi;
 const RD_ID_KV=/\b(imei(?:sv)?|imsi|iccid|meid|msisdn|serial(?:no)?)(\s*[:=]\s*)([0-9A-Za-z]{6,})/gi;
 const RD_IMEI=/(^|[^0-9A-Za-z])(\d{15})(?![0-9A-Za-z])/g;
 const RD_ICCID=/(^|[^0-9A-Za-z])(89\d{17,18})(?![0-9A-Za-z])/g;
-const RD_PHONE=/(^|[^\w.+])\+\d{8,15}(?!\d)/g;
+const RD_PHONE=/(^|[^\w.+])(?:\+\d{8,15}|639\d{9}|09\d{9})(?!\d)/g;
 const RD_HEX=/(^|[^0-9A-Fa-f])([0-9A-Fa-f]{40,})(?![0-9A-Fa-f])/g;
 const RD_PDU_CTX=/pdu|sms|cmg|cmt|cds/i;
 function rdLuhn(d){if(!d||/[^0-9]/.test(d))return false;let sum=0,alt=false;for(let i=d.length-1;i>=0;i--){let n=d.charCodeAt(i)-48;if(alt){n*=2;if(n>9)n-=9}sum+=n;alt=!alt}return sum%10===0}
@@ -174,7 +174,7 @@ function maybeRedact(text){const box=$('lcredact');if(!box||!box.checked)return{
  ['lclevel','lcsource','lcfunction','lcsearch','lcregex','lcfrom','lcuntil','lcgroup','lcbm'].forEach(id=>$(id).addEventListener('input',()=>{clearTimeout(filterTimer);filterTimer=setTimeout(()=>render(true),150)}));
  ['lcalerterr','lcalert'].forEach(id=>$(id).addEventListener('input',()=>{clearAlerts();syncStream()}));
  $('lcpause').onclick=()=>{paused=!paused;$('lcpause').textContent=paused?'Resume':'Pause';syncStream();if(paused)render(true);else refresh(true)};
- $('lccopy').onclick=async()=>{if(historyMode.startsWith('boot:')&&vFile){const pos=$('lcvpos'),keep=pos.textContent;try{const t=await bootWholeFile(vFile,(a,b)=>{pos.textContent='Reading '+cnum(a)+' of '+cnum(b)+' lines\u2026'});pos.textContent=keep;await copyText(t,vFile+' ('+cnum(t.split('\n').length)+' lines)')}catch(e){pos.textContent=keep;createToast('Copy failed: '+e.message,'red')}return}const rv=maybeRedact($('lcout').innerText);const text=rv.text;try{await navigator.clipboard.writeText(text);createToast('Copied the visible log'+(rv.total?' (private data hidden in '+rv.total+' line(s))':''))}catch(e){const r=document.createRange();r.selectNodeContents($('lcout'));const sel=getSelection();sel.removeAllRanges();sel.addRange(r);askNotice('Auto-copy needs HTTPS. Log selected: use your browser\'s Copy.')}};
+ $('lccopy').onclick=async()=>{if(historyMode.startsWith('boot:')&&vFile){const pos=$('lcvpos'),keep=pos.textContent;try{const t=await bootWholeFile(vFile,(a,b)=>{pos.textContent='Reading '+cnum(a)+' of '+cnum(b)+' lines\u2026'});pos.textContent=keep;await copyText(t,vFile+' ('+cnum(t.split('\n').length)+' lines)')}catch(e){pos.textContent=keep;createToast('Copy failed: '+e.message,'red')}return}await copyText($('lcout').innerText,'the visible log')};
  $('lcdelete').onclick=async()=>{if(!historyMode||!(await askConfirm('Delete '+historyMode+' (.log and .txt) permanently?','Delete',true)))return;try{await api('/api/logs/delete',{method:'POST',body:JSON.stringify({name:historyMode})});historyMode='';lastKey='';$('lchistory').value='';$('lcdelete').disabled=true;await loadHistory();rows=[];lastId=0;await refresh()}catch(e){askNotice('Could not delete: '+e.message)}};
 
  $('lcsearchall').onclick=async()=>{
@@ -242,7 +242,7 @@ function maybeRedact(text){const box=$('lcredact');if(!box||!box.checked)return{
  $('lcvgo').onclick=viewGuard(()=>{const v=$('lcvjump').value.trim();if(v)return viewBoot(vFile,1,v)});
  $('lchistory').onchange=async()=>{searchMode=false;$('lcsearchclose').style.display='none';historyMode=$('lchistory').value;lastKey='';const isBoot=historyMode.startsWith('boot:');$('lcbootnav').style.display=isBoot?'flex':'none';$('lcbootnav').classList.toggle('on',isBoot);$('lcdelete').disabled=!historyMode||isBoot;syncStream();if(isBoot){await viewBootLatest(historyMode.slice(5));return}$('lccounters').textContent='';if(!historyMode){rows=[];lastId=0;await refresh();loadCounters();return}try{const d=await api('/api/logs/session/'+encodeURIComponent(historyMode));rows=(d.lines||[]).map((line,i)=>{const m=line.match(/^(.*?) \[(.*?)\] \[(.*?)\] (.*)$/);return m?{id:i,timestamp:m[1],level:m[2],function:m[3],message:m[4]}:{id:i,timestamp:'',level:'INFO',function:'Session',message:line}});render(true)}catch(e){$('lcout').textContent='Unable to read session: '+e.message}};
 
- async function loadDevice(){try{const d=await api('/api/logs/device');$('lcdevlogcat').checked=!!d.logcat;$('lcdevdmesg').checked=!!d.dmesg;$('lcdevlevel').value=d.level||'W';$('lcdevkeepall').checked=!!d.keepAll;$('lcdevstate').textContent=d.active?'Running: capturing the whole device while this session logs.':(d.logcat||d.dmesg)?'Enabled: starts with the next logging session.':'Off. Logs all processes. Root required. Without root, Diagnostics and the report export include logcat over ADB.'}catch(e){}}
+ async function loadDevice(){try{const d=await api('/api/logs/device');$('lcdevlogcat').checked=!!d.logcat;$('lcdevdmesg').checked=!!d.dmesg;$('lcdevlevel').value=d.level||'W';$('lcdevkeepall').checked=!!d.keepAll;$('lcdevstate').textContent=d.active?'Running: capturing the whole device while this session logs.':(d.logcat||d.dmesg)?d.logging?'Enabled, but not capturing. See the DeviceLogs lines in the log.':'Enabled: starts with the next logging session.':'Off. Logs all processes. Needs su or Advanced root. Without root, Diagnostics and the report export include logcat over ADB.'}catch(e){}}
  $('lcdevapply').onclick=async()=>{try{await api('/api/logs/device',{method:'POST',body:JSON.stringify({logcat:$('lcdevlogcat').checked,dmesg:$('lcdevdmesg').checked,level:$('lcdevlevel').value,keepAll:$('lcdevkeepall').checked})});createToast('Device capture settings saved');await loadDevice()}catch(e){askNotice('Could not save device capture: '+e.message)}};
 
 

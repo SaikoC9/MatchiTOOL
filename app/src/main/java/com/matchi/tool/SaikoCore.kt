@@ -16,6 +16,7 @@ object SaikoCore {
         fun lock(): Boolean
         fun connect()
         fun waitActive(ms: Long): Boolean
+        fun restoreFota(): Boolean
         fun stopListener(): Outcome
         fun log(level: String, message: String)
         fun lockSoon() {}
@@ -148,15 +149,16 @@ object SaikoCore {
             return Outcome(false, "The bootstrap is still enabled because the Samba config was not restored. ${restored.message}")
         }
         o.setWanted(false)
-        if (!o.active()) return Outcome(true, "Root bootstrap disabled.")
+        val done = "Root bootstrap disabled." + if (o.restoreFota()) "" else " FOTA is still disabled."
+        if (!o.active()) return Outcome(true, done)
         val stopped = o.stopListener()
         if (!stopped.ok) {
             return Outcome(false, "Samba config restored, but the root listener did not stop: ${stopped.message}. Run disable again.")
         }
-        return Outcome(true, "Root bootstrap disabled.")
+        return Outcome(true, done)
     }
 
-    // Kill only if boot id matches and the process is socat.
+    // Kill only if boot id matches and the process is a listener.
     fun cleanupScript(pidFile: String, bootFile: String, sockFile: String): String = """
         pf=${SmbConf.q(pidFile)}; bf=${SmbConf.q(bootFile)}; sk=${SmbConf.q(sockFile)}
         pid=§(cat "§pf" 2>/dev/null); case "§pid" in ''|*[!0-9]*) pid= ;; esac
@@ -165,7 +167,7 @@ object SaikoCore {
         cur=; [ -n "§up" ] && [ -n "§now" ] && cur=§((now - up))
         same=0
         if [ -n "§cur" ] && [ -n "§old" ]; then d=§((cur - old)); [ "§d" -lt 0 ] && d=§((0 - d)); [ "§d" -le 10 ] && same=1; fi
-        if [ -n "§pid" ] && [ "§same" = 1 ] && kill -0 "§pid" 2>/dev/null && [ "§(cat "/proc/§pid/comm" 2>/dev/null)" = socat ]; then
+        if [ -n "§pid" ] && [ "§same" = 1 ] && kill -0 "§pid" 2>/dev/null && { c=§(cat "/proc/§pid/comm" 2>/dev/null); [ "§c" = saikorootd ] || [ "§c" = socat ]; }; then
             kill "§pid" 2>/dev/null
             i=0; while [ "§i" -lt 3 ] && kill -0 "§pid" 2>/dev/null; do sleep 1; i=§((i + 1)); done
             if kill -0 "§pid" 2>/dev/null; then kill -9 "§pid" 2>/dev/null; sleep 1; fi

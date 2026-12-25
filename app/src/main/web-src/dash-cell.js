@@ -140,7 +140,7 @@ function mountDashCell() {
     const ok = await askConfirm('Lock to this cell?\n\n' + ratLabel(rat) + ' \u00b7 EARFCN ' + earfcn + ' \u00b7 PCI ' + pci +
       (tele ? '\n\nCell from Android, not the router. It may differ. If unsure, cancel or pick a neighbor cell.' : '') +
       '\n\nWARNING: a wrong cell can leave the phone with no signal or an unstable one. "Unlock all cells" stays on this card. ' +
-      (R.cellAutoOn() ? 'Lock auto-removes if not registered after 60 s.' : 'Automatic unlock is OFF: you must unlock by hand.'), 'Lock cell', true);
+      (R.cellAutoOn() ? 'Lock auto-removes if not registered after 60 s. Keep this page open.' : 'Automatic unlock is OFF: you must unlock by hand.'), 'Lock cell', true);
     if (!ok) return;
     st.working = true; sync(); logEl.textContent = '';
     let sent = false;
@@ -159,6 +159,7 @@ function mountDashCell() {
     } catch (e) { addLog('Cell lock failed: ' + e.message); setStatus('Cell lock failed: ' + e.message); toast(e.message, 'red'); }
     finally { st.working = false; sync(); }
     if (sent && R.cellAutoOn()) { setMark(); addLog('Auto-unlock check in 60 s (switch it off with the tick box if you do not want it).'); watch(60000); }
+    else if (!sent) resume();   // a failed lock cancels the earlier check
   }
   async function unlock(auto) {
     if (st.unlocking) return;
@@ -206,17 +207,19 @@ function mountDashCell() {
   document.addEventListener('matchi:bands-dirty', (e) => { st.bandsDirty = !!(e.detail && e.detail.dirty); sync(); });
   R.onBusy(() => sync());
 
-  (async () => {
+  async function resume() {
     const t = +MatchiStore.get(MARK) || 0;
     if (!t) return;
     const age = Date.now() - t;
     if (age > 600000 || age < 0 || !R.cellAutoOn()) { clearMark(); return; }
-    try {
-      const c = await R.readCells();
-      if (!c.locked.length) { clearMark(); return; }
-      take(c); addLog('Page reloaded. Auto-unlock check resumed.'); setStatus('Cell lock active, auto-unlock check resumed.');
-      watch(Math.max(0, 60000 - age));
-    } catch (_) { clearMark(); }
-  })();
+    let c = null;
+    try { c = await R.readCells(); } catch (_) { /* retried below */ }
+    if (+MatchiStore.get(MARK) !== t || st.working) return;   // replaced by a newer lock or unlock
+    if (!c) { setTimeout(resume, 5000); return; }
+    if (!c.locked.length) { clearMark(); return; }
+    take(c); addLog('Auto-unlock check resumed.'); setStatus('Cell lock active, auto-unlock check resumed.');
+    watch(Math.max(0, 60000 - age));
+  }
+  resume();
   sync();
 }

@@ -7,7 +7,7 @@ LOG=$D/hook.log
 T=$D/hooktmp
 L=$D/hook.lock
 log() { echo "$(date +%s) $*" >> "$LOG" 2>/dev/null; }
-res() { rm -f "$J/$1.res"; ( set -C; printf '%s\n' "$2" > "$J/$1.res" ) 2>/dev/null || return 0; chown "$u:$g" "$J/$1.res" 2>/dev/null; chmod 600 "$J/$1.res" 2>/dev/null; }
+res() { rm -f "$J/$1.res"; ( umask 077; set -C; printf '%s\n' "$2" > "$J/$1.res" ) 2>/dev/null || return 0; chown -h "$u:$g" "$J/$1.res" 2>/dev/null; }
 mt() { [ -d "$1" ] || return 0; grep -q " $2 " "$MNT" && return 0; e=$(mkdir -p "$2" && mount -o bind "$1" "$2" 2>&1) || { echo "mount $2: $e"; return 1; }; }
 um() { grep -q " $1 " "$MNT" || return 0; umount "$1" 2>/dev/null || umount -l "$1" || { echo "umount $1"; return 1; }; }
 mounts_on() {

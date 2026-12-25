@@ -6,3 +6,8 @@ build/
 local.properties
 __pycache__/
 *.pyc
+tools/mcurl/mbedtls-*
+tools/mcurl/mcurl
+tools/mcurl/mcurl-*
+tools/mcurl/build*/
+tools/mcurl/*.tar.*

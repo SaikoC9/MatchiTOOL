@@ -25,7 +25,9 @@ object SpeedLimit {
     data class Plan(val apply: List<Todo>, val remove: List<Int>)
 
     private val MAC = Regex("^[0-9a-f]{2}(:[0-9a-f]{2}){5}$")
-    private val IP = Regex("^192\\.168\\.0\\.(0|[1-9][0-9]{0,2})$")
+    // Any private address: the router's LAN can be moved. tc rules are numbered by the last part.
+    private const val BYTE = "(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])"
+    private val IP = Regex("^(?:10\\.$BYTE|172\\.(?:1[6-9]|2[0-9]|3[01])|192\\.168)\\.$BYTE\\.(0|[1-9][0-9]{0,2})$")
 
     fun normalizeMac(raw: String?): String? {
         val m = raw?.trim()?.lowercase()?.replace('-', ':') ?: return null
@@ -291,6 +293,13 @@ object SpeedLimit {
         val stale = LinkedHashSet<Int>()
         val wanted = HashSet<Int>()
         val todo = ArrayList<Todo>()
+        // One entry per rule number: a connected device wins, then the newest.
+        val holder = HashMap<Int, String>()
+        for (online in listOf(false, true)) for (e in stored) {
+            if (e.limit.none || (live.neigh[e.mac] != null) != online) continue
+            val o = octetOf(live.neigh[e.mac] ?: e.ip) ?: continue
+            holder[o] = e.mac
+        }
         for (e in stored) {
             if (e.limit.none) continue
             val now = live.neigh[e.mac]
@@ -299,6 +308,7 @@ object SpeedLimit {
             val target = now ?: last ?: continue
             val o = octetOf(target) ?: continue
             if (now == null && owner[target] != null) { stale.add(o); continue }
+            if (holder[o] != e.mac) continue
             wanted.add(o)
             if (target != last || !matches(e.limit, live, o, v6 = true)) todo.add(Todo(e.mac, target, e.limit))
         }
@@ -325,6 +335,13 @@ object SpeedLimit {
             out[mac] = Entry(mac, limit, f[2].takeIf { octetOf(it) != null })
         }
         return out.values.toList()
+    }
+
+    // The rules numbered by ip now belong to mac. Another entry saved with that number at a different
+    // address forgets it, so its limit is applied again when that device returns.
+    fun claim(list: List<Entry>, mac: String, ip: String): List<Entry> {
+        val o = octetOf(ip) ?: return list
+        return list.map { if (it.mac != mac && it.ip != ip && octetOf(it.ip) == o) it.copy(ip = null) else it }
     }
 
     fun upsert(list: List<Entry>, e: Entry): List<Entry> = list.filter { it.mac != e.mac } + e

@@ -3,6 +3,7 @@ package com.matchi.tool
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
@@ -304,6 +305,8 @@ object ApkUpdater {
             ?: throw UpdateException("Android could not read this file as an app package. It may be damaged or unsigned.")
         if (archive.packageName != ctx.packageName)
             throw UpdateException("This APK is for a different app (${archive.packageName}). Only MatchiTOOL updates are accepted.")
+        if ((archive.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_DEBUGGABLE != 0)
+            throw UpdateException("This is a debug APK. Use the release APK.")
         val installed = pm.getPackageInfo(ctx.packageName, flags)
         val oldCode = code(installed)
         val newCode = code(archive)

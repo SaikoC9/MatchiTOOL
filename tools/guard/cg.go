@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"strconv"
+	"strings"
 )
 
 type cgHost struct{ cpu, mem, frz string }
@@ -47,4 +48,29 @@ func (h cgHost) freeze(name string, on bool) error {
 		v = "FROZEN"
 	}
 	return writeFile(h.dir(h.frz, name)+"/freezer.state", v)
+}
+
+func (h cgHost) groups(root string) []string {
+	var names []string
+	entries, _ := os.ReadDir(root)
+	for _, e := range entries {
+		if name, ok := strings.CutPrefix(e.Name(), "matchi-"); ok && e.IsDir() {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+// recover undoes what a watcher that was killed outright left behind.
+func (h cgHost) recover() {
+	for _, name := range h.groups(h.frz) {
+		h.freeze(name, false)
+		h.setShares(name, 1024)
+	}
+	for _, name := range h.groups(h.cpu) {
+		b, err := readCap(h.dir(h.cpu, name)+"/cpu.shares", 16)
+		if err == nil && strings.TrimSpace(string(b)) == "2" {
+			h.setShares(name, 1024)
+		}
+	}
 }

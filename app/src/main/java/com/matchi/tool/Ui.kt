@@ -1,16 +1,9 @@
 package com.matchi.tool
 
-import android.animation.ValueAnimator
 import android.content.Context
 import android.content.res.ColorStateList
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.RadialGradient
-import android.graphics.RectF
-import android.graphics.Shader
 import android.graphics.Typeface
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
@@ -46,36 +39,6 @@ object Ui {
             cornerRadius = dpf(c, radiusDp)
             if (stroke != 0) setStroke(dp(c, strokeDp), stroke)
         }
-
-    fun confirm(a: android.app.Activity, title: String, message: String, okText: String, danger: Boolean, onOk: () -> Unit) {
-        val d = android.app.Dialog(a)
-        d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
-        val box = LinearLayout(a).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(a, 20), dp(a, 20), dp(a, 20), dp(a, 18))
-            background = rounded(a, card, cardStroke, 18f)
-        }
-        box.addView(label(a, title, 18f, text, true))
-        box.addView(label(a, message, 14f, muted).apply { setLineSpacing(0f, 1.15f) }, lp(-1, -2, 10, a))
-        fun btn(t: String, tc: Int, fill: Int, stroke: Int, click: () -> Unit): TextView =
-            label(a, t, 14.5f, tc, true).apply {
-                gravity = Gravity.CENTER
-                setPadding(dp(a, 20), dp(a, 12), dp(a, 20), dp(a, 12))
-                background = withRipple(a, rounded(a, fill, stroke, 12f), 12f)
-                isClickable = true
-                setOnClickListener { d.dismiss(); click() }
-            }
-        val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
-        row.addView(btn("Cancel", text, Color.parseColor("#0F1B30"), Color.parseColor("#22406E")) { })
-        val okFill = if (danger) Color.parseColor("#B8324A") else blue
-        val okStroke = if (danger) Color.parseColor("#E05A70") else blueLight
-        row.addView(btn(okText, Color.WHITE, okFill, okStroke, onOk), LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(a, 10) })
-        box.addView(row, lp(-1, -2, 18, a))
-        d.setContentView(box)
-        d.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-        d.window?.setLayout((a.resources.displayMetrics.widthPixels * 0.9f).toInt(), android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
-        d.show()
-    }
 
     fun withRipple(c: Context, content: Drawable, radiusDp: Float): Drawable =
         RippleDrawable(ColorStateList.valueOf(0x28FFFFFF), content, rounded(c, Color.WHITE, 0, radiusDp))
@@ -115,50 +78,6 @@ object Ui {
 
 class GlowLayout(c: Context) : FrameLayout(c) {
     init { setBackgroundColor(Ui.bg) }
-}
-
-class PillSwitch(c: Context) : View(c) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private var progress = 0f
-    private var anim: ValueAnimator? = null
-    var onToggle: ((Boolean) -> Unit)? = null
-    var checked: Boolean = false
-        set(v) {
-            if (field == v && progress == (if (v) 1f else 0f)) { field = v; return }
-            field = v
-            anim?.cancel()
-            anim = ValueAnimator.ofFloat(progress, if (v) 1f else 0f).apply {
-                duration = 160
-                addUpdateListener { progress = it.animatedValue as Float; invalidate() }
-                start()
-            }
-        }
-
-    init {
-        isClickable = true
-        isFocusable = true
-        setOnClickListener { onToggle?.invoke(!checked) }
-    }
-
-    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(Ui.dp(context, 52), Ui.dp(context, 30))
-
-    private fun mix(a: Int, b: Int, t: Float): Int = Color.argb(
-        (Color.alpha(a) + (Color.alpha(b) - Color.alpha(a)) * t).toInt(),
-        (Color.red(a) + (Color.red(b) - Color.red(a)) * t).toInt(),
-        (Color.green(a) + (Color.green(b) - Color.green(a)) * t).toInt(),
-        (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * t).toInt()
-    )
-
-    override fun onDraw(canvas: Canvas) {
-        val w = width.toFloat(); val h = height.toFloat()
-        paint.color = mix(Color.parseColor("#1E2B44"), Ui.blue, progress)
-        canvas.drawRoundRect(RectF(0f, 0f, w, h), h / 2, h / 2, paint)
-        val pad = Ui.dpf(context, 3f)
-        val r = h / 2 - pad
-        val cx = pad + r + (w - 2 * (pad + r)) * progress
-        paint.color = mix(Color.parseColor("#C9D3E6"), Color.WHITE, progress)
-        canvas.drawCircle(cx, h / 2, r, paint)
-    }
 }
 
 class StatusPill(c: Context) : LinearLayout(c) {

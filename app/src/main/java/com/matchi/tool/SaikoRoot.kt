@@ -16,9 +16,9 @@ object SaikoRoot {
     private const val CONF = SmbConf.CONF
     private const val BOOT_SCRIPT_ASSET = "bin/matchi_root_bootstrap.sh"
     private const val BOOT_SCRIPT_NAME = "matchi_root_bootstrap.sh"
-    private const val SOCAT_ASSET = "bin/socat"
-    private const val SOCAT_NAME = "socat"
-    private const val SOCAT_SHA256 = "d2fdd8fbd67e5e177c523aff5cca04ea436fc62b1e08330fa0871749268bd29d"
+    private const val SAIKOROOTD_ASSET = "bin/saikorootd"
+    private const val SAIKOROOTD_NAME = "saikorootd"
+    private const val SAIKOROOTD_SHA256 = "0448515ad18c0651ad75864ba987d2539d5ace52246e86c30a005a1fd6ca690e"
     private const val SOCKET_NAME = "matchi_root_boot.sock"
     private const val PID_NAME = "matchi_root_boot.pid"
     private const val BOOT_ID_NAME = "matchi_root_boot.bootid"
@@ -160,7 +160,7 @@ object SaikoRoot {
                 keep(line)
                 keep("\n")
             }
-            Talk(ShellResult(rc == 0, output()), sent, clean)
+            Talk(ShellResult(rc == 0, output(), true), sent, clean)
         } catch (e: Exception) {
             Quiet.note("SaikoRoot.talk", e)
             val timedOut = sent && (e is java.net.SocketTimeoutException || System.nanoTime() >= deadline - 50_000_000L)
@@ -170,7 +170,7 @@ object SaikoRoot {
             } else {
                 "Root socket error: ${e.message ?: e.javaClass.simpleName}"
             }
-            Talk(ShellResult(false, text), sent, false)
+            Talk(ShellResult(false, text, sent), sent, false)
         }
     }
 
@@ -273,20 +273,25 @@ object SaikoRoot {
         )
     }
 
-    private fun stage(ctx: Context): BootstrapResult {
-        val socat = File(ctx.filesDir, SOCAT_NAME)
-        if (BinaryGuard.hashFile(socat) != SOCAT_SHA256) {
-            try {
-                val tmp = File(ctx.filesDir, "$SOCAT_NAME.new")
-                ctx.assets.open(SOCAT_ASSET).use { i -> FileOutputStream(tmp).use { o -> i.copyTo(o); o.flush(); o.fd.sync() } }
-                val gotHash = BinaryGuard.hashFile(tmp)
-                if (gotHash != SOCAT_SHA256) { tmp.delete(); return BootstrapResult(false, "Bundled socat did not match its pinned hash") }
-                tmp.setExecutable(true, false)
-                if (!tmp.renameTo(socat)) return BootstrapResult(false, "Could not install socat into place")
-            } catch (e: Exception) {
-                return BootstrapResult(false, "Could not install socat: ${e.message}")
-            }
+    // Null when the binary is in place.
+    private fun installListener(ctx: Context, asset: String, name: String, sha256: String): BootstrapResult? {
+        val dest = File(ctx.filesDir, name)
+        if (BinaryGuard.hashFile(dest) == sha256) return null
+        try {
+            val tmp = File(ctx.filesDir, "$name.new")
+            ctx.assets.open(asset).use { i -> FileOutputStream(tmp).use { o -> i.copyTo(o); o.flush(); o.fd.sync() } }
+            if (BinaryGuard.hashFile(tmp) != sha256) { tmp.delete(); return BootstrapResult(false, "Bundled $name did not match its pinned hash") }
+            tmp.setExecutable(true, false)
+            if (!tmp.renameTo(dest)) return BootstrapResult(false, "Could not install $name into place")
+        } catch (e: Exception) {
+            return BootstrapResult(false, "Could not install $name: ${e.message}")
         }
+        return null
+    }
+
+    private fun stage(ctx: Context): BootstrapResult {
+        installListener(ctx, SAIKOROOTD_ASSET, SAIKOROOTD_NAME, SAIKOROOTD_SHA256)?.let { return it }
+        File(ctx.filesDir, "socat").delete()
 
         val dest = bootScriptDest(ctx)
         try {
@@ -412,7 +417,6 @@ object SaikoRoot {
     }
 
     fun disable(ctx: Context): BootstrapResult = SaikoCore.exclusive {
-        if (isActive(ctx)) FotaGuard.enable(ctx)
         closePool()
         SaikoCore.disable(ops(ctx)).let {
             if (it.ok) clearError() else setError(it.message)
@@ -469,6 +473,7 @@ object SaikoRoot {
             while (waited < ms && !isActive(ctx)) { Thread.sleep(500); waited += 500 }
             return isActive(ctx)
         }
+        override fun restoreFota(): Boolean = FotaGuard.enable(ctx).ok.also { closePool() }
         override fun stopListener(): SaikoCore.Outcome = stopListener(ctx)
         override fun onError(message: String): Unit = setError(message)
         override fun onHealthy(): Unit = clearError()

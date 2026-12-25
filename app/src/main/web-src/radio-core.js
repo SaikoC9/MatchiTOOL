@@ -84,9 +84,9 @@ window.MatchiRadio = (() => {
   ];
   const netLabel = (v) => (NET_MODES.find((m) => m[0] === v) || [v, v])[1];
   const clean = (v) => (v === undefined || v === null || String(v).trim() === '' ? null : String(v).trim());
-  let rootAsked = null;
+  let rootAsked = null, rootAt = 0;
   async function rootGranted() {
-    if (rootAsked === null) rootAsked = api('/api/root/status').then((r) => (r && typeof r.granted === 'boolean' ? r.granted : null), () => null);
+    if (rootAsked === null || Date.now() - rootAt > 30000) rootAt = Date.now(), rootAsked = api('/api/root/status').then((r) => (r && typeof r.granted === 'boolean' ? r.granted : null), () => null);
     const v = await rootAsked;
     if (v === null) rootAsked = null;
     return v;
@@ -225,8 +225,8 @@ window.MatchiRadio = (() => {
   }
 
   const CYCLE_SH = [
-    'SA=/data/data/com.matchi.tool/files/sendat',
-    '[ -x "$SA" ] || { echo NOSENDAT; exit 0; }',
+    'SA=/data/data/com.matchi.tool/files/skat',
+    '[ -x "$SA" ] || { echo NOSKAT; exit 0; }',
     'tx() { "$SA" -n "$1" -c "$2" 2>&1 | tr "\\n\\r" "  "; }',
     'p0=$(tx 0 AT); p1=$(tx 1 AT)',
     'case "$p0$p1" in *OK*) ;; *) echo "NOAT:$p0$p1"; exit 0;; esac',
@@ -289,17 +289,19 @@ window.MatchiRadio = (() => {
     const probe = await matchiAt('AT', 0);
     if (probe === null || !/OK/.test(probe)) return radioResend(ui);
     log('> Radio restart (AT+SFUN=5 radio off, then AT+SFUN=4 radio on, SIM slot 0)');
-    const off = tidy(await matchiAt('AT+SFUN=5', 0));
+    let off = '';
+    try { off = tidy(await matchiAt('AT+SFUN=5', 0)); } catch (e) { off = e.message; }
     log('slot 0 off: ' + (off || '(no output)'));
-    if (!/OK/.test(off)) { log('Radio-off step failed. Nothing was changed.'); toast('Radio restart failed, nothing changed', 'red'); return false; }
+    const confirmed = /OK/.test(off);   // a lost reply can still mean the radio is off
     await pause(100);
     let on = '';
     for (let i = 0; i < 20; i++) {
-      on = tidy(await matchiAt('AT+SFUN=4', 0));
+      try { on = tidy(await matchiAt('AT+SFUN=4', 0)); } catch (e) { on = e.message; }
       if (/OK/.test(on)) break;
       if (i < 19) await pause(2000);
     }
     log('slot 0 on: ' + (on || '(no output)'));
+    if (/OK/.test(on) && !confirmed) { log('Radio-off was not confirmed. AT+SFUN=4 was sent and the radio is on, but it may not have restarted.'); toast('Restart not confirmed, radio is on', 'red'); return false; }
     if (/OK/.test(on)) { log('Radio is back on. Registration can take about 30 s, then check Live Status.'); toast('Radio restarted', 'green'); return true; }
     log('WARNING: the radio may still be OFF. Run AT+SFUN=4 here now, or reboot the device.'); toast('Radio may still be off: run AT+SFUN=4', 'red'); return false;
   }
@@ -312,7 +314,7 @@ window.MatchiRadio = (() => {
     catch (e) { lost = true; log('The page lost the host while the radio was off (' + e.message + '). The restart keeps going on the device; waiting for the host to come back...'); }
     const get = (k) => { const m = text.match(new RegExp('^' + k + ':(.*)$', 'm')); return m ? m[1].trim() : ''; };
     if (!lost) {
-      if (/NOSENDAT/.test(text)) { log('The AT tool (sendat) was not found on the device. Nothing was changed.'); toast('Radio restart failed, nothing changed', 'red'); return false; }
+      if (/NOSKAT/.test(text)) { log('The AT tool (skat) was not found on the device. Nothing was changed.'); toast('Radio restart failed, nothing changed', 'red'); return false; }
       if (/^NOAT:/m.test(text)) { log('Modem didn\'t answer AT. Radio unchanged. Run Full diagnose.'); toast('Modem does not answer AT, nothing changed', 'red'); return false; }
       for (const sl of [0, 1]) { if (/NOSLOT/.test(get('OFF' + sl))) { log('slot ' + sl + ': not present on this device, skipped'); continue; } log('slot ' + sl + ' off: ' + (get('OFF' + sl) || '(no output)')); const o = get('ON' + sl); log('slot ' + sl + ' on: ' + (o ? o.replace(/^[01]:/, '') : '(no output)')); }
       const dataMsg = { ok: 'Mobile data: the internet works (ping answered).', toggled: 'Mobile data: no internet after the restart, so mobile data was switched off and on (svc data). The internet works again.', none: 'Mobile data: no internet (ping failed) after switching mobile data off and on. Check Live Status; run "svc data disable; sleep 3; svc data enable" by hand if there is still no internet.', off: 'Mobile data is switched off in Android, so it was left alone.' }[get('DATA')];

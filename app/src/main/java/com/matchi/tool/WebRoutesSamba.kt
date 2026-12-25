@@ -9,7 +9,7 @@ private val fixing = java.util.concurrent.atomic.AtomicBoolean(false)
 
 private fun WebServer.sambaFix(st: SambaShares.Status, hs: SambaHook.Status, hook: Boolean) {
     val shares = SambaShares.needsFix(Prefs.sambaOn(ctx), st, hook)
-    val hk = SambaHook.needsFix(hook, hs, HookAsset.sha(ctx), HookAsset.loopSha(ctx))
+    val hk = SambaHook.needsFix(hook, hs, HookAsset.sha(ctx), HookAsset.binSha)
     if (!shares && !hk) return
     val now = System.currentTimeMillis()
     if (now - fixAt < FIX_GAP_MS || !fixing.compareAndSet(false, true)) return
@@ -17,7 +17,7 @@ private fun WebServer.sambaFix(st: SambaShares.Status, hs: SambaHook.Status, hoo
     Thread({
         try {
             if (hk) {
-                val r = SambaHook.reapplyWhile({ Prefs.hookOn(ctx) }, HookAsset.body(ctx), HookAsset.loopBody(ctx)) { RootShell.run(ctx, it, 60_000L) }
+                val r = SambaHook.reapplyWhile({ Prefs.hookOn(ctx) }, HookAsset.body(ctx), { HookAsset.bin(ctx) }) { RootShell.run(ctx, it, 60_000L) }
                 LogCatcher.log("INFO", "Samba", "Hook re-apply: ${if (r?.ok == true) "ok" else r?.error}")
             }
             if (shares) {
@@ -72,9 +72,12 @@ internal fun WebServer.routeSamba(s: Req, uri: String): Reply? = when {
         val on = req.getBoolean("on")
         auditShell(s.remoteIpAddress ?: "?", "samba hook " + (if (on) "on" else "off"), "samba-hook")
         val r = synchronized(SambaHook) {
-            SambaHook.set(on, HookAsset.body(ctx), HookAsset.loopBody(ctx)) { RootShell.run(ctx, it, 60_000L) }.also { if (it.ok) Prefs.setHookOn(ctx, on) }
+            try {
+                if (on) SambaHook.ensureJobsDir(ctx.filesDir)
+                SambaHook.set(on, HookAsset.body(ctx), if (on) HookAsset.bin(ctx) else SambaHook.Bin("", HookAsset.binSha)) { RootShell.run(ctx, it, 60_000L) }.also { if (it.ok) Prefs.setHookOn(ctx, on) }
+            } catch (e: IllegalStateException) { SambaShares.Result(false, e.message) }
         }
-        if (r.ok && !on) SambaHook.clearJobs(ctx.filesDir)
+        if (r.ok && !on) SambaHook.clearJobs(ctx.filesDir, all = true)
         json(if (r.ok) St.OK else St.CONFLICT, sambaStatus().put("ok", r.ok).put("error", r.error ?: JSONObject.NULL))
     }
     else -> null

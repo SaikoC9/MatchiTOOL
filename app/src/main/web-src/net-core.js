@@ -684,7 +684,7 @@
   const isAuthError = (msg) => /\b(401|403)\b|unauthori[sz]ed|sign[- ]?in|log[- ]?in|session/i.test(String(msg == null ? '' : msg));
 
   const LIMIT_MIN = 8, LIMIT_MAX = 125000;
-  const LIMIT_IP = /^192\.168\.0\.(?:[2-9]|[1-9]\d|1\d\d|2[0-4]\d|25[0-4])$/;
+  const LIMIT_IP = /^(?:10\.(?:25[0-5]|2[0-4]\d|1?\d?\d)|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.(?:25[0-5]|2[0-4]\d|1?\d?\d)\.(?:[2-9]|[1-9]\d|1\d\d|2[0-4]\d|25[0-4])$/;
   const limitIp = (ip) => { const t = plainIp(ip); return LIMIT_IP.test(t) ? t : null; };
   const limitMac = (m) => { if (!isMac(m)) return null; const n = normMac(m); return (parseInt(n.slice(0, 2), 16) & 1) === 0 && n !== '00:00:00:00:00:00' ? n : null; };
   function limitField(text, name) {
@@ -701,7 +701,7 @@
   }
   function limitCall(mac, ip, downText, upText) {
     const m = limitMac(mac); if (!m) throw new Error('This device has no usable MAC address: ' + mac);
-    const a = limitIp(ip); if (!a) throw new Error('A limit needs a device address 192.168.0.2 to 192.168.0.254 (this device: ' + (plainIp(ip) || 'none') + ').');
+    const a = limitIp(ip); if (!a) throw new Error('A limit needs a private device address ending in .2 to .254 (this device: ' + (plainIp(ip) || 'none') + ').');
     const c = limitCheck(downText, upText); if (c.error) throw new Error(c.error);
     return { mac: m, ip: a, down: c.down, up: c.up };
   }

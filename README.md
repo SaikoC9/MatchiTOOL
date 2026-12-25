@@ -45,7 +45,7 @@ SMS not working? Sign out, then sign in again with your router admin password.
 > **Use at your own risk.** The author is not responsible for damage, data loss, a bricked device or a voided warranty.
 >
 > - **Root terminal and plugins** run commands as root. A wrong command or a bad plugin can wipe data or brick the F50. Only install plugins you trust.
-> - **Advanced** gives root with no root manager and no permission prompt. It also lets anyone on the network read `/sdcard` with no password, and blocks ZTE updates. Use it only if you cannot install Magisk, KernelSU or APatch. Turn it off when you have a root manager.
+> - **Advanced** gives root with no root manager and no permission prompt. It also blocks ZTE updates. Use it only if you cannot install Magisk, KernelSU or APatch. Turn it off when you have a root manager.
 
 ## Build
 

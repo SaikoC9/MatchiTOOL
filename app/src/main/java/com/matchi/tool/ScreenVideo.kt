@@ -25,7 +25,7 @@ object ScreenVideo {
     fun lastStartMs(): Long = startMs
 
     fun start(ctx: Context, bitrate: Int, maxFps: Int, maxSize: Int): Started = synchronized(lock) {
-        val dir = ctx.cacheDir
+        val dir = ctx.filesDir
         ScreenAdb.run(dir, ScrcpyServer.stopCommand(), CALL_MS).let { if (!it.success) return@synchronized fail(it.content) }
         scid = null
         val jar = try { localJar(ctx) } catch (e: Exception) { return@synchronized fail(e.message ?: "scrcpy-server could not be read") }
@@ -54,7 +54,7 @@ object ScreenVideo {
 
     fun stop(ctx: Context): Boolean = synchronized(lock) {
         scid = null
-        ScreenAdb.run(ctx.cacheDir, ScrcpyServer.stopCommand(), CALL_MS).success
+        ScreenAdb.run(ctx.filesDir, ScrcpyServer.stopCommand(), CALL_MS).success
     }
 
     private val probing = AtomicBoolean(false)
@@ -67,7 +67,7 @@ object ScreenVideo {
         try {
             val st = start(ctx, 2_000_000, 60, 1920)
             if (!st.ok) return JSONObject().put("ok", false).put("error", st.message)
-            val r = ScreenVideoReader(ctx.cacheDir, st.scid)
+            val r = ScreenVideoReader(ctx.filesDir, st.scid)
             r.start()
             try { Thread.sleep(ms) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
             val s = r.stats

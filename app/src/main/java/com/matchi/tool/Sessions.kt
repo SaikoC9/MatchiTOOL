@@ -1,6 +1,7 @@
 package com.matchi.tool
 
 import android.content.Context
+import android.os.SystemClock
 
 object Sessions {
     private const val KEY = "web_sessions"
@@ -12,7 +13,7 @@ object Sessions {
             instance?.let { return it }
             val sp = c.applicationContext.getSharedPreferences("matchi", Context.MODE_PRIVATE)
             sp.edit().remove("token").apply()
-            val s = SessionStore(persist = { sp.edit().putString(KEY, it).apply() })
+            val s = SessionStore(persist = { sp.edit().putString(KEY, it).apply() }, mono = SystemClock::elapsedRealtime)
             s.load(sp.getString(KEY, null))
             instance = s
             return s

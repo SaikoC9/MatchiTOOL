@@ -9,8 +9,9 @@ class SessionStore(
     private val maxAgeMs: Long = MAX_AGE_MS,
     private val maxSessions: Int = MAX_SESSIONS,
     private val persist: (String) -> Unit = {},
+    private val mono: () -> Long = { System.nanoTime() / 1_000_000 },   // limits hold if the clock moves back
 ) {
-    private class Entry(val created: Long, var lastSeen: Long)
+    private class Entry(val created: Long, var lastSeen: Long, val createdM: Long, var seenM: Long)
 
     private val rng = SecureRandom()
     private val map = LinkedHashMap<String, Entry>()   // insertion order = oldest login first
@@ -26,7 +27,10 @@ class SessionStore(
                     if (p.size != 3 || !HASH_RX.matches(p[0])) continue
                     val created = p[1].toLongOrNull() ?: continue
                     val seen = p[2].toLongOrNull() ?: continue
-                    if (!expired(created, seen, now)) map[p[0]] = Entry(created, seen)
+                    if (created > now || seen > now) continue   // the clock moved back: cannot tell the age
+                    val m = mono()
+                    val e = Entry(created, seen, m - (now - created), m - (now - seen))
+                    if (!expired(e, now)) map[p[0]] = e
                 }
             }
         }
@@ -38,12 +42,13 @@ class SessionStore(
         val token = raw.joinToString("") { "%02x".format(it) }
         val now = clock()
         synchronized(map) {
-            map.values.removeAll { expired(it.created, it.lastSeen, now) }
+            map.values.removeAll { expired(it, now) }
             while (map.size >= maxSessions) {
-                val victim = map.entries.minByOrNull { it.value.lastSeen }?.key ?: break
+                val victim = map.entries.minByOrNull { it.value.seenM }?.key ?: break
                 map.remove(victim)
             }
-            map[hash(token)] = Entry(now, now)
+            val m = mono()
+            map[hash(token)] = Entry(now, now, m, m)
             lastPersistAt = now
             persistLocked()
         }
@@ -58,7 +63,7 @@ class SessionStore(
             val e = map[key]
             when {
                 e == null -> false
-                expired(e.created, e.lastSeen, now) -> {
+                expired(e, now) -> {
                     map.remove(key)
                     persistLocked()
                     false
@@ -66,6 +71,7 @@ class SessionStore(
                 !touch -> true
                 else -> {
                     e.lastSeen = now
+                    e.seenM = mono()
                     if (now - lastPersistAt >= PERSIST_EVERY_MS) {
                         lastPersistAt = now
                         persistLocked()
@@ -82,7 +88,7 @@ class SessionStore(
         val now = clock()
         return synchronized(map) {
             val e = map[hash(token)]
-            if (e == null || expired(e.created, e.lastSeen, now)) null else now - e.created
+            if (e == null || expired(e, now)) null else maxOf(now - e.created, mono() - e.createdM)
         }
     }
 
@@ -103,8 +109,10 @@ class SessionStore(
 
     fun count(): Int = synchronized(map) { map.size }
 
-    private fun expired(created: Long, lastSeen: Long, now: Long): Boolean =
-        now - lastSeen > idleMs || now - created > maxAgeMs
+    private fun expired(e: Entry, now: Long): Boolean {
+        val m = mono()
+        return maxOf(now - e.lastSeen, m - e.seenM) > idleMs || maxOf(now - e.created, m - e.createdM) > maxAgeMs
+    }
 
     private fun persistLocked() { persist(serialize()) }
 

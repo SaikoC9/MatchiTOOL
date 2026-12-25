@@ -4,6 +4,7 @@
   const emit = () => { for (const f of subs) { try { f(st); } catch (e) { /* a bad listener must not stop the rest */ } } };
   function put(s, wait) {
     st = { on: !!(s && s.sambaBootstrapActive), wait: !!wait, granted: !!(s && s.granted), manager: String((s && s.manager) || '').slice(0, 24), fota: !!(s && s.fotaDisabled), err: String((s && s.lastError) || '').slice(0, 200), errAt: Number(s && s.lastErrorAt) || 0 };
+    if (window.MatchiRadio) window.MatchiRadio.recheckRoot();
     emit();
   }
   async function load(quiet) {

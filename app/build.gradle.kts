@@ -46,9 +46,9 @@ android {
             isDebuggable = false
             proguardFiles(getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro")
         }
-        all {
+        getByName("release") {
             if (ksValue("storeFile", "MATCHI_KEYSTORE_FILE") != null) signingConfig = signingConfigs.getByName("matchi")
-            else if (name == "release") {
+            else {
                 logger.warn("WARNING: no keystore configured - this release APK is signed with the DEBUG key and cannot update a permanently signed install.")
                 signingConfig = signingConfigs.getByName("debug")
             }

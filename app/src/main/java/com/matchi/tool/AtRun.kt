@@ -17,10 +17,10 @@ object AtRun {
             if (!AtRoute.binderRefused(raw)) return Batch(AtRoute.sections(raw, commands.size).map { AtRoute.decode(it) }, "")
             route = memo.route(!RootShell.inMatchiUserMode())
         }
-        if (route == AtRoute.Route.ROOT_SENDAT) {
-            BinaryCheck.problem(ctx, "sendat")?.let { return Batch(null, it) }
+        if (route == AtRoute.Route.ROOT_SKAT) {
+            BinaryCheck.problem(ctx, "skat")?.let { return Batch(null, it) }
             val marker = AtBatch.newMarker()
-            val r = RootShell.run(ctx, AtBatch.script(File(ctx.filesDir, "sendat").absolutePath, slot, commands, marker), timeoutMs)
+            val r = RootShell.run(ctx, AtBatch.script(File(ctx.filesDir, "skat").absolutePath, slot, commands, marker), timeoutMs)
             if (r.success) return Batch(AtBatch.parse(r.content, marker, commands.size), "")
             return Batch(null, "Modem not reachable")
         }
@@ -30,6 +30,6 @@ object AtRun {
     fun one(ctx: Context, command: String, slot: Int, timeoutMs: Long): Pair<Boolean, String> {
         val b = batch(ctx, listOf(command), slot, timeoutMs)
         val t = b.texts?.firstOrNull()
-        return if (t != null) true to t else false to b.note
+        return if (!t.isNullOrBlank()) true to t else false to b.note.ifEmpty { "No reply from modem" }
     }
 }

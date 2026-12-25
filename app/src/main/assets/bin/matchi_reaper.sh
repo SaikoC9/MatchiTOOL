@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# MATCHI_REAPER_VERSION=13
+# MATCHI_REAPER_VERSION=16
 
 R=${MR_ROOT:-}
 PROC=${MR_PROC:-/proc}
@@ -7,6 +7,8 @@ OWNER=${MR_OWNER_UID:-0}
 PKG=com.matchi.tool
 B=/data/local/matchitool
 RD=$B/reaper
+FOTA_REC=$B/fota_off
+FOTA_PKGS="com.zte.zdm com.zte.zdmdaemon com.zte.zdmdaemon.install"
 LOGF=/data/local/matchitool-uninstall.log
 LOGD=/data/adb/service.d/matchi_logd.sh
 STUB=/data/adb/service.d/matchi_reaper.sh
@@ -28,7 +30,7 @@ SHARE_SUBS="Internal External SDCard"
 PORT=2334
 IFP="br ap swlan usb rndis ecm"
 AGH=AGH_UI
-PROCS="matchi-guard matchi-sampler matchi-doctor sendat zreq AdGuardHome"
+PROCS="matchi-guard matchi-sampler matchi-doctor skat zreq AdGuardHome saikohookd saikorootd"
 TCDEV=br0
 TCIN="wlan0 usb0"
 V4LO=1000; V4HI=1255
@@ -458,12 +460,25 @@ orphan_rm() {
     rm -rf "$p" 2>/dev/null
   done
 }
+pkg_listed() { pm list packages $2 2>/dev/null | grep -qx "package:$1"; }
+step_fota() {
+  f=$R$FOTA_REC
+  [ -f "$f" ] && trusted "$R$B" && trusted "$f" || return 0
+  failed=
+  for p in $FOTA_PKGS; do
+    grep -qxF "$p" "$f" && pkg_listed "$p" || continue
+    pm enable --user 0 "$p" >/dev/null 2>&1 || failed=1
+    pkg_listed "$p" -d && failed=1
+  done
+  [ -n "$failed" ] || rm -f "$f"
+  return 0
+}
 step_files() {
   if [ -L "$R$B" ]; then say "folder is a symlink: refused"; return 1; fi
   mount_inside "$B" && { say "mount inside $B: not deleting"; return 1; }
   for e in "$R$B"/* "$R$B"/.[!.]* "$R$B"/..?*; do
     { [ -e "$e" ] || [ -L "$e" ]; } || continue
-    [ "${e##*/}" = reaper ] && continue
+    case ${e##*/} in reaper|fota_off) continue;; esac
     rm -rf "$e" 2>/dev/null
   done
   for p in $LEGACY $SCRCPY $BYPASS $PLUGDIRS; do safe_rm "$p"; done
@@ -562,12 +577,13 @@ leftover() {
   [ -n "$(owrt_prefs | head -n 1)" ] && echo "owrt-rule"
   for l in $OW_LINKS; do owrt_link_exists "$l" && echo "owrt-link"; done
   [ -e "$R$LOGD" ] && echo "logd-stub"
+  [ -e "$R$FOTA_REC" ] && echo "fota"
   for p in /data/data/$PKG /data/user_de/0/$PKG; do { [ -e "$R$p" ] || [ -L "$R$p" ]; } && echo "app-data"; done
   for p in "$R"/data/system/graphicsstats/*/$PKG; do { [ -e "$p" ] || [ -L "$p" ]; } && echo "gfx-stats"; done
   for p in $LEGACY $SCRCPY $BYPASS $PLUGDIRS; do [ -e "$R$p" ] || [ -L "$R$p" ] && echo "tmp-file"; done
   for e in "$R$B"/* "$R$B"/.[!.]* "$R$B"/..?*; do
     { [ -e "$e" ] || [ -L "$e" ]; } || continue
-    [ "${e##*/}" = reaper ] && continue
+    case ${e##*/} in reaper|fota_off) continue;; esac
     echo "folder"; break
   done
   snap_each P | while read -r p; do
@@ -600,6 +616,7 @@ run_wipe() {
   stage kill_all; kill_all
   stage actions; run_actions
   gone_once || return 2
+  stage fota; step_fota
   stage files; step_files
   stage samba; step_samba
   stage kill_all2; kill_all

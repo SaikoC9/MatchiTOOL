@@ -12,14 +12,14 @@
 ## Root
 
 - The F50 has no `su` file. Root comes from a root manager, or from **Advanced** ([`SMBD_ROOT.md`](SMBD_ROOT.md)).
-- **Advanced** lets anyone on the network read `/sdcard` without a password and disables ZTE FOTA while it is on.
+- **Advanced** disables ZTE FOTA while it is on.
 - After a reinstall, the old root listener keeps running until reboot. Nothing can connect to it.
 - Without root, only app-user and ADB features work. Features that need root say so.
 
 ## Modem
 
-- Slot 1 has no AT port. It answers only through the Android service. `sendat -n 1` fails with "no modem AT device found for slot 1".
-- `sendat -probe -all` writes to ports the RIL uses. It can cost mobile data until you toggle it.
+- Slot 1 has no AT port. It answers only through the Android service. `skat -n 1` fails with "no modem AT device found for slot 1".
+- `skat -probe -all` writes to ports the RIL uses. It can cost mobile data until you toggle it.
 - On 5G NR, `CSQ` reads `99,99`. Use `CESQ` or the cell block in the telephony registry.
 
 ## Hardware readings

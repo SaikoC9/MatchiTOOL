@@ -187,7 +187,7 @@ internal fun WebServer.screenVideo(s: Req): Reply {
 }
 
 internal fun WebServer.screenMode(): Reply {
-    val st = AdbInstall.probe(ctx.cacheDir, 1_500L)
+    val st = AdbInstall.probe(ctx.filesDir, 1_500L)
     val c = ScreenMode.choose(st != AdbInstall.State.OFF, st == AdbInstall.State.READY)
     return json(St.OK, ScreenVideoHub.status().put("mode", c.mode).put("reason", c.reason))
 }

@@ -41,6 +41,7 @@ object SpeedLimitHost {
     private fun setLocked(ctx: Context, macRaw: String?, ipRaw: String?, limit: SpeedLimit.Limit): Outcome {
         val mac = SpeedLimit.normalizeMac(macRaw) ?: return Outcome(false, "not a valid device MAC address")
         SpeedLimit.limitError(limit.down, limit.up)?.let { return Outcome(false, it) }
+        if (limit.none) return removeLocked(ctx, mac)
         val live = readLive(ctx) ?: return Outcome(false, "could not read the network state (is root granted?)")
         if (!live.lanUp) return Outcome(false, "the hotspot network (br0) is not up")
         if (live.rootBusy) return Outcome(false, "br0 already has another traffic setup; nothing was changed")
@@ -49,17 +50,11 @@ object SpeedLimitHost {
         if (asked.isNotEmpty() && asked != now) return Outcome(false, "the device now has address $now, not $asked; refresh the list")
         val octet = SpeedLimit.octetOf(now) ?: return Outcome(false, "address $now cannot be limited")
         val list = stored(ctx)
+        val clash = list.any { it.mac != mac && live.neigh[it.mac].let { ip -> ip != null && SpeedLimit.octetOf(ip) == octet } }
+        if (clash) return Outcome(false, "another connected device with a limit has an address ending in .$octet; remove that limit first")
         val old = list.firstOrNull { it.mac == mac }
         val oldOctet = SpeedLimit.octetOf(old?.ip)
         if (oldOctet != null && oldOctet != octet) runScript(ctx, SpeedLimit.removeScript(listOf(oldOctet)))
-        if (limit.none) {
-            val out = runScript(ctx, SpeedLimit.removeScript(listOf(octet)))
-            if (!out.ok) return out
-            save(ctx, SpeedLimit.without(list, mac))
-            LogCatcher.log("INFO", "SpeedLimit", "Limit removed for $mac ($now)")
-            SpeedLimitLoop.sync(ctx)
-            return Outcome(true, "unlimited")
-        }
         val script = SpeedLimit.applyScript(now, limit, mac) ?: return Outcome(false, "address or value not valid")
         val out = runScript(ctx, script)
         val after = if (out.ok) readLive(ctx) else null
@@ -72,10 +67,24 @@ object SpeedLimitHost {
             }
             return Outcome(false, why)
         }
-        save(ctx, SpeedLimit.upsert(list, SpeedLimit.Entry(mac, limit, now)))
+        save(ctx, SpeedLimit.upsert(SpeedLimit.claim(list, mac, now), SpeedLimit.Entry(mac, limit, now)))
         LogCatcher.log("INFO", "SpeedLimit", "Limit set for $mac ($now): down=${limit.down ?: "-"} up=${limit.up ?: "-"} KB/s")
         SpeedLimitLoop.sync(ctx)
         return Outcome(true, "ok")
+    }
+
+    private fun removeLocked(ctx: Context, mac: String): Outcome {
+        val list = stored(ctx)
+        val old = list.firstOrNull { it.mac == mac }
+        val octet = SpeedLimit.octetOf(old?.ip)
+        if (octet != null && list.none { it.mac != mac && it.ip == old?.ip }) {
+            val out = runScript(ctx, SpeedLimit.removeScript(listOf(octet)))
+            if (!out.ok) return out
+        }
+        save(ctx, SpeedLimit.without(list, mac))
+        LogCatcher.log("INFO", "SpeedLimit", "Limit removed for $mac")
+        SpeedLimitLoop.sync(ctx)
+        return Outcome(true, "unlimited")
     }
 
     fun reconcile(ctx: Context): String? = synchronized(lock) {
@@ -93,7 +102,7 @@ object SpeedLimitHost {
         for (t in plan.apply) {
             val script = SpeedLimit.applyScript(t.ip, t.limit, t.mac) ?: continue
             val out = runScript(ctx, script)
-            if (out.ok) next = SpeedLimit.upsert(next, SpeedLimit.Entry(t.mac, t.limit, t.ip))
+            if (out.ok) next = SpeedLimit.upsert(SpeedLimit.claim(next, t.mac, t.ip), SpeedLimit.Entry(t.mac, t.limit, t.ip))
             notes.add("${t.mac} at ${t.ip}: ${if (out.ok) "applied" else out.message}")
         }
         if (next != list) save(ctx, next)

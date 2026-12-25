@@ -30,7 +30,7 @@ object WifiAutoStatus {
         if (link == TetherLink.IDLE && wifiOn == null && holdsState && sinceBootMs >= WifiAutoRules.BOOT_WAIT_MS) return RESCUING
         if (link == TetherLink.UNKNOWN || wifiOn == null) return UNREADABLE
         if (link == TetherLink.ACTIVE) return when {
-            holdsState -> TETHER_WIFI_OFF
+            holdsState && !wifiOn -> TETHER_WIFI_OFF
             wifiOn -> TETHER_WIFI_ON
             else -> TETHER_WIFI_WAS_OFF
         }

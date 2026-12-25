@@ -10,11 +10,11 @@ object AtBatch {
         return "##" + b.joinToString("") { "%02x".format(it) }
     }
 
-    fun script(sendat: String, slot: Int, commands: List<String>, marker: String): String {
+    fun script(skat: String, slot: Int, commands: List<String>, marker: String): String {
         val sb = StringBuilder()
         for ((i, cmd) in commands.withIndex()) {
             val q = "'" + cmd.replace("'", "'\\''") + "'"
-            sb.append("printf '\\n%s\\n' '$marker:AT$i'; \"$sendat\" -n $slot -c $q 2>&1\n")
+            sb.append("printf '\\n%s\\n' '$marker:AT$i'; \"$skat\" -n $slot -c $q 2>&1\n")
         }
         sb.append("printf '\\n%s\\n' '$marker:END'\n")
         return sb.toString()

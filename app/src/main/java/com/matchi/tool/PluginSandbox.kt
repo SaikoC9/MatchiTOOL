@@ -73,7 +73,7 @@ internal fun sandboxGrant(approvedCaps: List<String>?, integrity: String): List<
     if (integrity == "ok") (approvedCaps ?: emptyList()).filter { it.startsWith(SBX_PREFIX) } else emptyList()
 
 internal fun describeSandboxCap(cap: String): String = when {
-    cap == SBX_AT -> "in the sandbox: reads the modem with read-only AT commands"
+    cap == SBX_AT -> "in the sandbox: reads the modem with read-only AT commands, including IMEI, IMSI, ICCID and SIM number"
     cap.startsWith(SBX_ROUTER) -> "in the sandbox: reads router field " + cap.removePrefix(SBX_ROUTER)
     cap.startsWith(SBX_SHELL) -> "in the sandbox: runs this root command: " + cap.removePrefix(SBX_SHELL)
     cap.startsWith(SBX_NET) -> "in the sandbox: contacts " + cap.removePrefix(SBX_NET)

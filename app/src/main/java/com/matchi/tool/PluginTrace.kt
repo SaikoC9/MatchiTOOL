@@ -3,7 +3,9 @@ package com.matchi.tool
 import java.io.File
 
 private const val SEP = "\u0001"
-private val REDIR = Regex("^[0-9&]?>>?\\|?(.*)$")
+// shellTokens starts an unquoted redirect with this mark, so a quoted ">" stays an ordinary word.
+private const val RMARK = "\u0002"
+private val REDIR = Regex("^$RMARK[0-9&]?>>?\\|?(.*)$")
 private val ASSIGN = Regex("^([A-Za-z_][A-Za-z0-9_]*)=(.*)$")
 private val SKIP_VERBS = setOf("nohup", "busybox", "toybox", "exec", "command", "env", "time", "sudo")
 private val SHORT_O = Regex("^-[A-Za-z]*o$")
@@ -28,10 +30,19 @@ internal fun shellTokens(cmd: String): List<String> {
         } else if (c == '\n' || c == ';' || c == '|' || c == '(' || c == ')' || c == '`') {
             if (has || cur.isNotEmpty()) { out.add(cur.toString()); cur.setLength(0); has = false }
             out.add(SEP)
+        } else if (c == '>') {
+            val opened = cur.startsWith(RMARK) && !has && (cur.endsWith(">") || cur.endsWith("&"))
+            if (opened) cur.append(c)
+            else if (!has && (cur.isEmpty() || (cur.length == 1 && cur[0].isDigit()))) { cur.insert(0, RMARK); cur.append(c) }
+            else { out.add(cur.toString()); cur.setLength(0); has = false; cur.append(RMARK).append(c) }
         } else if (c == '&') {
             val prevGt = i > 0 && cmd[i - 1] == '>'
             val nextGt = i + 1 < cmd.length && cmd[i + 1] == '>'
-            if (prevGt || nextGt) cur.append(c)
+            if (prevGt) cur.append(c)
+            else if (nextGt) {
+                if (has || cur.isNotEmpty()) { out.add(cur.toString()); cur.setLength(0); has = false }
+                cur.append(RMARK).append(c)
+            }
             else {
                 if (has || cur.isNotEmpty()) { out.add(cur.toString()); cur.setLength(0); has = false }
                 out.add(SEP)

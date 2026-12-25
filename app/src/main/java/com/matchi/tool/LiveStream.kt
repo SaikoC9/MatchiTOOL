@@ -111,7 +111,7 @@ class LiveStream internal constructor(
     private val released = AtomicBoolean(false)
     private val encoder = LiveFrameEncoder()
     private val encodeLock = Any()
-    private var lastPushedAt = Long.MIN_VALUE
+    private var lastMono: Long? = null
     @Volatile internal var visible = true
     @Volatile private var done = false
     @Volatile private var lastFrameAt = born
@@ -132,8 +132,8 @@ class LiveStream internal constructor(
     private fun push(snap: LiveSnapshot) {
         if (done) return
         synchronized(encodeLock) {
-            if (snap.at < lastPushedAt) return
-            lastPushedAt = snap.at
+            lastMono?.let { if (snap.mono - it < 0) return }
+            lastMono = snap.mono
             val bytes = ("data: " + encoder.encode(snap) + "\n\n").toByteArray(Charsets.UTF_8)
             lastFrameAt = clock()
             if (!queue.offer(bytes)) encoder.forceFull()

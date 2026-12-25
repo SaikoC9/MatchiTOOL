@@ -21,6 +21,10 @@ jobs:
         with:
           node-version: '22'
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+      - name: Check that generated files are current
+        run: |
+          node scripts/build-web.js --check
+          python3 scripts/gen_binary_hashes.py --check
       - name: Restore signing key
         env:
           KEYSTORE_B64: ${{ secrets.MATCHI_KEYSTORE_B64 }}
@@ -60,14 +64,13 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk MatchiTOOL.apk
           SHA=$(sha256sum MatchiTOOL.apk | cut -d' ' -f1)
           echo "Version $VER" ; echo "SHA-256 $SHA"
-          # What's Changed = this version's section of CHANGELOG.md
-          awk -v v="$VER" '$0 == "# MatchiTOOL " v {f=1; next} /^# /{f=0} f' CHANGELOG.md | sed '/./,$!d' > notes.md
-          [ -s notes.md ] || { echo "::error::CHANGELOG.md has no '# MatchiTOOL $VER' section"; exit 1; }
-          { echo "## What's Changed"; echo; cat notes.md; echo; echo "**SHA-256:** \`$SHA\`"; } > body.md
           if gh release view "v$VER" --repo "$RELEASES_REPO" >/dev/null 2>&1; then
+            gh release view "v$VER" --repo "$RELEASES_REPO" --json body -q .body | tr -d '\r' | sed '/^\*\*SHA-256:\*\*/d' > body.md
+            printf '\n**SHA-256:** `%s`\n' "$SHA" >> body.md
             gh release upload "v$VER" MatchiTOOL.apk --clobber --repo "$RELEASES_REPO"
             gh release edit "v$VER" --notes-file body.md --latest --repo "$RELEASES_REPO"
           else
+            printf '**SHA-256:** `%s`\n' "$SHA" > body.md
             gh release create "v$VER" MatchiTOOL.apk --title "MatchiTOOL $VER" --notes-file body.md --latest --repo "$RELEASES_REPO"
           fi
           echo "OTA link: https://github.com/$RELEASES_REPO/releases/latest/download/MatchiTOOL.apk"

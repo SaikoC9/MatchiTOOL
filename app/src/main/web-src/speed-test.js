@@ -291,7 +291,7 @@
     const NOSEE = 'skipped (not visible without root)';
     const seen = async (cmd, ms) => { const r = (await runShellAuto(cmd, ms)) || {}; const t = String(r.content == null ? '' : r.content).trim(); return r.success === false || !t ? NOSEE : t; };
     const cpuNow = () => seen("top -b -n 1 -m 6 2>&1 | head -n 12 | cut -c1-110", 12000);
-    const cleanup = () => seen("P=$(pgrep -f '[f]iles/iperf3' 2>/dev/null); if [ -n \"$P\" ]; then echo \"STILL RUNNING pid $P: stopped\"; kill $P 2>/dev/null; sleep 1; kill -9 $P 2>/dev/null; else echo none; fi", 12000);
+    const cleanup = () => seen("P=$(pgrep -f '[f]iles/iperf3|[m]atchitool/bin/iperf3' 2>/dev/null); if [ -n \"$P\" ]; then echo \"STILL RUNNING pid $P: stopped\"; kill $P 2>/dev/null; sleep 1; kill -9 $P 2>/dev/null; else echo none; fi", 12000);
     const onRaw = (x) => T('iperf3 ' + (x.download ? 'download' : 'upload') + ' try ' + x.try + ' port ' + x.port, { ok: x.ok, error: x.error, raw: String(x.raw == null ? '' : x.raw).slice(0, 700) });
     const SAVE_MAX = 60000;
     const newTrace = (title) => {
@@ -321,8 +321,10 @@
       tile(k, { state: 'ok', v: num(r.mbps), u: unitOf(r.mbps), s: [i.streams + (i.streams > 1 ? ' streams' : ' stream'), 'port ' + r.port, r.retrans > 0 ? r.retrans + ' retransmits' : ''].filter(Boolean).join(' · ') });
     };
 
+    const radioBusy = () => { if (!R || !R.isBusy()) return false; setOut(R.busyReason() + '. Wait for it to finish.', ERR); return true; };
+
     $('sp_run').onclick = async () => {
-      if (st.busy) return;
+      if (st.busy || radioBusy()) return;
       let i; try { i = inputs(); } catch (e) { setOut(e.message, ERR); return; }
       st.stop = false; busy(true); setOut('');
       tile('dl', { state: 'run', v: '...', u: 'Mbps' }); tile('ul', { u: 'Mbps' }); tile('ping', { u: 'ms' });
@@ -421,10 +423,11 @@
       box.append(t);
     }
     $('sp_btest').onclick = async () => {
-      if (st.busy || !st.tick.size) return;
+      if (st.busy || !st.tick.size || radioBusy()) return;
       let i; try { i = inputs(); } catch (e) { setOut(e.message, ERR); return; }
       const bands = [...st.tick].sort((a, b) => a - b), n = bands.length;
-      if (!(await askConfirm('Test ' + bands.map((b) => (st.type === 'nr' ? 'n' : 'B') + b).join(' ') + '?\n\n~' + Math.ceil(n * 1) + ' min. Internet is off during radio restarts. Old lock is restored at the end. If it fails: Unlock all in Radio settings.', 'Start test', true))) return;
+      if (!(await askConfirm('Test ' + bands.map((b) => (st.type === 'nr' ? 'n' : 'B') + b).join(' ') + '?\n\n~' + Math.ceil(n * 1) + ' min. Internet is off during radio restarts. Old lock is restored at the end. If it fails: Unlock all in Radio settings.', 'Start test', true)) || radioBusy()) return;
+      const hold = R.beginBusy('Band test running');
       st.stop = false; st.best = null; $('sp_log').textContent = ''; $('sp_table').textContent = ''; $('sp_last').textContent = ''; busy(true);
       setOut('Band test running. Keep this open.');
       const tr = newTrace('Band test ' + (st.type === 'nr' ? 'n' : 'B') + bands.join(' '));
@@ -445,12 +448,12 @@
         else if (out.aborted) showResult('warn', 'Stopped' + (out.aborted !== 'stopped' ? ': ' + out.aborted : '') + (top ? ' \u00B7 best ' + bestTxt : ''), 'Lock restored');
         else if (top) showResult('ok', 'Fastest: ' + bestTxt, 'Lock restored');
         else showResult('warn', 'No band gave a result', 'Lock restored');
-      } catch (e) { tr.err('band test', e); setOut('Band test failed: ' + e.message + '. Copy report shows the step.', ERR); } finally { endTrace(); $('sp_last').textContent = 'Report ready: Copy report.'; busy(false); }
+      } catch (e) { tr.err('band test', e); setOut('Band test failed: ' + e.message + '. Copy report shows the step.', ERR); } finally { hold(); endTrace(); $('sp_last').textContent = 'Report ready: Copy report.'; busy(false); }
     };
     $('sp_lockbest').onclick = async () => {
-      if (st.busy || st.best == null) return;
+      if (st.busy || st.best == null || radioBusy()) return;
       const b = st.best, lte = st.type === 'lte', n = (lte ? 'B' : 'n') + b;
-      if (!(await askConfirm('Lock ' + n + ' only?\n\nRadio restarts (~30 s). Undo: Unlock all in Radio settings.', 'Lock', true))) return;
+      if (!(await askConfirm('Lock ' + n + ' only?\n\nRadio restarts (~30 s). Undo: Unlock all in Radio settings.', 'Lock', true)) || radioBusy()) return;
       busy(true); const done = R.beginBusy('Locking best band');
       try {
         setOut('Locking ' + n + '…');
@@ -470,7 +473,7 @@
     }
 
     $('sp_diag').onclick = async () => {
-      if (st.busy) return;
+      if (st.busy || radioBusy()) return;
       st.stop = false; busy(true); $('sp_log').textContent = ''; $('sp_last').textContent = '';
       const tr = newTrace('Diagnose'); setOut('Diagnose running (read-only)…');
       const step = async (name, fn, ms) => { const t0 = Date.now(); tr('> ' + name); try { const v = await withTimeout(fn(), ms || 40000, name); tr(name + ' [' + (Date.now() - t0) + ' ms]', v); return v; } catch (e) { tr.err(name + ' [' + (Date.now() - t0) + ' ms]', e); return undefined; } };
@@ -478,7 +481,7 @@
         tr('page', { radio: !!R, live: !!(window.MatchiLive && window.MatchiLive.fresh), shell: typeof runShellWithRoot, confirm: typeof askConfirm, busyNow: R && R.isBusy ? R.isBusy() : null });
         if (!R) { setOut('Radio tools not available on this page.', ERR); return; }
         await step('root shell', async () => String(await R.sh('id; echo ROOT_OK', 15000)).trim());
-        await step('tools on the device', async () => String(await R.sh('for c in sendat timeout ping dumpsys svc; do printf "%s=" $c; command -v $c || echo MISSING; done', 15000)).trim());
+        await step('tools on the device', async () => String(await R.sh('for c in skat timeout ping dumpsys svc; do printf "%s=" $c; command -v $c || echo MISSING; done', 15000)).trim());
         await step('iperf3 binary', async () => String(await run(FIND.concat(['ls -l "$B" 2>&1', '"$B" --version 2>&1 | head -n 2']).join('\n'), 15000)).trim());
         await step('router password saved', async () => { const c = await api('/api/zte/config'); return { passwordSet: c && c.passwordSet }; });
         await step('router read (bands)', async () => { const b = await R.readBands(); return { lteRaw: b.lteRaw, nrRaw: b.nrRaw, lte: b.lte, nr: b.nr }; });

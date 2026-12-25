@@ -275,13 +275,24 @@ function mountNetTools() {
     errEl.textContent = '';
     return limApply(f, call);
   }
+  async function limRemove(x) {
+    if (anyAct() || !(await askConfirm('Remove the speed limit?\n\n' + x.mac, 'Remove limit'))) return;
+    st.limAct = true; st.limMsg = null; syncButtons(); paint('devices');
+    try {
+      const r = await api('/api/net/limit', { method: 'POST', body: JSON.stringify({ mac: x.mac, ip: '', down: null, up: null }) });
+      const p = N.parseLimits(r);
+      if (!p) throw new Error((r && r.error) || 'the phone gave no usable answer');
+      limSeq++; st.lim = p; st.limMsg = { bad: false, text: 'Limit removed from ' + x.mac + '.' };
+    } catch (e) { st.limMsg = { bad: true, text: 'Not removed: ' + N.maskSecrets(e.message) }; }
+    finally { st.limAct = false; paint('devices'); syncButtons(); }
+  }
   async function limApply(f, call) {
     const none = call.down === null && call.up === null, cur = N.limitFor(st.lim, call.mac);
     if (none && !cur && st.lim) { st.limForm = null; st.limMsg = { bad: false, text: 'No limit is set for ' + call.mac + '.' }; paint('devices'); return; }
     const self = N.isSelf(call.ip, st.me);
     const warn = self ? '\n\nThis is the device you are using: this console slows down too.' : !st.me ? '\n\nThis page could not tell which device you are using. If this is it, this console slows down too.' : '';
     const ok = await askConfirm((none ? 'Remove the speed limit?' : 'Limit the speed of this device?') + '\n\n' + (f.name || '(no name)') + '\n' + call.mac + '\n' + call.ip + '\n\n'
-      + (none ? 'Download and Upload go back to Unlimited.' : N.limitText(call.down, call.up) + '.\nOnly IPv4 traffic is limited.') + warn + '\n\nThe phone does this with root (tc).', none ? 'Remove limit' : 'Apply', !none && self);
+      + (none ? 'Download and Upload go back to Unlimited.' : N.limitText(call.down, call.up) + '.\nIPv4 and IPv6 traffic are limited.') + warn + '\n\nThe phone does this with root (tc).', none ? 'Remove limit' : 'Apply', !none && self);
     if (!ok) return;
     st.limAct = true; st.limMsg = null; syncButtons(); paint('devices'); setStatus('Applying…');
     const my = ++actId;
@@ -793,7 +804,7 @@ function mountNetTools() {
     } catch (e) { st.root = null; st.rootErr = e.message; }
     st.rootBusy = false; paint('mtu');
   }
-  Object.assign(A, { progNote, paint, select, dataSwitch, lightApply, devRename, devBlock, devUnblock, limCell, limOpen, limitFormView, apnToAuto, apnUse, apnDelete, apnOpenForm, apnCloseForm, apnSubmit, mtuSubmit, mtuRestore, mtuForget, lanIpSubmit, lanDhcpOn, lanSubmit, lanRestore, lanForget, wifiBandSubmit, wifiSubmit, wifiRestore, wifiForget, rootRead });
+  Object.assign(A, { progNote, paint, select, dataSwitch, lightApply, devRename, devBlock, devUnblock, limCell, limOpen, limRemove, limitFormView, apnToAuto, apnUse, apnDelete, apnOpenForm, apnCloseForm, apnSubmit, mtuSubmit, mtuRestore, mtuForget, lanIpSubmit, lanDhcpOn, lanSubmit, lanRestore, lanForget, wifiBandSubmit, wifiSubmit, wifiRestore, wifiForget, rootRead });
   function release() { if (st.release) { try { st.release(); } catch (_) { /* not fatal */ } st.release = null; } }
 
   function netStyle() {

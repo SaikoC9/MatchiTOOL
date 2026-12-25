@@ -55,5 +55,5 @@ Locking several cells one by one accumulates locks. A wrong cell can give no or 
 
 IMSI `AT+CIMI`; QoS `AT+CGEQOSRDP=1` (do not poll); modem restart `AT+SFUN=5` then `AT+SFUN=4`, slots 0 and 1. Out of scope: `SET_SIM_SLOT`.
 
-SIM 1 on the F50: `sendat -n 1` answers `no modem AT device`. The tab then turns AT off and reads `gsm.sim.state`, `gsm.operator.alpha`, `gsm.network.type` and `iphonesubinfo` (IMEI) instead.
+SIM 1 on the F50: `skat -n 1` answers `no modem AT device`. The tab then turns AT off and reads `gsm.sim.state`, `gsm.operator.alpha`, `gsm.network.type` and `iphonesubinfo` (IMEI) instead.
 

@@ -20,7 +20,7 @@ private val SCAN_RULES = listOf(
     ScanRule("block", "evalobf", "Runs hidden code (eval or Function on decoded text)", """\b(?:eval|Function)\s*\(\s*(?:atob|unescape|decodeURIComponent|String\.fromCharCode)\b"""),
     ScanRule("block", "revshell", "Opens a remote shell", """/dev/(?:tcp|udp)/|\bbash\s+-i\b|\b(?:nc|ncat|netcat)\b[^\n]{0,80}\s-[a-z]*e\b|\bmkfifo\b[^\n]{0,120}\b(?:nc|ncat|telnet)\b"""),
     ScanRule("block", "pipeshell", "Downloads a script and runs it", """\b(?:curl|wget)\b[^\n|]{0,300}\|\s*(?:su\s+-c\s+)?(?:sh|bash|ash)\b"""),
-    ScanRule("block", "wipe", "Wipes a system or data folder", """\brm\s+(?:-[A-Za-z-]+\s+)+(?:/|/\*|/data|/data/\*|/system|/sdcard|/data/data)(?:\s|;|&|\||'|"|`|\\|\z)"""),
+    ScanRule("block", "wipe", "Wipes a system or data folder", """\brm\s+(?:-[A-Za-z-]+\s+)+(?:/|/\*|(?:/data/data|/data|/system|/sdcard)(?:/\*?)?)(?:\s|;|&|\||'|"|`|\\|\z)"""),
     ScanRule("block", "selfremove", "Removes or disables MatchiTOOL itself", """\bpm\s+(?:uninstall|disable|disable-user|clear)\b[^\n]{0,80}com\.matchi\.tool"""),
     ScanRule("block", "diskwrite", "Writes raw to a disk or formats one", """\bdd\b[^\n]{0,200}\bof=/dev/(?:block|mmcblk|mtd)|\bmkfs"""),
     ScanRule("warn", "eval", "Runs code built at run time", """\beval\s*\(|\bnew\s+Function\s*\("""),
@@ -102,7 +102,7 @@ private class ShellRule(val message: String, pattern: String) { val rx = Regex(p
 private val SHELL_ALWAYS = listOf(
     ShellRule("opens a remote shell", """/dev/(?:tcp|udp)/|\bbash -i\b|\b(?:nc|ncat|netcat) [^;|&]{0,80}-[a-z]*e\b|\bmkfifo\b[^;]{0,120}\b(?:nc|ncat|telnet)\b|\bsocat\b[^;]{0,120}\bexec"""),
     ShellRule("downloads a script and runs it", """\b(?:curl|wget)\b[^;|&]{0,300}\| ?(?:su -c )?(?:sh|bash|ash)\b|\b(?:sh|bash|ash) <\( ?(?:curl|wget)|\b(?:sh|bash|ash) -c [$]\( ?(?:curl|wget)"""),
-    ShellRule("wipes a system or data folder", """\brm (?:-[a-z-]+ )+(?:/|/\*|/data|/data/\*|/system|/sdcard|/data/data|/data/data/com\.matchi\.tool[^ ]*)(?: |;|&|\||\)|`|\z)"""),
+    ShellRule("wipes a system or data folder", """\brm (?:-[a-z-]+ )+(?:/|/\*|(?:/data/data|/data|/system|/sdcard)(?:/\*?)?|/data/data/com\.matchi\.tool[^ ]*)(?: |;|&|\||\)|`|\z)"""),
     ShellRule("removes or disables MatchiTOOL itself", """\bpm (?:uninstall|disable|disable-user|clear)\b[^;|&]{0,80}com\.matchi\.tool"""),
 )
 

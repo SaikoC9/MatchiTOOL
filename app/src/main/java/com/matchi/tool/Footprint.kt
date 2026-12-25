@@ -45,7 +45,7 @@ object Footprint {
     val TC_PRIO_V4 = 1000..1255               // 1000 + last octet
     val TC_PRIO_V6 = 1300..1555               // 1300 + last octet
 
-    val PROCESS_NAMES = listOf("matchi-guard", "matchi-sampler", "matchi-doctor", "sendat", "zreq", "AdGuardHome")
+    val PROCESS_NAMES = listOf("matchi-guard", "matchi-sampler", "matchi-doctor", "skat", "zreq", "AdGuardHome", "saikohookd", "saikorootd")
 
     const val LOGD_PID = "$BASE_DIR/bootlogs/logd.pid"
 

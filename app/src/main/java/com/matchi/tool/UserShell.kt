@@ -8,7 +8,7 @@ object UserShell {
 
     fun run(dir: File, command: String, timeoutMs: Long): ShellResult {
         val p = try {
-            ProcessBuilder("sh", "-c", CurlCa.prelude(File(dir, "cacert.pem").path) + command).directory(dir).redirectErrorStream(true).start()
+            ProcessBuilder("sh", "-c", command).directory(dir).redirectErrorStream(true).start()
         } catch (e: Exception) {
             return ShellResult(false, e.message ?: "could not start sh")
         }

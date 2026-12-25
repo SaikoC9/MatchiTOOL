@@ -30,7 +30,8 @@ data class LiveSnapshot(
     val freqs: List<CoreFreq>,
     val zones: List<ThermalZone>,
     val sys: SysInfo?,
-    val sysAt: Long?
+    val sysAt: Long?,
+    val mono: Long = System.nanoTime()   // ordering; `at` can move back
 )
 
 object LiveScript {

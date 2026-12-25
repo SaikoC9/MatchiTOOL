@@ -4,8 +4,9 @@
     const mem = new Map();
     const area = () => { try { return open(); } catch (_) { return null; } };
     function get(k) {
+      if (mem.has(k)) return mem.get(k);   // newer than what a failed write left in storage
       try { const a = area(); if (a) { const v = a.getItem(k); if (v !== null && v !== undefined) return v; } } catch (_) { /* use memory */ }
-      return mem.has(k) ? mem.get(k) : null;
+      return null;
     }
     function set(k, v) {
       const s = String(v);

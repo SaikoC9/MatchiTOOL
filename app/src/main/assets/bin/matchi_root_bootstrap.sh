@@ -4,12 +4,13 @@ APP_DIR="/data/data/com.matchi.tool/files"
 SOCK="$APP_DIR/matchi_root_boot.sock"
 PIDFILE="$APP_DIR/matchi_root_boot.pid"
 BOOTFILE="$APP_DIR/matchi_root_boot.bootid"
-SOCAT="$APP_DIR/socat"
+SAIKOROOTD="$APP_DIR/saikorootd"
 LOCK_DIR="/data/local/matchitool/root_boot.lock"
 LOG="/data/local/matchitool/root_boot.log"
 MAX_LOG=$((1024 * 1024))
 
-mkdir -p /data/local/matchitool 2>/dev/null
+mkdir -p /data/local/matchitool/share 2>/dev/null
+chmod 755 /data/local/matchitool/share 2>/dev/null
 
 log() { echo "[$(date)] $*" >> "$LOG" 2>/dev/null; }
 
@@ -20,15 +21,26 @@ rotate_log() {
 }
 
 # mkdir is atomic: only one listener starts.
+LOCK_ID=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
+lock_held() {
+    boot=; pid=
+    { read -r boot pid < "$LOCK_DIR/boot"; } 2>/dev/null
+    [ "$boot" = "$LOCK_ID" ] && [ -n "$pid" ] && grep -q matchi_root_bootstrap "/proc/$pid/cmdline" 2>/dev/null
+}
 if ! mkdir "$LOCK_DIR" 2>/dev/null; then
-    exit 0
+    [ -f "$LOCK_DIR/boot" ] || sleep 2
+    lock_held && exit 0
+    rm -f "$LOCK_DIR/boot"
+    rmdir "$LOCK_DIR" 2>/dev/null
+    mkdir "$LOCK_DIR" 2>/dev/null || exit 0
 fi
-trap 'rmdir "$LOCK_DIR" 2>/dev/null' EXIT
+echo "$LOCK_ID $$" > "$LOCK_DIR/boot"
+trap 'rm -f "$LOCK_DIR/boot"; rmdir "$LOCK_DIR" 2>/dev/null' EXIT
 
 rotate_log
 
-if [ ! -x "$SOCAT" ]; then
-    log "socat missing or not executable at $SOCAT, nothing to do"
+if [ ! -x "$SAIKOROOTD" ]; then
+    log "no saikorootd in $APP_DIR, nothing to do"
     exit 0
 fi
 
@@ -62,18 +74,27 @@ if [ "$SAME_BOOT" = 1 ] && [ -n "$OLDPID" ] && [ -S "$SOCK" ] && kill -0 "$OLDPI
         exit 0
     fi
     log "listener has an open socket mode, restarting it"
-    if [ "$(cat "/proc/$OLDPID/comm" 2>/dev/null)" = socat ]; then
-        kill "$OLDPID" 2>/dev/null
-        sleep 1
-        kill -9 "$OLDPID" 2>/dev/null
-    fi
+    case "$(cat "/proc/$OLDPID/comm" 2>/dev/null)" in
+        saikorootd|socat)
+            kill "$OLDPID" 2>/dev/null
+            sleep 1
+            kill -9 "$OLDPID" 2>/dev/null ;;
+    esac
 fi
 
 rm -f "$SOCK"
 log "starting root bootstrap listener at $SOCK for uid $APP_UID"
 
-"$SOCAT" UNIX-LISTEN:"$SOCK",fork,reuseaddr,unlink-early,user="$APP_UID",group="$APP_UID",mode=600 EXEC:/system/bin/sh >> "$LOG" 2>&1 &
-echo $! > "$PIDFILE"
+"$SAIKOROOTD" "$SOCK" "$APP_UID" 600 >> "$LOG" 2>&1 &
+PID=$!
+sleep 1
+if ! kill -0 "$PID" 2>/dev/null || [ ! -S "$SOCK" ]; then
+    kill "$PID" 2>/dev/null
+    log "saikorootd did not start"
+    exit 0
+fi
+log "listener: saikorootd"
+echo "$PID" > "$PIDFILE"
 [ -n "$CUR_BOOT" ] && echo "$CUR_BOOT" > "$BOOTFILE"
 sync
 

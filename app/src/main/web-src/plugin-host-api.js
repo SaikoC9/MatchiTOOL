@@ -179,16 +179,6 @@ cat > ${P.curl} <<'MATCHI_CURL_EOF'
 #!/system/bin/sh
 for c in /data/local/matchitool/bin/curl.real /data/data/com.matchi.tool/files/curl /data/local/tmp/curl /system/bin/curl /system/xbin/curl /vendor/bin/curl; do
   if [ -x "$c" ]; then
-    # The bundled curl (OpenSSL 3) cannot read Android's hashed cacerts folder, so https failed with (60). Give it the system
-    # roots as one PEM file (same certs, checked on the F50: https 200 with no -k). A caller's own --cacert / -k / env wins.
-    if [ -z "$CURL_CA_BUNDLE" ] && [ -z "$SSL_CERT_FILE" ]; then
-      B=/data/local/matchitool/bin/cacert.pem
-      D=/apex/com.android.conscrypt/cacerts; [ -d "$D" ] || D=/system/etc/security/cacerts
-      if [ ! -s "$B" ] || [ "$D" -nt "$B" ]; then
-        cat "$D"/* > "$B.$$" 2>/dev/null && [ -s "$B.$$" ] && chmod 644 "$B.$$" && mv -f "$B.$$" "$B" || rm -f "$B.$$"
-      fi
-      [ -s "$B" ] && export CURL_CA_BUNDLE="$B"
-    fi
     exec "$c" "$@"
   fi
 done
@@ -236,12 +226,50 @@ echo started`,15000);
     const n=parseInt(r.content.trim(),10);
     return r.success&&Number.isFinite(n)?n:-1;
   };
+  // Own SHA-256: crypto.subtle is missing over plain HTTP.
+  const sha256=async(file)=>{
+    const K=[],H=[];
+    for(let n=2;K.length<64;n++){
+      let prime=true;for(let d=2;d*d<=n;d++)if(n%d===0){prime=false;break}
+      if(!prime)continue;
+      if(H.length<8)H.push((Math.sqrt(n)%1*4294967296)|0);
+      K.push((Math.cbrt(n)%1*4294967296)|0);
+    }
+    const w=new Int32Array(64),ror=(x,n)=>(x>>>n)|(x<<(32-n));
+    const block=(v,at)=>{
+      for(let i=0;i<16;i++)w[i]=v.getInt32(at+i*4);
+      for(let i=16;i<64;i++){const x=w[i-15],y=w[i-2];w[i]=(w[i-16]+(ror(x,7)^ror(x,18)^(x>>>3))+w[i-7]+(ror(y,17)^ror(y,19)^(y>>>10)))|0}
+      let [a,b,c,d,e,f,g,h]=H;
+      for(let i=0;i<64;i++){
+        const t1=(h+(ror(e,6)^ror(e,11)^ror(e,25))+((e&f)^(~e&g))+K[i]+w[i])|0;
+        const t2=((ror(a,2)^ror(a,13)^ror(a,22))+((a&b)^(a&c)^(b&c)))|0;
+        h=g;g=f;f=e;e=(d+t1)|0;d=c;c=b;b=a;a=(t1+t2)|0;
+      }
+      [a,b,c,d,e,f,g,h].forEach((x,i)=>{H[i]=(H[i]+x)|0});
+    };
+    const STEP=4*MB,full=file.size-file.size%64;
+    for(let off=0;off<full;off+=STEP){
+      const v=new DataView(await file.slice(off,Math.min(off+STEP,full)).arrayBuffer());
+      for(let at=0;at<v.byteLength;at+=64)block(v,at);
+    }
+    const rest=new Uint8Array(await file.slice(full).arrayBuffer());
+    const end=new Uint8Array(rest.length<56?64:128),v=new DataView(end.buffer);
+    end.set(rest);end[rest.length]=128;
+    v.setUint32(end.length-8,Math.floor(file.size/536870912));v.setUint32(end.length-4,(file.size*8)>>>0);
+    for(let at=0;at<end.length;at+=64)block(v,at);
+    return H.map((x)=>(x>>>0).toString(16).padStart(8,'0')).join('');
+  };
+  const sameContent=async(path,file)=>{
+    if(await sizeOf(path)!==file.size)return false;
+    const r=await hr(`sha256sum ${q(path)} 2>/dev/null`,120000);
+    return r.success&&r.content.trim().split(/\s+/)[0]===await sha256(file);
+  };
   const upload=async(file,o={})=>{
     const maxMB=o.maxMB||64,onProgress=o.onProgress||(()=>{});
     const name=String(o.name||file.name).replace(/[^A-Za-z0-9._-]/g,'_');
     await prepare();
     const dest=`${P.uploads}/${name}`;
-    if(await sizeOf(dest)===file.size){onProgress(100);return name}
+    if(await sameContent(dest,file)){onProgress(100);return name}
     if(file.size>maxMB*MB)throw new Error(`This file is larger than ${maxMB} MB, which is too slow to push through the browser. Copy it to ${dest} yourself (adb push, then su -c cp), then select the same file again; it is detected and the upload is skipped.`);
     const chk=await hr('command -v base64 >/dev/null 2>&1 && echo yes || echo no',8000);
     if(!chk.content.includes('yes'))throw new Error('This device has no base64 tool, so the browser cannot upload files. Copy the file to '+dest+' by hand.');
@@ -279,6 +307,8 @@ echo started`,15000);
       for(let k=0;k<bin.length;k++)u[k]=bin.charCodeAt(k);
       parts.push(u);onProgress(Math.min(99,Math.round(((off+CH)/total)*100)));
     }
+    const got=parts.reduce((n,u)=>n+u.length,0);
+    if(got!==total)throw new Error(`Download size mismatch (${got} of ${total} bytes)`);
     const url=URL.createObjectURL(new Blob(parts));
     const a=document.createElement('a');a.href=url;a.download=saveAs;document.body.appendChild(a);a.click();a.remove();
     setTimeout(()=>URL.revokeObjectURL(url),4000);onProgress(100);return total;

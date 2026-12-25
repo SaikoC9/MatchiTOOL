@@ -25,7 +25,7 @@ AT Radio, Network Diagnostics, Live Status, Memory Cleaner, Change IP, SMS, Scre
 - **Terminal** with three modes: Root, ADB shell, App user. Plugin bridges: `matchi.root`, `matchi.adb`, `matchi.user`.
 - **Without root:** shell calls try ADB first, then the app user. Tools that need root say so.
 - **Advanced** (home card): switch for the fallback root channel ([`SMBD_ROOT.md`](SMBD_ROOT.md)). While on, it also disables the ZTE FOTA packages; off restores them. It asks first.
-- **AT commands** via bundled `sendat` (must match the CPU architecture).
+- **AT commands** via bundled `skat` (must match the CPU architecture).
 - **Router API proxy** for SMS and live signal.
 - **Screen control:** H.264 video (scrcpy server over local ADB, WebCodecs, HTTPS) and `input`, viewable from a second phone. Fps: Auto, 30, 60. Needs ADB on port 5555.
 - **Boot receiver:** restarts the web host after boot and runs the root startup script if present.
@@ -62,7 +62,7 @@ Shows CPU, memory, load, uptime, temperatures. Read-only except the CPU Governor
 - **Network window:** Data, Wi-Fi, Devices, APN, LAN / DHCP, MTU / MSS, Light. Writes ask first. See [`NETWORK_FORMATS.md`](NETWORK_FORMATS.md).
 - **Limit speed:** per-device caps in Network > Devices. See [`LIMIT_SPEED.md`](LIMIT_SPEED.md).
 - **Radio settings** card: network mode, band lock, cell lock. **Performance mode** switches CPU cores 4 to 7, no reboot. See [`AT_RADIO_FORMATS.md`](AT_RADIO_FORMATS.md).
-- **Shares** card: F50 storage as a network drive. **Hook** switch: `samba.sh` runs fixed root jobs (mounts, APK install). See [`BINARIES.md`](BINARIES.md).
+- **Shares** card: F50 storage as a network drive. **Hook** switch: `saikohookd` runs fixed root jobs (mounts, APK install). See [`BINARIES.md`](BINARIES.md).
 - **Plugin guard** card (off by default): watches plugin CPU and memory, throttles or kills. See [`PLUGIN_RULES.md`](PLUGIN_RULES.md).
 - **Today** tile in Live status: tap for daily data use, last 30 days.
 - **First-open agreement:** shown once on a fresh install, before sign-in.

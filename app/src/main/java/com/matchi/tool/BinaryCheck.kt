@@ -8,11 +8,14 @@ object BinaryCheck {
     fun problem(ctx: Context, name: String): String? {
         val f = File(ctx.filesDir, name)
         if (!f.isFile) return "$name is not installed. Restart the MatchiTOOL host to copy it again."
+        if (!f.canExecute() && (!f.setExecutable(true, true) || !f.canExecute()))
+            return "$name is installed but cannot be executed. Restart the MatchiTOOL host to copy it again."
         val size = f.length()
         val modified = f.lastModified()
         if (BinaryGuard.isStamped(name, size, modified)) return null
         return when (BinaryGuard.verdict(name, BinaryGuard.hashFile(f))) {
             BinaryGuard.Verdict.OK, BinaryGuard.Verdict.UNKNOWN -> { BinaryGuard.stamp(name, size, modified); BinaryGuard.clearRefusal(name); null }
+            BinaryGuard.Verdict.MISSING -> "$name could not be read. Restart the MatchiTOOL host and try again."
             else -> reject(ctx, name, "it does not match the hash from the build")
         }
     }
@@ -35,10 +38,12 @@ object BinaryCheck {
             for (name in BinaryHashes.names()) {
                 val f = File(dir, name)
                 if (!f.isFile) continue
+                if (!f.canExecute()) f.setExecutable(true, true)
                 if (BinaryGuard.othersCanWrite(Files.getPosixFilePermissions(f.toPath()))) {
-                    f.setWritable(false, false)   // clears the write bit for everybody ...
-                    f.setWritable(true, true)     // ... and gives it back to the owner only
-                    LogCatcher.log("WARNING", "BinaryCheck", "$name could be written by other users; changed to owner only")
+                    val cleared = f.setWritable(false, false)   // clears the write bit for everybody ...
+                    val owner = f.setWritable(true, true)       // ... and gives it back to the owner only
+                    val detail = if (cleared && owner) "changed to owner only" else "could not change the mode"
+                    LogCatcher.log("WARNING", "BinaryCheck", "$name could be written by other users; $detail")
                 }
             }
         } catch (e: Exception) { Quiet.note("BinaryCheck.checkPermissions", e) }

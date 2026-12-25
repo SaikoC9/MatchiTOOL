@@ -27,7 +27,7 @@ object Doctor {
     fun command(dir: String, hashes: Map<String, String>, skip: String = ""): String? {
         if (!LiveEngine.pathIsSafe(dir)) return null
         if (skip.isNotEmpty() && !SKIP.matches(skip)) return null
-        val sb = StringBuilder("exec '$dir/$BINARY' -files '$dir' -tls $TLS_TARGET")
+        val sb = StringBuilder("exec '$dir/$BINARY' -files '$dir' -sendat '$dir/skat' -tls $TLS_TARGET")
         if (skip.isNotEmpty()) sb.append(" -skip $skip")
         for ((name, sha) in hashes.toSortedMap()) {
             if (!NAME.matches(name) || !SHA.matches(sha)) return null

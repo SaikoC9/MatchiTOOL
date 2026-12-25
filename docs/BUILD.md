@@ -3,7 +3,7 @@
 ## Requirements
 
 - JDK 17, Android SDK 34, Android Studio (or the Gradle wrapper)
-- Gradle 8.14.8 (wrapper), Android Gradle Plugin 8.7.3, Kotlin 2.0.21
+- Gradle 8.14.9 (wrapper), Android Gradle Plugin 8.7.3, Kotlin 2.0.21
 - Node.js, only when you edit `app/src/main/web-src/`
 
 ## Commands
@@ -29,7 +29,7 @@ Edit `web-src/`, then run it. See [`WEB_SOURCE.md`](WEB_SOURCE.md).
 
 ## Version
 
-Set it only in `version.properties`, run `node scripts/build-web.js`, and add a `CHANGELOG.md` entry.
+Set it only in `version.properties`, then run `node scripts/build-web.js`.
 
 ## CI
 

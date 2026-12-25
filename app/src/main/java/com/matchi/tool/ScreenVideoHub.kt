@@ -56,7 +56,7 @@ object ScreenVideoHub {
             }
             lastError = ""
             serverFps = want
-            rd = ScreenVideoReader(app.cacheDir, st.scid, { p -> dispatch(p) }, { ended() })
+            rd = ScreenVideoReader(app.filesDir, st.scid, { p -> dispatch(p) }, { ended() })
             reader = rd
             rd.start()
         }

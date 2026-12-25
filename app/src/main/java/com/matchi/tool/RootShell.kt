@@ -9,7 +9,7 @@ import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
-data class ShellResult(val success: Boolean, val content: String)
+data class ShellResult(val success: Boolean, val content: String, val ran: Boolean = false)
 
 data class RootStatus(
     val granted: Boolean,
@@ -33,6 +33,7 @@ object RootShell {
     private const val EOF = "\u0000EOF"
     private const val DENIAL_COOLDOWN_MS = 45_000L
     private const val TMP = "/data/local/matchitool/tmp"
+    private const val RAN_MARK = "__MATCHI_ROOT_COMMAND_RAN__"
 
     private class Session(val p: Process) {
         val lines = ArrayBlockingQueue<String>(MAX_QUEUED_LINES)
@@ -103,7 +104,7 @@ object RootShell {
     private fun looksLikeSuRefusal(r: ShellResult): Boolean {
         if (r.success || r.content.contains("[timeout after")) return false
         val content = r.content.trim()
-        if (content.isBlank()) return true
+        if (content.isBlank()) return !r.ran
         val lower = content.lowercase()
         return SU_REFUSAL.containsMatchIn(lower) || BARE_DENIAL.matches(lower)
     }
@@ -134,22 +135,32 @@ object RootShell {
         "MT_OK=; mkdir -p $TMP 2>/dev/null; chmod 700 $TMP 2>/dev/null; if [ ! -L $TMP ] && [ \"\$(stat -c %u $TMP 2>/dev/null)\" = 0 ]; then MT_OK=1; else echo 'unsafe root temp folder'; fi\n" +
         "[ -n \"\$MT_OK\" ] && \$MS sh -c 'set -C; echo \$\$ >$pf || exit 1; set +C; exec sh /dev/fd/3' $redirect </dev/null 3<<'$delim'\n"
 
-    private fun killScriptTree(pf: String, outFile: String?) {
+    private fun killScriptTree(pf: String, outFile: String?): String {
         val rm = if (outFile != null) "$pf $outFile" else pf
-        val script = listOf(
-            "P=\$(cat $pf 2>/dev/null)",
-            "case \"\$P\" in ''|*[!0-9]*) P= ;; esac",
-            "if [ -n \"\$P\" ] && [ \"\$P\" -gt 1 ]; then",
-            "  kids() { ps -A -o PID,PPID 2>/dev/null | while read a b; do [ \"\$b\" = \"\$1\" ] && echo \"\$a\"; done; }",
-            "  tree() { echo \"\$1\"; for c in \$(kids \"\$1\"); do tree \"\$c\"; done; }",
-            "  L=\$(tree \"\$P\")",
-            "  kill -STOP \$L 2>/dev/null",
-            "  kill -9 -- -\$P 2>/dev/null",
-            "  kill -9 \$L 2>/dev/null",
-            "fi",
-            "rm -f $rm"
-        ).joinToString("\n")
-        try { runOnce(script, 5_000L, isolate = false) } catch (e: Exception) { Quiet.note("RootShell.killScriptTree", e) }
+        val script = buildString {
+            append("{\n")
+            append("P=\$(cat $pf 2>/dev/null)\n")
+            append("case \"\$P\" in ''|*[!0-9]*) P= ;; esac\n")
+            append("if [ -n \"\$P\" ] && [ \"\$P\" -gt 1 ]; then\n")
+            append("  kids() { ps -A -o PID,PPID 2>/dev/null | while read a b; do [ \"\$b\" = \"\$1\" ] && echo \"\$a\"; done; }\n")
+            append("  tree() { echo \"\$1\"; for c in \$(kids \"\$1\"); do tree \"\$c\"; done; }\n")
+            append("  L=\$(tree \"\$P\")\n")
+            append("  kill -STOP \$L 2>/dev/null\n")
+            append("  kill -9 -- -\$P 2>/dev/null\n")
+            append("  kill -9 \$L 2>/dev/null\n")
+            append("fi\n")
+            append("} >/dev/null 2>&1\n")
+            // Read the script output after the kill and before the delete. A timeout otherwise
+            // looks empty, because head has not copied this file onto the shell stream yet.
+            if (outFile != null) append("head -c 1100000 $outFile 2>/dev/null\n")
+            append("rm -f $rm\n")
+        }
+        return try {
+            runOnce(script, 5_000L, isolate = false).content
+        } catch (e: Exception) {
+            Quiet.note("RootShell.killScriptTree", e)
+            ""
+        }
     }
 
     private val pool = ArrayList<Session>()
@@ -234,15 +245,17 @@ object RootShell {
             val remain = deadline - System.currentTimeMillis()
             if (remain <= 0) {
                 s.kill()
-                killScriptTree(pf, o)
-                return ShellResult(false, sb.toString().trimEnd() + "\n[timeout after ${timeout}ms]")
+                val partial = killScriptTree(pf, o)
+                val body = (sb.toString().trimEnd() + "\n" + partial.trim()).trim()
+                return ShellResult(false, body + "\n[timeout after ${timeout}ms]")
             }
             val line = s.lines.poll(remain, TimeUnit.MILLISECONDS) ?: continue
             if (line == EOF) {
                 val text = sb.toString().trimEnd()
                 if (!s.used && looksLikeSuRefusal(ShellResult(false, text))) return null
-                killScriptTree(pf, o)
-                return ShellResult(false, (text + "\n[root shell closed]").trim())
+                val partial = killScriptTree(pf, o).trim()
+                val body = (text + "\n" + partial).trim()
+                return ShellResult(false, (body + "\n[root shell closed]").trim())
             }
             if (line.startsWith(end)) {
                 val rc = line.removePrefix(end).trim().toIntOrNull() ?: 1
@@ -252,7 +265,7 @@ object RootShell {
                 val notes = ArrayList<String>(2)
                 if (outputTruncated) notes.add("output exceeded the 1 MiB capture limit")
                 val note = if (notes.isEmpty()) "" else "\n[output truncated: ${notes.joinToString("; ")}]"
-                return ShellResult(rc == 0, text + note)
+                return ShellResult(rc == 0, text + note, true)
             }
             if (sb.length < MAX_OUTPUT_CHARS) {
                 val room = MAX_OUTPUT_CHARS - sb.length
@@ -270,7 +283,7 @@ object RootShell {
         if (script.length > 128_000 || script.indexOf('\u0000') >= 0)
             return ShellResult(false, "Command rejected: maximum 128 KB and no NUL bytes")
         val timeout = timeoutMs.coerceIn(1_000L, 180_000L)
-        val full = CurlCa.prelude() + script
+        val full = script
         blockedResult()?.let { blocked -> return runViaSambaBootstrap(ctx, full, timeout) ?: blocked }
         if (!commandSlots.tryAcquire(2, TimeUnit.SECONDS))
             return ShellResult(false, "Root command capacity reached; wait for the current operation to finish")
@@ -351,7 +364,7 @@ object RootShell {
             }, "MatchiRootOutput").apply { isDaemon = true; start() }
 
             p.outputStream.bufferedWriter(Charsets.UTF_8).use { w ->
-                w.write("#!/system/bin/sh\n")
+                w.write("#!/system/bin/sh\necho $RAN_MARK\n")
                 if (pf != null) {
                     w.write(launcher(pf, delim, ""))
                     w.write(script)
@@ -373,11 +386,13 @@ object RootShell {
                 return ShellResult(false, synchronized(output) { output.toString().trimEnd() } + "\n[timeout after ${timeout}ms]")
             }
             reader.join(1_000)
-            val text = synchronized(output) { output.toString().trimEnd() }
+            val raw = synchronized(output) { output.toString().trimEnd() }
+            val ran = raw.contains(RAN_MARK)
+            val text = raw.replaceFirst(RAN_MARK, "").trimStart('\n')
             val code = p.exitValue()
             val detail = (if (!readError.isNullOrBlank()) "\n[output read: $readError]" else "") +
                 (if (oneShotCut) "\n[output truncated: exceeded the 1 MiB capture limit]" else "")
-            return ShellResult(code == 0, (text + detail).trim())
+            return ShellResult(code == 0, (text + detail).trim(), ran)
         } catch (e: SecurityException) {
             return ShellResult(false, "Unable to start su: ${e.message ?: "permission denied"}")
         } catch (e: Exception) {

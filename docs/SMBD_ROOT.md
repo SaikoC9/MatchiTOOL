@@ -13,9 +13,9 @@ connection. On builds where `/data/samba/etc/smb.conf` is writable without
 root in the first place (a vendor misconfiguration, not anything MatchiTOOL
 does), `SaikoRoot.enable()`:
 
-1. Installs `matchi_root_bootstrap.sh` and the bundled `socat` binary into the
+1. Installs `matchi_root_bootstrap.sh` and the bundled `saikorootd` binary into the
    app's own private files directory.
-2. Adds a marked block to `smb.conf` (its own share with `root preexec` pointing at that script). Everything else in the file is kept. The write is verified and rolled back on failure. **That share (`MatchiBoot`) also lets guests read `/sdcard` without a password while the block is in place.**
+2. Adds a marked block to `smb.conf` (its own share with `root preexec` pointing at that script). Everything else in the file is kept. The write is verified and rolled back on failure. **That share (`MatchiBoot`) also lets guests read `/sdcard` without a password while the block is in place.** The share is an empty folder and accepts only `127.0.0.1`.
 3. Waits for the script to run (the next time `smbd` handles a connection) and
    open a Unix-domain socket that execs `/system/bin/sh` as root.
 
@@ -33,7 +33,7 @@ available - callers don't need to know which backend answered a command.
   turned on. On boot, and every 30s while the host service runs,
   `SaikoRoot.rearm()` checks in: if the socket is already up it just
   re-applies the lock (in case some vendor process reverted it); if the
-  socket is gone (reboot, `socat` killed, device wiped the conf) it re-stages
+  socket is gone (reboot, `saikorootd` killed, device wiped the conf) it re-stages
   the block without blocking and starts the self-connect. If staging fails it
   logs the reason and starts nothing; the next tick tries again. It also skips
   a tick while enable or disable is running. This covers the root channel
@@ -46,7 +46,7 @@ available - callers don't need to know which backend answered a command.
   block in the file counts as already restored. If the listener will not
   stop, the config is already restored and the call returns a failure; call
   it again. The listener is killed by its recorded PID only when the boot id
-  stamp matches this boot and the process is `socat`; the PID, boot-id and
+  stamp matches this boot and the process is `saikorootd`; the PID, boot-id and
   socket files are removed only after that.
 
 ## What it does **not** do

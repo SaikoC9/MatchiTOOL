@@ -17,7 +17,7 @@ object DiagScript {
         echo '--- dns ---'; getprop 2>/dev/null | grep -iE 'dns[0-9]' | head -8
         echo '--- tool availability ---'
         for x in busybox ip nft iptables ip6tables tc bpftool; do p=$d(command -v "${d}x" 2>/dev/null); echo "${d}x: $d{p:-unavailable}"; done
-        [ -x "$dir/sendat" ] && echo "sendat: $dir/sendat" || echo "sendat: unavailable"
+        [ -x "$dir/skat" ] && echo "skat: $dir/skat" || echo "skat: unavailable"
         [ -x "$dir/curl" ] && echo "curl: $dir/curl (bundled)" || echo "curl: bundled copy unavailable"
         [ -x /data/local/matchitool/dpi/nfqws ] && echo "nfqws: /data/local/matchitool/dpi/nfqws" || echo "nfqws: not installed (optional)"
         echo '--- root capabilities ---'; $rootLine

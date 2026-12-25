@@ -51,7 +51,7 @@ The console (port 2334) is for a trusted hotspot or USB-tether network and apps 
 ## Updates and binaries
 
 - The updater accepts only this package, same signing key, and shows the SHA-256 before install. Install goes through the Hook, root, ADB or the system installer.
-- `sendat`, `curl`, `jq`, `iperf3`, `zreq`, `socat`, `matchi-guard`, `matchi-sampler`, `matchi-doctor` run as root. Hashes are pinned in `NOTICE.md`. Sources: `docs/BINARIES.md`.
+- `skat`, `curl`, `jq`, `iperf3`, `zreq`, `saikorootd`, `saikohookd`, `matchi-guard`, `matchi-sampler`, `matchi-doctor` run as root. Hashes are pinned in `NOTICE.md`. Sources: `docs/BINARIES.md`.
 
 ## Other
 

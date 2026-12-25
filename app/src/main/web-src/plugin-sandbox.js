@@ -13,15 +13,42 @@ function sbxGrants(grant){
 }
 function sbxDescribe(cap){
   const s=String(cap);
-  if(s==='sbx:at.read')return 'reads the modem with read-only AT commands';
+  if(s==='sbx:at.read')return 'reads the modem with read-only AT commands, including IMEI, IMSI, ICCID and SIM number';
   if(s.startsWith('sbx:router:'))return 'reads router field '+s.slice(11);
   if(s.startsWith('sbx:shell:'))return 'runs this root command: '+s.slice(10);
   if(s.startsWith('sbx:net:'))return 'contacts '+s.slice(8);
   return s;
 }
-function sbxCsp(g){
+/* SHA-256 as base64, for the script hashes in the frame policy. Synchronous, and crypto.subtle is missing over plain HTTP. */
+function sbxHash(text){
+  const K=[],H=[];
+  for(let n=2;K.length<64;n++){
+    let prime=true;for(let d=2;d*d<=n;d++)if(n%d===0){prime=false;break}
+    if(!prime)continue;
+    if(H.length<8)H.push((Math.sqrt(n)%1*4294967296)|0);
+    K.push((Math.cbrt(n)%1*4294967296)|0);
+  }
+  const d=new TextEncoder().encode(text),len=((d.length+72)>>6)<<6,v=new DataView(new ArrayBuffer(len));
+  new Uint8Array(v.buffer).set(d);v.setUint8(d.length,128);
+  v.setUint32(len-8,Math.floor(d.length/536870912));v.setUint32(len-4,(d.length*8)>>>0);
+  const w=new Int32Array(64),ror=(x,n)=>(x>>>n)|(x<<(32-n));
+  for(let at=0;at<len;at+=64){
+    for(let i=0;i<16;i++)w[i]=v.getInt32(at+i*4);
+    for(let i=16;i<64;i++){const x=w[i-15],y=w[i-2];w[i]=(w[i-16]+(ror(x,7)^ror(x,18)^(x>>>3))+w[i-7]+(ror(y,17)^ror(y,19)^(y>>>10)))|0}
+    let [a,b,c,e0,e,f,g,h]=H;
+    for(let i=0;i<64;i++){
+      const t1=(h+(ror(e,6)^ror(e,11)^ror(e,25))+((e&f)^(~e&g))+K[i]+w[i])|0;
+      const t2=((ror(a,2)^ror(a,13)^ror(a,22))+((a&b)^(a&c)^(b&c)))|0;
+      h=g;g=f;f=e;e=(e0+t1)|0;e0=c;c=b;b=a;a=(t1+t2)|0;
+    }
+    [a,b,c,e0,e,f,g,h].forEach((x,i)=>{H[i]=(H[i]+x)|0});
+  }
+  return btoa(H.map((x)=>String.fromCharCode(x>>>24,(x>>>16)&255,(x>>>8)&255,x&255)).join(''));
+}
+function sbxCsp(g,scripts){
   const hosts=g.net.map(h=>'https://'+h).join(' ');
-  return "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:"+(hosts?' '+hosts:'')+"; media-src data: blob:; font-src data:; connect-src "+(hosts||"'none'")+"; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
+  const run=(scripts||[]).map(t=>"'sha256-"+sbxHash(t)+"'").join(' ')||"'none'";
+  return "default-src 'none'; script-src "+run+"; style-src 'unsafe-inline'; img-src data: blob:"+(hosts?' '+hosts:'')+"; media-src data: blob:; font-src data:; connect-src "+(hosts||"'none'")+"; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
 }
 function sbxPreludeMain(){
   'use strict';
@@ -44,6 +71,11 @@ function sbxPreludeMain(){
     var ok=true,err='';
     Promise.resolve().then(function(){return hookFn?hookFn():undefined}).then(function(){},function(e){ok=false;err=String((e&&e.message)||e)}).then(function(){post({id:0,op:'hook.done',args:[token,ok,err.slice(0,200)]})});
   }
+  var blocked=false;
+  document.addEventListener('securitypolicyviolation',function(e){
+    if(blocked||String(e.effectiveDirective).indexOf('script-src')!==0)return;
+    blocked=true;post({id:0,op:'error',args:['Blocked by the sandbox: inline handlers and added scripts do not run. Use addEventListener.']});
+  });
   window.addEventListener('error',function(e){post({id:0,op:'error',args:[String((e&&e.message)||'error')]})});
   window.addEventListener('unhandledrejection',function(e){post({id:0,op:'error',args:[String((e&&e.reason&&e.reason.message)||(e&&e.reason)||'rejected')]})});
   var api={
@@ -63,15 +95,23 @@ function sbxPreludeMain(){
   };
   Object.defineProperty(window,'matchi',{value:Object.freeze(api),enumerable:true});
 }
-const SBX_PRELUDE='('+sbxPreludeMain.toString()+')();';
+/* WebRTC ignores connect-src, so its constructors are removed. Every script the policy allows starts with this, so a child frame cannot bring them back. */
+const SBX_NO_RTC="for(const k of ['RTCPeerConnection','webkitRTCPeerConnection'])Object.defineProperty(window,k,{value:void 0,writable:false,configurable:false});";
+const SBX_PRELUDE=SBX_NO_RTC+'('+sbxPreludeMain.toString()+')();';
 function sbxEscCode(code){return String(code).replace(/<\/(script)/gi,'<\\/$1').replace(new RegExp('<'+'!--','g'),'<\\!'+'--')}
 function sbxSafeName(n){return String(n).replace(/[^A-Za-z0-9._-]/g,'_').slice(0,80)||'plugin'}
+function sbxScript(code,name){
+  const text=String(code).replace(/\r\n?/g,'\n').replace(/\0/g,'\uFFFD');   /* as the HTML parser reads it, or the hash differs */
+  const strict=/^(?:\s|\/\/.*\n|\/\*[\s\S]*?\*\/)*(['"])use strict\1/.test(text)?"'use strict';":'';
+  return strict+SBX_NO_RTC+sbxEscCode(text)+'\n//# sourceURL=matchi-sandbox/'+sbxSafeName(name);
+}
 function sbxDoc(code,name,g,theme){
+  const script=sbxScript(code,name);
   const col=(v)=>/^[#a-zA-Z0-9(),.% -]{1,40}$/.test(String(v||''))?String(v):'';
   const fg=col(theme&&theme.fg)||'#e8eefc';
-  return '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+sbxCsp(g)+'">'
+  return '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+sbxCsp(g,[SBX_PRELUDE,script])+'">'
     +'<meta name="viewport" content="width=device-width,initial-scale=1"><style>html{color-scheme:dark light}body{margin:8px;font:13px/1.45 system-ui,sans-serif;color:'+fg+';background:transparent}button,input,select,textarea{font:inherit}</style></head><body>'
-    +'<scr'+'ipt>'+SBX_PRELUDE+'</scr'+'ipt><scr'+'ipt>'+sbxEscCode(code)+'\n//# sourceURL=matchi-sandbox/'+sbxSafeName(name)+'</scr'+'ipt></body></html>';
+    +'<scr'+'ipt>'+SBX_PRELUDE+'</scr'+'ipt><scr'+'ipt>'+script+'</scr'+'ipt></body></html>';
 }
 function sbxAuthorize(g,op,args,atIsRead){
   args=Array.isArray(args)?args:[];

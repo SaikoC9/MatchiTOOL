@@ -267,12 +267,26 @@ func safePath(p string) (string, bool) {
 	return p, true
 }
 
+// escapeQuery encodes the bytes a request line cannot carry; the rest stays as typed.
+func escapeQuery(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if c := s[i]; c <= ' ' || c >= 0x7f {
+			fmt.Fprintf(&b, "%%%02X", c)
+		} else {
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
+}
+
 func getQuery(params string) (string, error) {
 	params = strings.TrimPrefix(strings.TrimSpace(params), "?")
 	vals, err := url.ParseQuery(params)
 	if err != nil {
 		return "", errors.New("-params is not a valid query string")
 	}
+	params = escapeQuery(params)
 	if _, ok := vals["isTest"]; ok {
 		return params, nil
 	}
